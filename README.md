@@ -712,6 +712,23 @@ printf "CREATE ROLE unfret_stats LOGIN PASSWORD '%s' IN ROLE unfret_stats_read;\
 # Rotating it: ALTER ROLE unfret_stats PASSWORD '...'; the same way. The probe's: unfret_probe IN ROLE unfret_probe_write.
 ```
 
+### The B2B service's database role
+
+The B2B service (`kroshtan/unfret_b2b`: keys, top-ups, x402, OAuth, the remote MCP server) uses this database during
+the split. Migration 49 creates the schema `b2b` (its own migration track) and the group role `unfret_b2b_access`
+(NOLOGIN): read and write on the tables the B2B code owns (passes, wallets and balances, card and crypto sales, VAT
+quotes, the x402 audit, OAuth), `INSERT` on `usage_events` and upserts on `usage_counters`, `USAGE, CREATE` on
+`b2b`, and nothing on the engine's other tables. The login role is made by hand per environment, its password from
+that environment's secret store (dev: the `DEV_B2B_POSTGRES_PASSWORD` secret of `unfret_b2b`):
+
+```bash
+read -rs PW   # from the secret store, not typed into history
+printf "CREATE ROLE unfret_b2b LOGIN PASSWORD '%s' IN ROLE unfret_b2b_access;\n" "$PW" \
+  | docker exec -i unfret-dev-db psql -q -U unfret -d unfret
+```
+
+The tables move into `b2b` (`ALTER TABLE … SET SCHEMA b2b`) once the engine no longer has that code.
+
 ### Live stats (`/live`)
 
 `/live` shows Unfret's numbers to anyone, `/live?stream=1` the same at 1920×1080 with no navigation and large type

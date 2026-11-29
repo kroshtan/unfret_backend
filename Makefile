@@ -26,7 +26,7 @@ audit:  ## Check the locked dependencies for known vulnerabilities (pip-audit)
 		uvx pip-audit -r .audit-requirements-client.txt --no-deps --disable-pip --cache-dir .audit-cache || status=1; \
 		rm -f .audit-requirements.txt .audit-requirements-mcp.txt .audit-requirements-client.txt; exit $$status
 
-vat-rates-check:  ## Compare the vendored Cloudflare ranges with their source (monthly; exit 1 on change; VAT rates: unfret_b2b)
+vat-rates-check:  ## Compare the vendored Cloudflare ranges with their source (monthly; exit 1 on change)
 	uv run scripts/update_cloudflare_ips.py --check
 
 safety-gate:  ## Add the EU Safety Gate's new weekly reports to the vendored index (review the diff, then commit)

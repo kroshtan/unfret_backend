@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -94,3 +94,124 @@ def test_examples_come_from_a_file(tmp_path: Any) -> None:
     path.write_text('{"summary": "x", "reasons": [], "level": 0}\n' * 12)
     assert len(level_judge.load_examples(str(path))) == level_judge.MAX_EXAMPLES
     assert level_judge.load_examples(None) == ()
+
+
+# ── When the judge runs ────────────────────────────────────────────────────────
+
+
+def _inputs(confidence: float | None, *types: str) -> dict[str, Any]:
+    reasons = [{"type": t, "title": t, "level": levels.level_of(t), "detail": ""} for t in types]
+    classifier = None if confidence is None else {"risk": 0.3, "confidence": confidence}
+    return {"reasons": reasons, "classifier": classifier}
+
+
+def test_the_judge_runs_below_the_confidence_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert level_judge.gate(_inputs(0.49), 1) == "unsure"
+    assert level_judge.gate(_inputs(0.5), 1) is None  # at the threshold the classifier decides
+    assert level_judge.gate(_inputs(None), 1) == "unsure"  # no scorer (ads, service providers)
+    monkeypatch.setattr(level_judge.settings, "level_judge_below_confidence", 0.8)
+    assert level_judge.gate(_inputs(0.7), 1) == "unsure"
+    monkeypatch.setattr(level_judge.settings, "level_judge_below_confidence", 0.0)
+    assert level_judge.gate(_inputs(0.0), 1) is None  # 0: only disagreement runs it
+
+
+def test_the_judge_runs_when_the_classifier_is_well_below_a_finding() -> None:
+    assert levels.level_of("claim_contradicted") == 3 and levels.level_of("timer_resets") == 1
+    assert level_judge.gate(_inputs(0.9, "claim_contradicted"), 0) == "disagrees"  # no concern vs level 3
+    assert level_judge.gate(_inputs(0.9, "claim_contradicted"), 1) == "disagrees"  # two levels below
+    assert level_judge.gate(_inputs(0.9, "claim_contradicted"), 2) is None  # one below: close enough
+    assert level_judge.gate(_inputs(0.9, "timer_resets"), 0) is None
+    notes = [t for t in levels.NOTES if levels.level_of(t) is not None]
+    assert all(level_judge.gate(_inputs(0.9, t), 0) is None for t in notes)  # notes never count
+
+
+def test_the_disagreement_gap_is_a_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(level_judge.settings, "level_judge_disagreement_levels", 1)
+    assert level_judge.gate(_inputs(0.9, "timer_resets"), 0) == "disagrees"
+    assert level_judge.gate(_inputs(0.9, "timer_resets"), 1) is None
+
+
+def _band_verdict(band: str, *types: str) -> dict[str, Any]:
+    reasons = [{"type": t, "title": t, "level": levels.level_of(t), "detail": ""} for t in types]
+    return {"band": band, "reasons": reasons, "positives": [], "risk": levels.from_band(band, types).model_dump()}
+
+
+async def test_a_clear_case_keeps_the_classifiers_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def never(**_: Any) -> None:
+        raise AssertionError("the judge ran on a clear case")
+
+    monkeypatch.setattr(level_judge, "judge", never)
+    verdict = _band_verdict("careful", "timer_resets")
+    state = {"findings": [], "assessment": {"risk_score": 0.7, "confidence": 0.9}}
+    assert await graph._level_judged(state, verdict) == verdict  # type: ignore[arg-type]
+
+
+async def test_a_judged_card_says_why_it_ran_and_what_it_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake(**kwargs: Any) -> tuple[levels.Risk, level_judge.JudgeAnswer, dict[str, int]]:
+        answer = level_judge.JudgeAnswer(level=3, used=["claim_contradicted"], confidence=0.8)
+        return level_judge.to_risk(answer, kwargs["reasons"], []), answer, {}
+
+    monkeypatch.setattr(level_judge, "judge", fake)
+    verdict = _band_verdict("reliable", "claim_contradicted")
+    state = {"findings": [], "assessment": {"risk_score": 0.1, "confidence": 0.9}}
+    risk = (await graph._level_judged(state, verdict))["risk"]  # type: ignore[arg-type]
+    assert (risk["source"], risk["judged"], risk["level"], risk["changed_from"]) == ("judge", "disagrees", 3, 0)
+    assert [b["type"] for b in risk["because"]] == ["claim_contradicted"]
+
+    verdict = _band_verdict("concerns", "claim_contradicted")
+    state["assessment"] = {"risk_score": 0.5, "confidence": 0.1}
+    risk = (await graph._level_judged(state, verdict))["risk"]  # type: ignore[arg-type]
+    assert (risk["judged"], risk["level"], risk["changed_from"]) == ("unsure", 3, None)  # kept the level
+
+
+@pytest.mark.parametrize("page_class", list(graph.PAGE_CLASSES))
+async def test_the_judge_runs_on_complete_deep_checks_only(monkeypatch: pytest.MonkeyPatch, page_class: str) -> None:
+    from unfret.verdict import skills_for  # noqa: PLC0415
+
+    calls: list[str] = []
+
+    async def judged(state: Any, verdict: dict[str, Any]) -> dict[str, Any]:
+        calls.append("judge")
+        return verdict
+
+    async def class_judge(state: Any) -> dict[str, Any]:
+        return {"verdict": _band_verdict("careful", "timer_resets")}
+
+    from unfret import card  # noqa: PLC0415
+
+    monkeypatch.setattr(graph, "_level_judged", judged)
+    monkeypatch.setattr(card, "complete", lambda verdict, *_, **__: verdict)  # the card is tested on its own
+    monkeypatch.setattr(graph.settings, "level_judge", True)
+    types = graph.PAGE_CLASSES[page_class]
+    state: Any = {"findings": [], "features": {}, "page_type": next(iter(types)), "facts": None}
+    tiers: list[tuple[Literal["deep", "quick"], list[str]]] = [("deep", ["judge"]), ("quick", [])]
+    for tier, expected in tiers:
+        calls.clear()
+        available = [s for s in skills_for(tier, graph.SKILLS) if s.page_types & types]
+        await graph._carded(class_judge, available, types)(state)
+        assert calls == expected, tier
+    monkeypatch.setattr(graph.settings, "level_judge", False)  # the master switch
+    await graph._carded(class_judge, [s for s in graph.SKILLS if s.page_types & types], types)(state)
+    assert calls == []
+
+
+def test_the_judges_spend_is_free_spend_from_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    from langchain_core.messages import AIMessage  # noqa: PLC0415
+    from langchain_core.outputs import ChatGeneration, LLMResult  # noqa: PLC0415
+
+    from unfret import llm, spend  # noqa: PLC0415
+
+    monkeypatch.setattr(llm.settings, "llm_api_key", "test")
+    llm.get_claims_llm.cache_clear()
+    try:
+        callbacks = llm.get_claims_llm().callbacks
+        assert isinstance(callbacks, list)
+        meters = [c for c in callbacks if isinstance(c, spend.SpendMeter)]
+    finally:
+        llm.get_claims_llm.cache_clear()
+    assert [m.model for m in meters] == [level_judge.settings.claim_audit_model]  # the model the judge asks
+    free, paid = spend._pending.total(), spend._pending_paid.total()
+    message = AIMessage(content="", usage_metadata={"input_tokens": 4000, "output_tokens": 200, "total_tokens": 4200})
+    meters[0].on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
+    cost = spend.cost_micro_eur(meters[0].model, 4000, 200)
+    assert cost > 0 and spend._pending.total() - free == cost and spend._pending_paid.total() == paid

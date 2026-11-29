@@ -10,8 +10,11 @@ whether protection raised or lowered it. The texts a shopper reads are built her
 catalogue, so the model's own words never reach the card (and it can't call a shop a scam).
 
 Off by default (``settings.level_judge``): it is compared against the level classifier and the band translation on
-Floris's level labels first (``evals.level_judge``). With it on, deep checks get ``risk.source == "judge"``; any
-failure keeps the band's translation.
+Floris's level labels first (``evals.level_judge``). With it on, it runs only on complete deep checks, and only when
+the classifier is unsure or disagrees with the findings (:func:`gate`); the classifier decides the clear cases. A
+judged check gets ``risk.source == "judge"``, ``risk.judged`` (why it ran) and ``risk.changed_from`` (the
+classifier's level, when the judge set another); any failure keeps the band's translation. Its calls go through the
+claim audit's model and its spend meter, so a free check's judge draws from the free pool (:mod:`unfret.spend`).
 """
 
 import json
@@ -286,6 +289,36 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
         "findings": findings,
         "classifier": classifier,
     }
+
+
+type Why = Literal["unsure", "disagrees"]
+
+
+def gate(inputs: dict[str, Any], classifier_level: int) -> Why | None:
+    """
+    Whether the level judge should run on a deep check, and why: the classifier decides the clear cases.
+
+    - **unsure**: the scorer's confidence is below ``settings.level_judge_below_confidence``, or there is no scorer
+      (peer-to-peer ads, service providers).
+    - **disagrees**: the most serious level a finding that fired points at (:func:`unfret.levels.level_of`; notes and
+      modifiers don't count) is ``settings.level_judge_disagreement_levels`` or more above the classifier's level,
+      e.g. "no concern" or level 1 while a level 3 claim check fired.
+
+    :param inputs: The judge's inputs (:func:`inputs_from_state`).
+    :param classifier_level: The level the classifier's band translates to (0-4).
+    :return: Why it should run, or ``None`` for a clear case.
+    """
+    classifier = inputs.get("classifier")
+    if classifier is None or classifier["confidence"] < settings.level_judge_below_confidence:
+        return "unsure"
+    found = [
+        lv
+        for r in inputs.get("reasons", [])
+        if r["type"] not in levels.NOTES and (lv := levels.level_of(str(r["type"]))) is not None
+    ]
+    if found and max(found) - classifier_level >= settings.level_judge_disagreement_levels:
+        return "disagrees"
+    return None
 
 
 def summary(answer: JudgeAnswer) -> str:

@@ -13,7 +13,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import RetryPolicy, Send
 
-from unfret import recording, scoring, shop_store
+from unfret import levels, recording, scoring, shop_store
 from unfret.config import settings
 from unfret.graph import p2p, services, triage
 from unfret.graph.nodes import (
@@ -284,7 +284,10 @@ def _recording(
 
 async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[str, Any]:
     """
-    A deep check's verdict with the level judge's risk (:mod:`unfret.level_judge`); the band's on any failure.
+    A deep check's verdict with the level judge's risk (:mod:`unfret.level_judge`) when the gate lets it run.
+
+    The judge runs when the classifier is unsure or disagrees with the findings (:func:`unfret.level_judge.gate`);
+    a clear case and any failure keep the band's level.
 
     :param state: The analysis state, with the judge's update.
     :param verdict: The completed verdict.
@@ -292,29 +295,57 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     """
     from unfret import level_judge  # noqa: PLC0415 - it imports the LLM client
 
+    band = verdict.get("risk") or {}
+    inputs = level_judge.inputs_from_state(dict(state), verdict)
+    why = level_judge.gate(inputs, int(band.get("level", levels.NONE)))
+    logger.info("level_judge_gate", judged=why)
+    if why is None:
+        return verdict
     try:
-        risk, _, _ = await level_judge.judge(**level_judge.inputs_from_state(dict(state), verdict))
+        risk, _, _ = await level_judge.judge(**inputs)
     except Exception:
         logger.warning("level_judge_failed", exc_info=True)
         return verdict
-    sources = {b["type"]: b.get("source") for b in (verdict.get("risk") or {}).get("because", [])}
+    sources = {b["type"]: b.get("source") for b in band.get("because", [])}
     for because in risk.because:
         because.source = sources.get(because.type)  # the card's, worked out for the band's level
+    risk.judged = why
+    if "level" in band and risk.level != band["level"]:
+        risk.changed_from = int(band["level"])
     return {**verdict, "risk": risk.model_dump()}
 
 
+def _complete(available: list[Skill], page_types: frozenset[PageType]) -> bool:
+    """
+    Whether a class's graph runs every registered skill for its page types: a deep check, not the quick tier's.
+
+    :param available: The skills the class's graph runs.
+    :param page_types: The class's page types.
+    :return: Whether none of the class's skills is missing.
+    """
+    return {s.name for s in SKILLS if s.page_types & page_types} <= {s.name for s in available}
+
+
 def _carded(
-    judge: Callable[[AnalysisState], Awaitable[dict[str, Any]]], available: list[Skill]
+    judge: Callable[[AnalysisState], Awaitable[dict[str, Any]]],
+    available: list[Skill],
+    page_types: frozenset[PageType],
 ) -> Callable[..., Awaitable[dict[str, Any]]]:
     """
     Wrap a class's judge so that its verdict carries the result card (:func:`unfret.card.complete`).
 
+    On a complete deep check (:func:`_complete`) with ``settings.level_judge`` on, the level judge may then set the
+    level (:func:`_level_judged`).
+
     :param judge: The judge node.
-    :param available: The skills this graph runs (the quick tier's are fewer than :data:`SKILLS`).
+    :param available: The skills this graph runs for the class (the quick tier's are fewer).
+    :param page_types: The class's page types (:data:`PAGE_CLASSES`).
     :return: The wrapped node.
     """
 
     from unfret import card  # noqa: PLC0415 - card reads the shopper catalogue, which imports this package
+
+    deep = _complete(available, page_types)
 
     async def node(state: AnalysisState) -> dict[str, Any]:
         update = await judge(state)
@@ -322,7 +353,7 @@ def _carded(
             # With the judge's own update (the scorer's assessment): the card marks the areas of its small signs.
             judged = cast(AnalysisState, {**state, **update})
             update["verdict"] = card.complete(update["verdict"], judged, available=available, applicable=SKILLS)
-            if settings.level_judge and {s.name for s in available} >= {s.name for s in SKILLS}:
+            if settings.level_judge and deep:
                 update["verdict"] = await _level_judged(judged, update["verdict"])
         return update
 
@@ -457,14 +488,16 @@ def build_graph(
     product = _class_graph(
         products,
         _triage_node(skills),
-        _recording(_carded(make_judge_node(model_path, llm=llm), products), page=record_page),
+        _recording(_carded(make_judge_node(model_path, llm=llm), products, PAGE_CLASSES["product"]), page=record_page),
     )
     judges = {"product": product}
     ads = [s for s in skills if s.page_types & PAGE_CLASSES["p2p"]]
-    judges["p2p"] = _class_graph(ads, p2p.make_triage(ads), _carded(p2p.make_judge(), ads))
+    judges["p2p"] = _class_graph(ads, p2p.make_triage(ads), _carded(p2p.make_judge(), ads, PAGE_CLASSES["p2p"]))
     handled = [s for s in skills if s.page_types & PAGE_CLASSES["service"]]
     judges["service"] = _class_graph(
-        handled, _service_triage_node(handled), _recording(_carded(services.make_service_judge(), handled))
+        handled,
+        _service_triage_node(handled),
+        _recording(_carded(services.make_service_judge(), handled, PAGE_CLASSES["service"])),
     )
 
     builder = StateGraph(AnalysisState)

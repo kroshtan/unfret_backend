@@ -1052,7 +1052,7 @@
       "free_last": "Uses your last free deep check.",
       "bought": "Uses 1 check (you have {count}).",
       "paused": "Free deep checks are back at 00:00 UTC. Checks cost {price} each, from a {least} top-up.",
-      "packs": "Checks cost {price} each, from a {least} top-up.",
+      "topup": "Checks cost {price} each, from a {least} top-up.",
       "x402": "A deep check of this page costs {price}.",
     "shopper_free": "Deep checks are free.",
     "shopper_paused": "Free deep checks are paused until 00:00 UTC: they run on donations.",

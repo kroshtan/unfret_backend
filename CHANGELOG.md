@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The B2B service's schema and role (the split, step 4; migration 49)
+
+* Schema `b2b` and group role `unfret_b2b_access` (NOLOGIN): read/write on the B2B tables (still in public),
+  add-only on usage events and counters, nothing else. The login role `unfret_b2b` is made by hand per environment
+  (README, "The B2B service's database role").
+
 ### The engine's internal API for the B2B service (the split, step 2)
 
 * **`/internal/v1/*`** (`unfret.routes.internal`), for the B2B service that will own keys, top-ups, x402 and OAuth:

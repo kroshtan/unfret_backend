@@ -1158,6 +1158,52 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         );
         """,
     ),
+    (
+        49,
+        "the B2B service's schema and access role",
+        """
+        -- The B2B service (kroshtan/unfret_b2b: keys, top-ups, x402, OAuth) shares this database during the split.
+        -- It gets its own schema for its own migration track, and a group role with rights on the tables it owns,
+        -- which stay in public until the engine's copy of that code is gone (then they move with SET SCHEMA b2b).
+        -- The role can't log in; a login role per environment, unfret_b2b, is made a member by hand with a password
+        -- from that environment's secret store (README, "The B2B service's database role"). Of the engine's
+        -- tables it may only add usage events and counters, which it records for its own checks.
+        CREATE SCHEMA IF NOT EXISTS b2b;
+        DO $$
+        DECLARE
+            name TEXT;
+            seq TEXT;
+        BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unfret_b2b_access') THEN
+                CREATE ROLE unfret_b2b_access NOLOGIN;
+            END IF;
+            FOREACH name IN ARRAY ARRAY[
+                'api_keys', 'wallets', 'scan_cursor', 'fiat_checkouts', 'fiat_payments', 'vat_quotes',
+                'crypto_sales', 'x402_audit_cursor', 'x402_audit_flags', 'oauth_clients', 'oauth_codes',
+                'oauth_grants', 'oauth_spent_refresh', 'affiliates', 'affiliate_passes', 'affiliate_earnings',
+                'affiliate_payouts', 'affiliate_reversals'
+            ] LOOP
+                IF to_regclass('public.' || name) IS NOT NULL THEN
+                    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO unfret_b2b_access', name);
+                    FOR seq IN
+                        SELECT s.relname FROM pg_class s
+                        JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i')
+                        JOIN pg_class t ON t.oid = d.refobjid
+                        WHERE s.relkind = 'S' AND t.relname = name AND t.relnamespace = 'public'::regnamespace
+                    LOOP
+                        EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.%I TO unfret_b2b_access', seq);
+                    END LOOP;
+                END IF;
+            END LOOP;
+        END
+        $$;
+        GRANT USAGE ON SCHEMA public TO unfret_b2b_access;
+        GRANT SELECT, INSERT, UPDATE ON usage_counters TO unfret_b2b_access;
+        GRANT INSERT ON usage_events TO unfret_b2b_access;
+        GRANT USAGE, SELECT ON SEQUENCE usage_events_id_seq TO unfret_b2b_access;
+        GRANT USAGE, CREATE ON SCHEMA b2b TO unfret_b2b_access;
+        """,
+    ),
 ]
 
 

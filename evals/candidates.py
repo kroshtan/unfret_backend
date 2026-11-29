@@ -54,7 +54,7 @@ from typing import Any
 import structlog
 from langchain_core.globals import get_llm_cache
 
-from evals.corpus import Corpus, LabelRecord, QueueItem, dump_json, is_llm, legacy_label, now_iso
+from evals.corpus import Corpus, LabelRecord, QueueItem, dump_json, is_llm, legacy_label, now_iso, proposal
 from evals.label import read_key
 from evals.run import configure
 from evals.sources.deep_candidates import DATASET
@@ -802,11 +802,6 @@ def pages_to_label(corpus: Corpus, mode: str = "queue") -> list[QueueItem]:
             and not is_llm(known[i.id].label_source)
         )
     ]
-
-
-def proposal(record: LabelRecord) -> bool:
-    """Whether a page's level is an LLM labeller's proposal no person has confirmed yet."""
-    return record.level is not None and is_llm(record.level_source) and record.label_source != "human"
 
 
 def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:

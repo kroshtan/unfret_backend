@@ -225,6 +225,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
   -webkit-backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
+/* An anchor jump (/about#who-pays) lands below the sticky header, not under it. */
+:is(h1, h2, h3, h4, section, article, p, li)[id] { scroll-margin-top: 5rem; }
 .site-header .inner {
   display: flex;
   align-items: center;

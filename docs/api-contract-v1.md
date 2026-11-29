@@ -2003,3 +2003,21 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - What is stored (`scarcity_claims`): a hash of the shop's domain and the product (public ID, else the page path and
   a `variant` number), the day and the count, with provenance and a source count as for prices. No URL, caller, pass,
   IP address or time of day; 90 days. Quick checks record the claim after their answer but don't compare.
+
+## Changes (the free pool's formula: one pot, a top-up to €90, a tenth a day; backwards-compatible; migration 48)
+
+- **The daily top-up.** At each 00:00 UTC rollover the pool gets `max(0, min(base, 30 × base − pot))` (base
+  `UNFRET_FREE_POOL_DAILY_BASE_EUR`, €3; 30 is `UNFRET_FREE_POOL_TARGET_DAYS`), on the pot at that moment: €3 a day
+  under full use, nothing while donations hold the pot at €90 or more, the difference just under it. The old base
+  part's 30-day cap is gone (`UNFRET_FREE_POOL_BASE_CAP_DAYS` is ignored); the pot is one amount, donations and
+  top-ups together, and all free spend draws from it.
+- **The day's limit:** `min(funds, max(3 × base, funds ÷ 10))` (`UNFRET_FREE_POOL_DAILY_MAX_MULTIPLE`,
+  `UNFRET_FREE_POOL_LIMIT_DIVISOR`), where *funds* is the pot at the start of the UTC day plus the day's donations so
+  far. What is left today is `min(limit − spent today, pot)`. Today's spend doesn't lower the limit; a donation raises
+  it at once (pot €90 and a €50 donation: €14 today). `free.deep_checks_left_today`, `/live` and the pause follow
+  from it as before (€0.05 a check in public).
+- **Admin:** `GET /v1/admin/free-pool` (and the donations' answer) replaces `base_eur` with `topped_up_eur` (all
+  top-ups so far) and `topped_up_today_eur`; `donated_eur` is all donations so far. `day_limit_eur` is the formula's.
+- **`/live`** is unchanged: `funding` counts the donations' ledger only, never the top-ups.
+- Migration 48: `free_pool` gets `micro_eur` (the pot: the old base and donated parts added up) and
+  `day_funds_micro_eur`; a new ledger `free_pool_topups` (day, amount). The old columns stay unused for now.

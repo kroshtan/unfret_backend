@@ -120,7 +120,8 @@ def test_free_pool_add_sends_one_ledger_entry_per_amount(capsys: pytest.CaptureF
     sent: list[dict[str, Any]] = []
     pool = {
         "pool_eur": "107.50",
-        "base_eur": "90.00",
+        "topped_up_eur": "90.00",
+        "topped_up_today_eur": "0.00",
         "donated_eur": "17.50",
         "spent_today_eur": "0.00",
         "day_limit_eur": "9.00",

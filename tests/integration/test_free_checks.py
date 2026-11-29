@@ -1,7 +1,7 @@
 """Free checks for shoppers: quick and deep with no pass, the proof of work, and the free pool."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -52,8 +52,8 @@ async def free_deep(client: httpx.AsyncClient, body: dict[str, Any] | None = Non
 async def at_ceiling(pool: asyncpg.Pool) -> None:
     """The free pool is empty: free deep checks pause until 00:00 UTC."""
     await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 0, 0, $1) "
-        "ON CONFLICT (id) DO UPDATE SET base_micro_eur = 0, donated_micro_eur = 0, credited_day = $1",
+        "INSERT INTO free_pool (id, micro_eur, day_funds_micro_eur, credited_day) VALUES (1, 0, 0, $1) "
+        "ON CONFLICT (id) DO UPDATE SET micro_eur = 0, day_funds_micro_eur = 0, credited_day = $1",
         spend.today(),
     )
 
@@ -351,51 +351,101 @@ async def test_donate_redirects_to_the_configured_link_and_counts_only(
     page = (await client.get("/support")).text
     assert 'href="/donate"' in page and "pay.example" not in page  # the page links to /donate, never the link
     assert "Nothing in return" in page
+    assert "about 1,800 checks" in page and "a tenth of the pool" in page  # how the pool works, in checks
 
 
 # ── The free pool ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-async def test_each_day_adds_its_base_up_to_thirty_days_worth(pool: asyncpg.Pool) -> None:
-    day1 = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+async def pot(pool: asyncpg.Pool, micro_eur: int, day: date, funds: int | None = None) -> None:
+    """Put ``micro_eur`` in the pot, topped up for ``day`` (today's funds: the pot by default)."""
     await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 3000000, 0, $1)",
-        day1.date(),
+        "INSERT INTO free_pool (id, micro_eur, day_funds_micro_eur, credited_day) VALUES (1, $1, $2, $3) "
+        "ON CONFLICT (id) DO UPDATE SET micro_eur = $1, day_funds_micro_eur = $2, credited_day = $3",
+        micro_eur,
+        micro_eur if funds is None else funds,
+        day,
     )
-    assert (await spend.standing(pool, now=day1 + timedelta(days=4))).pool_micro_eur == 15_000_000  # 5 days: €15
-    # The base part stops growing at 30 days' worth (€90), however long nothing is spent.
-    assert (await spend.standing(pool, now=day1 + timedelta(days=100))).pool_micro_eur == 90_000_000
 
 
-async def test_donations_go_on_top_of_the_cap_but_a_day_spends_three_times_the_base(pool: asyncpg.Pool) -> None:
+async def test_migration_48_adds_the_base_and_donated_parts_into_one_pot(pool: asyncpg.Pool) -> None:
+    await pool.execute(DROP_ALL)
+    await migrate(pool, [m for m in MIGRATIONS if m[0] < 48])
     await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 90000000, 0, $1)",
+        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) "
+        "VALUES (1, 40000000, 10000000, $1)",
         spend.today(),
     )
+    await pool.execute("INSERT INTO llm_spend_days (day, free_micro_eur) VALUES ($1, 2000000)", spend.today())
+    assert 48 in await migrate(pool)
+    row = await pool.fetchrow("SELECT micro_eur, day_funds_micro_eur FROM free_pool")
+    assert (row["micro_eur"], row["day_funds_micro_eur"]) == (50_000_000, 52_000_000)  # today's €2 was spent from €52
+
+
+async def test_with_nothing_spent_the_pot_grows_to_ninety_euros_and_stops(pool: asyncpg.Pool) -> None:
+    day1 = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+    await pot(pool, 3_000_000, day1.date())
+    assert (await spend.standing(pool, now=day1 + timedelta(days=4))).pool_micro_eur == 15_000_000  # 5 days: €15
+    # The top-up stops at 30 days' base (€90), however long nothing is spent.
+    later = await spend.standing(pool, now=day1 + timedelta(days=100))
+    assert later.pool_micro_eur == 90_000_000 and later.day_limit_micro_eur == 9_000_000
+
+
+async def test_a_flush_writes_each_rollovers_top_up_in_its_own_ledger(pool: asyncpg.Pool) -> None:
+    await pot(pool, 85_000_000, spend.today() - timedelta(days=3))
+    await spend.flush(pool)
+    rows = await pool.fetch("SELECT day, micro_eur FROM free_pool_topups ORDER BY day")
+    # €85 → €88 → €90 (a top-up of €2) → no top-up: the pot holds the target.
+    assert [(r["day"], r["micro_eur"]) for r in rows] == [
+        (spend.today() - timedelta(days=2), 3_000_000),
+        (spend.today() - timedelta(days=1), 2_000_000),
+    ]
+    assert await pool.fetchval("SELECT micro_eur FROM free_pool") == 90_000_000
+    assert await pool.fetchval("SELECT COUNT(*) FROM free_pool_donations") == 0  # top-ups are never donations
+
+
+async def test_yesterdays_spend_is_drawn_before_the_rollover_tops_up(pool: asyncpg.Pool) -> None:
+    yesterday = spend.today() - timedelta(days=1)
+    await pot(pool, 90_000_000, yesterday)
+    spend._pending.add(9_000_000, yesterday)  # a flush that comes after midnight
+    await spend.flush(pool)
+    assert await pool.fetchval("SELECT micro_eur FROM free_pool") == 84_000_000  # 90 - 9 + 3
+    assert await pool.fetchval("SELECT micro_eur FROM free_pool_topups WHERE day = $1", spend.today()) == 3_000_000
+
+
+async def test_a_donation_raises_todays_limit_at_once(pool: asyncpg.Pool) -> None:
+    await pot(pool, 90_000_000, spend.today())
+    spend.record("some-new-model", 4_500_000, 0)  # €9: today's limit at €90
+    await spend.flush(pool)
+    assert (await spend.standing(pool)).reached
+
     donation = await spend.add_donation(pool, Decimal(50), "Revolut, by hand")
 
     now = await spend.standing(pool)
-    assert now.pool_micro_eur == 140_000_000 and now.day_limit_micro_eur == 9_000_000
-    assert now.left_micro_eur == 9_000_000  # the day's limit, not the pool
+    # (€90 at the day's start + €50) ÷ 10 = €14 today; €9 of it spent, €131 still in the pot.
+    assert now.day_limit_micro_eur == 14_000_000 and now.pool_micro_eur == 131_000_000
+    assert not now.reached and now.left_micro_eur == 5_000_000
     ledger = [dict(r) for r in await pool.fetch("SELECT day, micro_eur, note FROM free_pool_donations")]
     assert donation > 0 and ledger == [{"day": spend.today(), "micro_eur": 50_000_000, "note": "Revolut, by hand"}]
-    # Spending €9 in a day pauses free checks until 00:00 UTC, with €131 still in the pool.
-    spend.record("some-new-model", 4_500_000, 0)  # €9
+    spend.record("some-new-model", 2_500_000, 0)  # €5 more
     await spend.flush(pool)
     paused = await spend.standing(pool)
     assert paused.reached and paused.scope == "day" and 0 < paused.retry_after_s() <= 24 * 3600
-    assert paused.pool_micro_eur == 131_000_000
-    # The base part was drawn first; the donation is still whole.
-    assert await pool.fetchval("SELECT donated_micro_eur FROM free_pool") == 50_000_000
+    assert paused.pool_micro_eur == 126_000_000
+
+
+async def test_a_big_pot_spends_a_tenth_a_day_and_gets_no_top_up(pool: asyncpg.Pool) -> None:
+    await pot(pool, 500_000_000, spend.today() - timedelta(days=1))
+    now = await spend.standing(pool)
+    assert now.pool_micro_eur == 500_000_000 and now.day_limit_micro_eur == 50_000_000
+    await spend.flush(pool)
+    assert await pool.fetchval("SELECT COUNT(*) FROM free_pool_topups") == 0
 
 
 async def test_several_donations_are_one_ledger_entry_each_and_spendable_today(
     client: httpx.AsyncClient, pool: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 0, 0, $1)",
-        spend.today(),
-    )
+    await pot(pool, 0, spend.today())
     assert (await spend.standing(pool)).reached  # an empty pool: paused
     monkeypatch.setattr(settings, "admin_token", SecretStr("admin-secret"))
     admin = {"Authorization": "Bearer admin-secret"}
@@ -410,7 +460,7 @@ async def test_several_donations_are_one_ledger_entry_each_and_spendable_today(
         (spend.today(), 2_500_000, "Revolut, 25 Nov"),
     ]
     assert await spend.donation_count(pool) == 3  # what /live shows as supporters
-    # In the pool at once: free checks run again today, up to the day's limit (three times the base), never more.
+    # In the pool at once: free checks run again today, up to the day's limit (€9 while the funds are under €90).
     now = await spend.standing(pool)
     assert not now.reached and now.pool_micro_eur == 17_500_000 and now.left_micro_eur == 9_000_000
     one = await client.post("/v1/admin/free-pool/donations", json={"amount_eur": "1"}, headers=admin)
@@ -421,12 +471,9 @@ async def test_several_donations_are_one_ledger_entry_each_and_spendable_today(
     assert await spend.donation_count(pool) == 4
 
 
-async def test_an_empty_pool_pauses_until_the_next_day_adds_its_base(pool: asyncpg.Pool) -> None:
+async def test_an_empty_pool_pauses_until_the_next_days_top_up(pool: asyncpg.Pool) -> None:
     today = datetime(2026, 11, 10, 18, 0, tzinfo=UTC)
-    await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 0, 0, $1)",
-        today.date(),
-    )
+    await pot(pool, 0, today.date())
     assert (await spend.standing(pool, now=today)).reached
     tomorrow = await spend.standing(pool, now=today + timedelta(hours=7))
     assert not tomorrow.reached and tomorrow.pool_micro_eur == 3_000_000
@@ -457,7 +504,8 @@ async def test_the_operator_adds_a_donation(client: httpx.AsyncClient, monkeypat
     assert added.status_code == 200, added.text
     assert added.json()["donated_eur"] == "25.00" and added.json()["donations"][0]["note"] == "Revolut"
     shown = (await client.get("/v1/admin/free-pool", headers=admin)).json()
-    assert shown["pool_eur"] == "28.00"  # today's base and the donation
+    assert shown["pool_eur"] == "28.00"  # today's top-up and the donation
+    assert shown["topped_up_eur"] == shown["topped_up_today_eur"] == "3.00"
     assert (await client.get("/v1/admin/free-pool")).status_code in {401, 403}
 
 

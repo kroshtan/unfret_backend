@@ -462,7 +462,7 @@ async def checks_left_today(db: Executor | None, config: Settings | None = None)
     """
     How many free deep checks may still run today, in public: what is left ÷ ``public_cost_per_check_eur``.
 
-    The public figure (€0.05 a check: €3 shows 60), not the measured average, which stays internal.
+    The public figure (€0.03 a check: €3 shows 100), not the measured average, which stays internal.
 
     :param db: A pool or connection, or ``None``.
     :param config: The settings (the service's by default).
@@ -478,7 +478,7 @@ def public_checks(micro_eur: int, config: Settings | None = None) -> int:
     """
     Euros as a number of free deep checks, in public: ``micro_eur`` ÷ ``public_cost_per_check_eur``, rounded down.
 
-    The one count /v1/pricing and /live both show (€0.05 a check: €3 is 60).
+    The one count /v1/pricing and /live both show (€0.03 a check: €3 is 100).
 
     :param micro_eur: Micro-euros (negative counts as none).
     :param config: The settings (the service's by default).

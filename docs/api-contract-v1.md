@@ -2022,7 +2022,7 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   `UNFRET_FREE_POOL_LIMIT_DIVISOR`), where *funds* is the pot at the start of the UTC day plus the day's donations so
   far. What is left today is `min(limit − spent today, pot)`. Today's spend doesn't lower the limit; a donation raises
   it at once (pot €90 and a €50 donation: €14 today). `free.deep_checks_left_today`, `/live` and the pause follow
-  from it as before (€0.05 a check in public).
+  from it as before (€0.03 a check in public).
 - **Admin:** `GET /v1/admin/free-pool` (and the donations' answer) replaces `base_eur` with `topped_up_eur` (all
   top-ups so far) and `topped_up_today_eur`; `donated_eur` is all donations so far. `day_limit_eur` is the formula's.
 - **`/live`** is unchanged: `funding` counts the donations' ledger only, never the top-ups.

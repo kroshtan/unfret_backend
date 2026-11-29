@@ -351,7 +351,7 @@ async def test_donate_redirects_to_the_configured_link_and_counts_only(
     page = (await client.get("/support")).text
     assert 'href="/donate"' in page and "pay.example" not in page  # the page links to /donate, never the link
     assert "Nothing in return" in page
-    assert "about 1,800 checks" in page and "a tenth of the pool" in page  # how the pool works, in checks
+    assert "about 3,000 checks" in page and "a tenth of the pool" in page  # how the pool works, in checks
 
 
 # ── The free pool ────────────────────────────────────────────────────────────────────────────────────────────────

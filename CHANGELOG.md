@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Donations in production
+
+* Production's `/donate` sends "Support Unfret" to the same Revolut payment link as dev (`UNFRET_DONATE_URL`).
+
 ### Production matches dev's split (the engine's production config)
 
 * `config/deploy.production.yml`: kamal-proxy also answers `engine-production.internal` (the internal API, from the

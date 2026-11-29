@@ -104,7 +104,7 @@ deep-review:  ## Check the LLM labeller's labels: its unsure pages, then a rando
 deep-label-test:  ## Label the human-only test set the LLM labeller never labels (BATCH=50)
 	uv run python -m evals.candidates label --test-set --batch $(or $(BATCH),50)
 
-llm-label:  ## LLM-label the deep-label queue with overall levels after validating on the human labels (LLM_LABEL_ARGS="label --model glm-5.3 --pages 600 --relevel")
+llm-label:  ## LLM-label the deep-label queue with overall levels after validating on the human labels (LLM_LABEL_ARGS="label --model glm-5.3 --pages 600 --relevel", or "second-opinion --model glm-5.3 --reasoning medium --budget-eur 52")
 	uv run python -m evals.llm_label $(or $(LLM_LABEL_ARGS),validate --model glm-5.3)
 
 levels:  ## Risk levels: the ordinal level classifier (LEVELS_ARGS="train --dry-run") or the level judge vs the labels ("compare --budget-eur 5")

@@ -1,9 +1,11 @@
+import asyncio
 import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
 from evals import candidates as cand
@@ -282,3 +284,162 @@ def test_the_budget_keeps_room_for_every_call_still_in_flight() -> None:
     assert not labeller.over_budget()
     labeller.in_flight = 3  # four calls landing at once could pass the cap
     assert labeller.over_budget()
+
+
+class _FakeStructured:
+    """The structured-output client, answering a fixed level per page without a network call."""
+
+    def __init__(self, levels: dict[str, int]) -> None:
+        self.levels = levels
+        self.asked: list[str] = []
+
+    async def ainvoke(self, prompt: list[Any]) -> dict[str, Any]:
+        page = next(p for p in self.levels if f"Domain: s{p[1:]}.example " in str(prompt[1].content))
+        self.asked.append(page)
+        raw = AIMessage(
+            content="",
+            usage_metadata={"input_tokens": 4000, "output_tokens": 2000, "total_tokens": 6000},
+            response_metadata={"model_name": "glm-5.3"},
+        )
+        parsed = ll.LevelLabel(
+            findings=[ll.FindingVerdict(n=1, why="w", verdict="wrong")],
+            because=[f"{self.levels[page]}: second look"],
+            level=self.levels[page],
+            confidence=0.8,
+        )
+        return {"raw": raw, "parsed": parsed}
+
+
+def _second_labeller(corpus: Corpus, levels: dict[str, int], budget: str = "10") -> ll.Labeller:
+    labeller = ll.Labeller.__new__(ll.Labeller)
+    labeller.corpus, labeller.model, labeller.reasoning, labeller.prompt = corpus, "glm-5.3", "medium", "llm-label-v4"
+    labeller.budget, labeller.semaphore, labeller.in_flight = Decimal(budget), asyncio.Semaphore(2), 0
+    labeller.ledger = {r["key"]: r for r in ll.read_jsonl(corpus.root / ll.CALLS)}
+    labeller.spent, labeller.answers = ll.spent(corpus), {}
+    labeller.structured = _FakeStructured(levels)  # type: ignore[assignment]
+    return labeller
+
+
+def _with_proposals(tmp_path: Path, n: int = 4) -> Corpus:
+    corpus = _corpus(tmp_path, n)
+    rows = cand.label_rows(corpus)
+    calls = [_level_call(f"p{i}", i % 5, confidence=0.9 - i / 10) for i in range(n)]
+    ll.store(corpus, calls, rows, ll.source_of("m", "llm-label-v4"))
+    return corpus
+
+
+def test_second_opinions_are_stored_apart_and_never_become_labels(tmp_path: Path) -> None:
+    corpus = _with_proposals(tmp_path, 4)
+    corpus.update([corpus.labels()["p0"].model_copy(update={"label_source": "human", "level_source": "human"})])
+    labels_before = (tmp_path / "labels.jsonl").read_text()
+    proposals_before = (tmp_path / ll.LLM_LABELS).read_text()
+    labeller = _second_labeller(corpus, {"p0": 1, "p1": 3, "p2": 2, "p3": 3})
+    report = asyncio.run(ll.second_opinion(corpus, labeller, pages=2))
+    fake = labeller.structured
+    assert isinstance(fake, _FakeStructured)
+    assert sorted(fake.asked) == ["p2", "p3"]  # least sure first proposals first
+    assert report["answered_now"] == 2 and report["left"] == 2
+    assert (tmp_path / "labels.jsonl").read_text() == labels_before  # no label, human or LLM, changes
+    assert (tmp_path / ll.LLM_LABELS).read_text() == proposals_before  # the first proposals stay as they were
+    stored = ll.second_opinions(corpus)["glm-5.3+medium"]
+    assert stored["p3"]["level"] == 3 and stored["p3"]["first_level"] == 3 and stored["p3"]["first_model"] == "m"
+    assert stored["p3"]["prompt_version"] == "llm-label-v4" and stored["p3"]["findings"][0]["verdict"] == "wrong"
+    assert corpus.labels()["p3"].level_source == ll.source_of("m", "llm-label-v4")  # still only a proposal
+    report = asyncio.run(ll.second_opinion(corpus, labeller, pages=None))  # resumes: only the two left
+    assert sorted(fake.asked) == ["p0", "p1", "p2", "p3"] and report["left"] == 0
+    assert asyncio.run(ll.second_opinion(corpus, labeller))["asked"] == 0
+    assert sum(r["model"] == "glm-5.3" for r in ll.read_jsonl(tmp_path / ll.CALLS)) == 4  # the same ledger
+
+
+def test_second_opinions_stop_at_the_budget_and_resume_later(tmp_path: Path) -> None:
+    corpus = _with_proposals(tmp_path, 3)
+    labeller = _second_labeller(corpus, {"p0": 0, "p1": 1, "p2": 2}, budget="0.04")
+    report = asyncio.run(ll.second_opinion(corpus, labeller))
+    assert report["answered_now"] == 0 and report["not_answered"] == 3 and report["left"] == 3
+    labeller = _second_labeller(corpus, {"p0": 0, "p1": 1, "p2": 2}, budget="10")
+    assert asyncio.run(ll.second_opinion(corpus, labeller))["answered_now"] == 3
+
+
+def _second(page: str, level: int, verdict: str = "correct") -> dict[str, Any]:
+    return _level_call(page, level, verdict=verdict) | {"model": "glm-5.3", "reasoning": "medium"}
+
+
+def test_review_queue_by_disagreement_biggest_gap_first_then_finding_verdicts(tmp_path: Path) -> None:
+    corpus = _corpus(tmp_path, 8)
+    rows = cand.label_rows(corpus)
+    first = [0, 1, 4, 2, 2, 2, 2, 2]
+    ll.store(corpus, [_level_call(f"p{i}", lv) for i, lv in enumerate(first)], rows, ll.source_of("m", "llm-label-v4"))
+    seconds = [_second("p0", 3), _second("p1", 2), _second("p2", 2, "wrong"), _second("p3", 3, "wrong")]
+    seconds += [_second(f"p{i}", 2) for i in (4, 5, 6)]  # p7: no second opinion yet
+    ll.store_second_opinions(corpus, seconds, rows)
+    stats: dict[str, Any] = {}
+    items = ll.build_review_queue(corpus, unsure=0.7, audit=0.34, stats=stats)
+    assert [i.id for i in items[:4]] == ["p0", "p2", "p3", "p1"]  # gap 3, gap 2, then gap 1 with a verdict differing
+    assert all(i.reason.startswith(ll.DISAGREE) for i in items[:4])
+    assert [i.reason.split(":")[0] for i in items[4:]] == [ll.AUDIT]
+    assert stats["agree"] == 3 and stats["disagree"] == 4 and stats["audit"] == 1 and stats["no_second_opinion"] == 1
+    assert stats["disagree_by_level_gap"] == {"1": 2, "2": 1, "3": 1}
+    assert [i.id for i in cand.pages_to_label(corpus, "review")] == [i.id for i in items]
+    old = ll.build_review_queue(corpus, unsure=0.95, audit=0, by="confidence")
+    assert old and all(i.reason.startswith(ll.UNSURE) for i in old)  # the confidence queue stays available
+    with pytest.raises(ValueError, match="no second opinions from x"):
+        ll.build_review_queue(corpus, unsure=0.7, audit=0, by="disagreement", model="x")
+
+
+def test_review_queue_stays_by_confidence_without_second_opinions(tmp_path: Path) -> None:
+    corpus = _with_proposals(tmp_path, 3)
+    stats: dict[str, Any] = {}
+    items = ll.build_review_queue(corpus, unsure=0.95, audit=0, stats=stats)
+    assert stats["by"] == "confidence" and all(i.reason.startswith(ll.UNSURE) for i in items)
+
+
+def test_deep_label_shows_both_models_and_a_blind_page_neither(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = _corpus(tmp_path, 2)
+    rows = cand.label_rows(corpus)
+    ll.store(corpus, [_level_call("p0", 3), _level_call("p1", 1)], rows, ll.source_of("m", "llm-label-v4"))
+    ll.store_second_opinions(corpus, [_second("p0", 1, "wrong"), _second("p1", 1)], rows)
+    monkeypatch.setattr(cand, "blind", lambda page: page == "p1")
+    screens: list[str] = []
+    monkeypatch.setattr("builtins.print", lambda *a, **_k: screens.append(" ".join(map(str, a))))
+    keys = iter(["\r", "\r", "2", "c"])
+    monkeypatch.setattr(cand, "read_key", lambda: next(keys))
+    cand.label(corpus, batch=5)
+    first, blind_page = next(s for s in screens if "p0" in s), next(s for s in screens if "p1  ·" in s)
+    assert "proposes level 3" in first and "second LLM (glm-5.3) DISAGREES: level 1" in first
+    assert "1: capacity given twice" in first and "second LLM: wrong" in first
+    assert "second LLM" not in blind_page and "proposes level" not in blind_page
+    decisions = [json.loads(x) for x in (tmp_path / cand.DECISIONS).read_text().splitlines()]
+    assert decisions[0]["proposed_level"] == 3 and decisions[0]["second_level"] == 1
+    assert "second_level" not in decisions[1] and "proposed_level" not in decisions[1]
+
+
+def test_pair_agreement_per_model_and_on_agreeing_and_disagreeing_pages(tmp_path: Path) -> None:
+    decided = {
+        "p0": {"label": "junk", "level": 3},
+        "p1": {"label": "junk", "level": 2},
+        "p2": {"label": "legit", "level": 0},
+        "p3": {"label": "scam", "level": 4},  # only the first model answered: left out
+    }
+    first = {p: _level_call(p, lv) for p, lv in (("p0", 3), ("p1", 3), ("p2", 0), ("p3", 4))}
+    second = {p: _second(p, lv) for p, lv in (("p0", 3), ("p1", 2), ("p2", 0))}
+    report = ll.pair_agreement(decided, first, second)
+    assert (report["pages"], report["agree_pages"], report["disagree_pages"]) == (3, 2, 1)
+    assert report["first"]["level_exact"] == round(2 / 3, 3) and report["second"]["level_exact"] == 1.0
+    assert report["first_on_agree"]["level_exact"] == 1.0 and report["second_on_agree"]["level_exact"] == 1.0
+    assert report["first_on_disagree"]["level_exact"] == 0.0 and report["second_on_disagree"]["level_exact"] == 1.0
+    stored = {p: ll.answer_record(c, [{"skill": "s", "type": "t", "evidence": "e"}]) for p, c in second.items()}
+    assert ll.pair_agreement(decided, first, stored)["second"]["level_exact"] == 1.0  # stored records work too
+
+
+def test_pages_without_a_second_opinion_fall_back_to_confidence(tmp_path: Path) -> None:
+    corpus = _corpus(tmp_path, 3)
+    rows = cand.label_rows(corpus)
+    calls = [_level_call("p0", 2), _level_call("p1", 2, confidence=0.5), _level_call("p2", 2)]
+    ll.store(corpus, calls, rows, ll.source_of("m", "llm-label-v4"))
+    ll.store_second_opinions(corpus, [_second("p0", 4)], rows)  # a run the budget stopped after one page
+    stats: dict[str, Any] = {}
+    items = ll.build_review_queue(corpus, unsure=0.7, audit=0, stats=stats)
+    assert [(i.id, i.reason.split(":")[0]) for i in items] == [("p0", ll.DISAGREE), ("p1", ll.UNSURE)]
+    assert stats["no_second_opinion"] == 2 and stats["unsure_without_second_opinion"] == 1

@@ -223,7 +223,7 @@ async def test_the_play_variant_says_who_pays_without_the_donation_lines(client:
     for line in WHO_PAYS_DONATION_LINES:
         assert line not in text, line
     assert "donat" not in text.lower() and "How Unfret makes money" not in page
-    assert "Businesses keep it running: shopping assistants, marketplaces and payment providers pay per check" in text
+    assert "Businesses pay for it: shopping assistants, marketplaces and payment providers pay per check" in text
     assert text.endswith(
         "inside their products. So the money flows the right way: businesses pay, so shoppers don't have to. "
         "Our code is open source. The trained model and its data are what we build together with you, so we keep "

@@ -182,6 +182,64 @@ async def test_about_says_who_and_where_without_made_up_numbers(client: httpx.As
     assert not re.search(r"\b\d[\d,.]*\s*(?:users|shoppers|checks a|installs|customers)\b", text)
 
 
+# Floris's approved text, word for word (US English). The Play app's variant leaves out the donation lines.
+WHO_PAYS = (
+    "Who pays for Unfret? Not you. "
+    "No fees, no subscription, no ads. You don't sign up, we don't track you, and we don't sell your data. "
+    "Unfret is free for shoppers, and it stays that way. Every check you run and every mistake you flag improves it, "
+    "so it's more precise for the next person. "
+    "For now, donations keep it running. Next, businesses will: shopping assistants, marketplaces and payment "
+    "providers pay per check to put the same protection inside their products. As that income grows, it takes over "
+    "from donations. "
+    "So the money flows the right way: businesses pay, so shoppers don't have to. "
+    "Our code is open source. The trained model and its data are what we build together with you, so we keep those "
+    "close. Nonprofits and researchers can apply to run Unfret themselves, as long as they share what they learn "
+    "back. I paid to get it started. Your donations help it grow. Business customers keep it free."
+)
+WHO_PAYS_DONATION_LINES = (
+    "For now, donations keep it running. Next, businesses will:",
+    "As that income grows, it takes over from donations.",
+    "Your donations help it grow.",
+)
+
+
+def _who_pays(page: str) -> str:
+    section = page.split('<h2 id="who-pays">', 1)[1].split("<h2>", 1)[0].split('<p class="small muted">', 1)[0]
+    return " ".join(re.sub(r"<[^>]+>", "", section).split())
+
+
+async def test_about_says_who_pays_in_the_approved_words(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/about")).text
+    assert _who_pays(page) == WHO_PAYS
+    assert "play:" not in page
+    # Nothing left that says self-hosting or business use works otherwise.
+    text = " ".join(page.split())
+    assert "run their own" not in text and "self-hosted Unfret" not in text and "No money from shops" not in text
+
+
+async def test_the_play_variant_says_who_pays_without_the_donation_lines(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/about", params={"app": "play"})).text
+    text = _who_pays(page)
+    for line in WHO_PAYS_DONATION_LINES:
+        assert line not in text, line
+    assert "donat" not in text.lower() and "How Unfret makes money" not in page
+    assert "Businesses keep it running: shopping assistants, marketplaces and payment providers pay per check" in text
+    assert text.endswith(
+        "inside their products. So the money flows the right way: businesses pay, so shoppers don't have to. "
+        "Our code is open source. The trained model and its data are what we build together with you, so we keep "
+        "those close. Nonprofits and researchers can apply to run Unfret themselves, as long as they share what they "
+        "learn back. I paid to get it started. Business customers keep it free."
+    )
+
+
+async def test_support_points_to_who_pays_next_to_the_donate_button(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/support")).text
+    link = '<a href="/about#who-pays">Who pays for Unfret?</a>'
+    assert link in page
+    main = page.split("<main", 1)[1]
+    assert main.index("Donat") < main.index(link) < main.index("Donations go to Kroshtan")
+
+
 # Comparative claims must be objective and verifiable: kinds of tools, never a named one (Fakespot, closed, aside).
 _NAMED_TOOLS = re.compile(
     r"scam ?advis|trustpilot|scamdoc|scam detector|norton|mcafee|chatgpt|openai|gemini|copilot|perplexity|claude"

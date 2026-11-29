@@ -25,6 +25,12 @@
   `src/unfret/cloudflare_ips.json`). No behavior changes; the OpenAPI schema `unfret__x402__verdict__Verdict` is
   renamed `unfret__verdict__Verdict`.
 
+### /support counts the pool from the settings
+
+* The pool's figures on /support (what the top-ups fill it to, what a day may use) come from the free pool settings
+  and `public_cost_per_check_eur`, rounded down as /live counts them, instead of being typed in: about 1,800 and
+  180 at €0.05 a check, about 3,000 and 300 at €0.03.
+
 ### The level judge runs only when the classifier is unsure
 
 * **Fix:** with `UNFRET_LEVEL_JUDGE=true` the judge never ran. It waited for every registered skill, but a deep
@@ -99,7 +105,7 @@
 
 ### The public count of free checks
 
-* `free.deep_checks_left_today` and `/live` are the euros left today ÷ `UNFRET_PUBLIC_COST_PER_CHECK_EUR` (€0.05): €3 shows 60.
+* `free.deep_checks_left_today` and `/live` are the euros left today ÷ `UNFRET_PUBLIC_COST_PER_CHECK_EUR` (€0.03): €3 shows 100.
   It was the measured average (or the €0.005 estimate), which showed 600. `UNFRET_LIVE_CHECK_COST_EUR` is folded into it.
 
 ### Live stats

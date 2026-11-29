@@ -138,7 +138,7 @@ async def test_an_unknown_or_rotated_pass_is_refused(
     client: httpx.AsyncClient, pool: asyncpg.Pool, make_pass: Any
 ) -> None:
     token, account = await make_pass()
-    await pool.execute("UPDATE api_keys SET key_hash = $2 WHERE id = $1", account[4:], b"\x00" * 32)  # rotated
+    await pool.execute("UPDATE b2b.api_keys SET key_hash = $2 WHERE id = $1", account[4:], b"\x00" * 32)  # rotated
     for sent in (token, "ufk_" + "a" * 10 + "_" + "b" * 52):
         refused = await client.post("/v1/analyze", json=PAGE, headers=bearer(sent))
         assert (refused.status_code, refused.json()["error_code"]) == (401, "INVALID_API_KEY")
@@ -272,10 +272,10 @@ def _request(pool: asyncpg.Pool, headers: dict[str, str] | None = None) -> Any:
 
 async def test_nothing_about_the_network_or_the_check_is_stored(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
     await free_deep(client)
-    tables = ["api_keys", "usage_counters", "wallets", "llm_spend_days", "free_pool"]
+    tables = ["b2b.api_keys", "usage_counters", "b2b.wallets", "llm_spend_days", "free_pool"]
     dump = json.dumps([[dict(r) for r in await pool.fetch(f"SELECT * FROM {t}")] for t in tables], default=str)  # noqa: S608
     assert "127.0.0.1" not in dump and "testclient" not in dump and "shop.test" not in dump
-    assert await pool.fetchval("SELECT count(*) FROM api_keys") == 0  # no pass was made
+    assert await pool.fetchval("SELECT count(*) FROM b2b.api_keys") == 0  # no pass was made
 
 
 async def test_pricing_describes_the_free_tier(client: httpx.AsyncClient) -> None:
@@ -298,7 +298,7 @@ async def test_shoppers_free_checks_leave_their_passes(pool: asyncpg.Pool) -> No
             developer,
         )
     assert 43 in await migrate(pool)
-    left = {r["id"]: r["free_checks"] for r in await pool.fetch("SELECT id, free_checks FROM api_keys")}
+    left = {r["id"]: r["free_checks"] for r in await pool.fetch("SELECT id, free_checks FROM b2b.api_keys")}
     assert left == {"shopper234": 0, "develop234": 5}
 
 

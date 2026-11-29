@@ -24,6 +24,8 @@ POSTGRES_URI = os.getenv("UNFRET_TEST_POSTGRES_URI")
 SESSION_SECRET = "test-session-secret"
 # Every table any migration creates (plus the pre-migration ones), dropped before each test.
 DROP_ALL = (
+    # The B2B service's tables live in schema b2b once migration 51 moved them.
+    "DROP SCHEMA IF EXISTS b2b CASCADE; "
     "DROP TABLE IF EXISTS analyze_log, accounts, wallets, scan_cursor, fact_cache, usage_counters, "
     "price_observations, shop_links, shops, api_keys, fiat_payments, fiat_checkouts, report_votes, "
     "report_quota, reports, labelled_pages, vat_quotes, crypto_sales, image_prints, listing_verdicts, "
@@ -128,7 +130,7 @@ def make_pass(pool: asyncpg.Pool) -> Callable[[], Awaitable[tuple[str, str]]]:
     async def _create() -> tuple[str, str]:
         token, key_id = new_pass()
         await pool.execute(
-            "INSERT INTO api_keys (id, key_hash, recovery_hash) VALUES ($1, $2, $3)",
+            "INSERT INTO b2b.api_keys (id, key_hash, recovery_hash) VALUES ($1, $2, $3)",
             key_id,
             hashlib.sha256(token.encode()).digest(),
             hashlib.sha256(b"recovery-" + token.encode()).digest(),

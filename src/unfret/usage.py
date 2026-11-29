@@ -139,21 +139,9 @@ def record(kind: str, route: str | None = None, *, pass_account: str | None = No
         dropped["error"] += 1
 
 
-async def _returning(pool: asyncpg.Pool, accounts: set[str]) -> dict[str, bool]:
-    ids = [account.removeprefix("key:") for account in accounts]
-    rows = await pool.fetch(
-        "SELECT id, created_on < CURRENT_DATE - 1 AS old FROM api_keys WHERE id = ANY($1::text[])", ids
-    )
-    return {f"key:{row['id']}": row["old"] for row in rows}
-
-
 async def _write(pool: asyncpg.Pool, batch: list[_Event]) -> None:
-    accounts = {account for *_, account in batch if account is not None}
-    old = await _returning(pool, accounts) if accounts else {}
-    rows = []
-    for at, kind, route, attrs, account in batch:
-        stored = {**attrs, "returning": old[account]} if account is not None and account in old else attrs
-        rows.append((at, kind, route, json.dumps(stored)))
+    # Whether a pass is a returning one (a /v1/check attribute) is the B2B service's to record: it owns the passes.
+    rows = [(at, kind, route, json.dumps(attrs)) for at, kind, route, attrs, _ in batch]
     await pool.executemany("INSERT INTO usage_events (at, kind, route, attrs) VALUES ($1, $2, $3, $4::jsonb)", rows)
     await _count_checks(pool, batch)
 

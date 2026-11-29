@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The B2B tables move into their schema (the split, step 8; migration 51)
+
+* Passes, wallets, sales, VAT quotes, the x402 audit and OAuth tables move into schema `b2b`, owned by
+  `unfret_b2b_access`; the engine reads only `b2b.legacy_pass_hashes`. Usage events no longer look passes up
+  (`returning` is the B2B service's to record).
+
 ### Upgrading
 
 * **`/v1/analyze` no longer charges bought checks; use `/v1/check`.** A pass sent to `/v1/analyze` gets a free check

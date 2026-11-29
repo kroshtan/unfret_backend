@@ -65,6 +65,15 @@ BUSINESS_WORDS = (
 )
 _BUSINESS_ITEMTYPES = ("organization", "localbusiness", "postaladdress")
 _SKIP_TAGS = frozenset({"script", "style", "template"})
+# Inline styles that hide an element from the shopper (the hidden-text check reads the same).
+HIDDEN_STYLE_RE = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])"
+    r"|(?:left|top|text-indent)\s*:\s*-\d{3,}px",
+    re.IGNORECASE,
+)
+# The marks of an area that lists the payment methods a shop takes: the footer's or the product page's payment icons
+# ("payment-icons", "list-payment"), a "we accept" block. Checkout areas are the visitor's and never read.
+PAYMENT_WORDS = ("payment", "betaal", "zahlung", "zahlart", "paiement", "pago", "accepted-cards", "card-icons")
 
 
 def _attr(tag: Tag, name: str) -> str:
@@ -101,6 +110,28 @@ def is_business(tag: Tag) -> bool:
     return any(word in marks for word in BUSINESS_WORDS) or any(t in itemtype for t in _BUSINESS_ITEMTYPES)
 
 
+def is_hidden(tag: Tag) -> bool:
+    """
+    Whether an element is hidden from the shopper by its own markup (the ``hidden`` attribute or an inline style).
+
+    :param tag: The element.
+    :return: ``True`` when hidden.
+    """
+    style = _attr(tag, "style")
+    return tag.has_attr("hidden") or bool(style and HIDDEN_STYLE_RE.search(style))
+
+
+def is_payment_area(tag: Tag) -> bool:
+    """
+    Whether an element is an area that lists the payment methods the shop takes (:data:`PAYMENT_WORDS`).
+
+    :param tag: The element.
+    :return: ``True`` for a payment-methods area.
+    """
+    marks = " ".join(_attr(tag, a) for a in ("id", "class", "data-testid", "aria-label")).lower()
+    return any(word in marks for word in PAYMENT_WORDS)
+
+
 def is_address_marked(tag: Tag) -> bool:
     """
     Whether an element is an address: kept only inside a business area.
@@ -118,8 +149,9 @@ class _Scan:
     public: list[str] = field(default_factory=list)  # all text outside private areas
     business: list[str] = field(default_factory=list)  # text inside business areas
     links: list[tuple[str, str]] = field(default_factory=list)  # (href, text) outside private areas
-    alts: list[str] = field(default_factory=list)
     addresses: list[str] = field(default_factory=list)
+    visible: list[str] = field(default_factory=list)  # public text and image alts the shopper can see
+    payment: list[str] = field(default_factory=list)  # what visible payment-methods areas show (text, icon names)
 
 
 def _squash(text: str) -> str:
@@ -129,20 +161,32 @@ def _squash(text: str) -> str:
 def _scan(soup: BeautifulSoup) -> _Scan:
     # Document order, skipping private subtrees; an element marked as an address is private unless it sits in (or
     # is) a business area.
+    # Also what the shopper can see (outside elements hidden by their own markup), and what visible payment-methods
+    # areas show: their text, and the names of their icons (alt texts, labels, an SVG's title).
     scan = _Scan()
-    stack: list[tuple[Any, bool]] = [(child, False) for child in reversed(soup.contents)]
+    stack: list[tuple[Any, bool, bool, bool]] = [(child, False, False, False) for child in reversed(soup.contents)]
     while stack:
-        node, business = stack.pop()
+        node, business, hidden, payment = stack.pop()
         if isinstance(node, Tag):
             inside = business or is_business(node)
             if node.name in _SKIP_TAGS or is_private(node) or (is_address_marked(node) and not inside):
                 continue
+            hidden = hidden or is_hidden(node)
+            payment = not hidden and (payment or is_payment_area(node))
             _collect(node, inside, scan)
-            stack.extend((child, inside) for child in reversed(node.contents))
+            if not hidden and node.name == "img" and node.has_attr("alt"):
+                scan.visible.append(_attr(node, "alt"))
+            if payment:
+                scan.payment += [_attr(node, a) for a in ("alt", "aria-label", "title") if node.has_attr(a)]
+            stack.extend((child, inside, hidden, payment) for child in reversed(node.contents))
         elif type(node) in {NavigableString, CData}:
             scan.public.append(str(node))
             if business:
                 scan.business.append(str(node))
+            if not hidden:
+                scan.visible.append(str(node))
+            if payment:
+                scan.payment.append(str(node))
     return scan
 
 
@@ -159,8 +203,6 @@ def public_text(soup: BeautifulSoup) -> str:
 def _collect(tag: Tag, inside: bool, scan: _Scan) -> None:
     if tag.name == "a" and tag.has_attr("href"):
         scan.links.append((_attr(tag, "href"), _squash(tag.get_text(" "))))
-    elif tag.name == "img" and tag.has_attr("alt"):
-        scan.alts.append(_attr(tag, "alt"))
     is_address = tag.name == "address" or _attr(tag, "itemprop") == "address"
     if inside and is_address and not tag.find(list(_PRIVATE_TAGS)):
         scan.addresses.append(_squash(tag.get_text(" ")))
@@ -393,7 +435,9 @@ def extract(soup: BeautifulSoup, url: str, facts: PageFacts) -> None:
     host = _host(url)
 
     facts.product_ids = _product_ids(facts, url)
-    facts.payment_methods = _payment_methods(f"{public} {' '.join(scan.alts)}")
+    # Mentions in what the shopper can see; offered only where the page lists how to pay, or its structured data says.
+    facts.payment_methods = _payment_methods(_squash(" ".join(scan.visible)))
+    facts.payment_offered = _payment_methods(" ".join([*scan.payment, *_structured_payments(soup)]))
     if facts.platform in PRIVATE_SELLER_PLATFORMS:
         return
     orgs = organizations(soup)
@@ -469,6 +513,49 @@ def _product_ids(facts: PageFacts, url: str) -> dict[str, str]:
 
 def _payment_methods(text: str) -> list[str]:
     return [name for name, pattern in _PAYMENT_RES if pattern.search(text)]
+
+
+_PAYMENT_KEYS = ("paymentAccepted", "acceptedPaymentMethod")
+
+
+def _structured_payments(soup: BeautifulSoup) -> list[str]:
+    """
+    The payment methods the page's JSON-LD says it accepts (``paymentAccepted``, ``acceptedPaymentMethod``).
+
+    :param soup: The parsed page.
+    :return: The values, as text ("Cash, Credit Card", "http://purl.org/goodrelations/v1#PayPal").
+    """
+    found: list[str] = []
+
+    def walk(node: object, depth: int = 0) -> None:
+        if depth > 8:
+            return
+        if isinstance(node, list):
+            for item in node:
+                walk(item, depth + 1)
+        elif isinstance(node, dict):
+            for key, value in node.items():
+                if key in _PAYMENT_KEYS:
+                    found.extend(_payment_texts(value))
+                else:
+                    walk(value, depth + 1)
+
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            walk(json.loads(script.string or ""))
+        except ValueError, TypeError:
+            continue
+    return found[:50]
+
+
+def _payment_texts(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [t for v in value for t in _payment_texts(v)]
+    if isinstance(value, dict):
+        return [str(value[k]) for k in ("@id", "@type", "name", "url") if isinstance(value.get(k), str)]
+    return []
 
 
 def _kinds(node: dict[str, Any]) -> list[str]:

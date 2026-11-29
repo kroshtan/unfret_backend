@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     level_judge_below_confidence: float = Field(default=0.5, ge=0, le=1)
     level_judge_disagreement_levels: int = Field(default=2, ge=1, le=4)
     level_judge_examples_path: str | None = None
+    # The judge's whole answer, its one retry included, within this many seconds; past it the band's level stands.
+    level_judge_timeout_s: float = Field(default=30.0, gt=0)
     claim_audit: bool = True
     claim_audit_model: str = "glm-5.3"
     claim_audit_min_confidence: float = Field(default=0.85, ge=0, le=1)

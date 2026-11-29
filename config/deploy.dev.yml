@@ -19,6 +19,10 @@ env:
     # mounted directory below (scripts/private-model.sh), else empty: the open baseline in the image.
     UNFRET_MODEL_PATH: "<%= ENV.fetch('UNFRET_MODEL_PATH', '') %>"
     UNFRET_MODEL_QUICK_PATH: "<%= ENV.fetch('UNFRET_MODEL_QUICK_PATH', '') %>"
+    # The level judge (unfret.level_judge) sets a deep check's risk level only when the classifier is unsure or the
+    # findings point two or more levels above it; the classifier decides the clear cases. Its spend draws from the
+    # free pool like the other LLM calls.
+    UNFRET_LEVEL_JUDGE: "true"
     # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
     # to /donate).
     UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18

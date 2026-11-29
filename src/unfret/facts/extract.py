@@ -33,11 +33,7 @@ from unfret.facts.brand import clean_brand
 from unfret.facts.schema import P2P_PLATFORMS, PRIVATE_SELLER_PLATFORMS, Checkbox, PageFacts, Platform, Review
 from unfret.html_cleaner import strip_to_text
 
-_HIDDEN_STYLE_RE = re.compile(
-    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])"
-    r"|(?:left|top|text-indent)\s*:\s*-\d{3,}px",
-    re.IGNORECASE,
-)
+_HIDDEN_STYLE_RE = business.HIDDEN_STYLE_RE
 _TIMER_ATTR_RE = re.compile(r"countdown|count-down|timer|hurry|urgency|limited-time|flash-?sale", re.IGNORECASE)
 _TIMER_SCRIPT_RE = re.compile(
     r"countdown|setInterval\s*\(.{0,200}?(?:hours|minutes|seconds)|evergreen[\s_-]?(?:timer|countdown|clock)"

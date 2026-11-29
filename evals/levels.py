@@ -39,7 +39,7 @@ import numpy as np
 from evals import candidates as cand
 from evals.corpus import Corpus, LabelRecord, confirmed_level, dump_json, is_product, level_bounds, proposal
 from evals.train import Dataset, feature_names, fit, load_features
-from unfret import level_judge, levels, shopper
+from unfret import level_judge, levels, scoring, shopper
 from unfret.config import settings
 from unfret.facts import parse_page
 from unfret.graph.state import Finding
@@ -183,18 +183,24 @@ def page_inputs(corpus: Corpus, record: LabelRecord, row: dict[str, Any]) -> tup
     text = clean_html(html)
     findings = [Finding.model_validate(f) for f in row.get("findings", [])]
     page_type = str(row.get("page_type") or "storefront")
-    fired = shopper.fired_reasons(
-        features=row.get("features", {}),
-        findings=findings,
-        facts=facts,
-        page_type=page_type,
-        market=shop_market(facts, record.origin_url, text),
+    features = row.get("features", {})
+    page = {
+        "features": features,
+        "findings": findings,
+        "facts": facts,
+        "page_type": page_type,
+        "market": shop_market(facts, record.origin_url, text),
+    }
+    fired = shopper.fired_reasons(**page)
+    band = str(row.get("band") or "reliable")
+    band_risk = levels.from_band(
+        band,
+        sorted(fired, key=levels.order_key),
+        told_only=shopper.told_on_looks_fine(**page) if band == "reliable" else shopper.told_only(features),
+        degraded=bool(scoring.unavailable_skills(features) & scoring.KEY_SKILLS),
     )
-    band_risk = levels.from_band(str(row.get("band") or "reliable"), sorted(fired, key=levels.order_key))
-    if band_risk.level == levels.NONE:
-        because = [levels.LevelReason(type=t, level=levels.level_of(t), title=levels.title_of(t)) for t in fired]
-    else:
-        because = band_risk.because
+    # Every reason that fired, as the engine gives the judge (unfret.level_judge.inputs_from_state).
+    because = [levels.LevelReason(type=t, level=levels.level_of(t), title=levels.title_of(t)) for t in fired]
     inputs = {
         "page_text": text,
         "reasons": [{"type": b.type, "title": b.title, "level": b.level, "detail": ""} for b in because],

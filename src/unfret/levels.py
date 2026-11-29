@@ -19,10 +19,13 @@ Levels: a higher number is always worse.
 
 **Who sets the level.** Checks only emit findings; a model sets the answer: the level judge
 (:mod:`unfret.level_judge`) when it is on, a level classifier once one is trained on level labels. Until then the
-level is a *translation of the band* the scorer set (:func:`from_band`, ``source="band"``): no concern at "Looks
-fine", level 4 at "Serious concerns", otherwise the level the findings shown point at, combined and modified as
-above. :data:`FINDING_LEVELS` is data (what each finding is evidence for, and the card's order), not a rule that
-sets the answer by itself.
+level is a *translation of the band* the scorer set (:func:`from_band`, ``source="band"``): level 4 at "Serious
+concerns", otherwise the level the findings point at, combined and modified as above. "Looks fine" is no concern
+unless a finding seen on the page or elsewhere points at level 3 or 4 (a Safety Gate alert, a VAT number that
+can't exist): the scorer may give such a finding no weight, and the band never hides it. The same holds when a key
+step didn't finish (the assessment is degraded): the level is then what the findings that did come in point at,
+never lower because the rest is missing. :data:`FINDING_LEVELS` is data (what each finding is evidence for, and the
+card's order), not a rule that sets the answer by itself.
 
 The level always comes with its reasons (``because``): the findings that drove it, by level, and the combining or
 protection step in words when one applied. The texts never call a shop a scam.
@@ -115,6 +118,9 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
 }
 # Positives that give recourse: they lower the level.
 RECOURSE_POSITIVES: frozenset[str] = frozenset({"protected_payment", "p2p_protection", "p2p_pickup"})
+# Things missing from the page (= unfret.shopper.ABSENCE_REASONS): evidence the scorer weighs, not something seen, so
+# they never lift a "Looks fine" page off no concern by themselves.
+ABSENCES: frozenset[str] = frozenset({"no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info"})
 # Notes the card shows but that never carry a level by themselves (a contradiction judged immaterial, a reference
 # price the shop discloses): they are listed under the level, never the reason for it.
 NOTES: frozenset[str] = frozenset(
@@ -283,30 +289,47 @@ def from_band(
     *,
     positive_types: Iterable[str] = (),
     titles: dict[str, str] | None = None,
+    told_only: Iterable[str] = (),
+    degraded: bool = False,
 ) -> Risk:
     """
     The level as a translation of the scorer's band, until a level model sets it (``source="band"``).
 
-    "Looks fine" is no concern; otherwise the most serious level the findings point at (level 4 at "Serious
-    concerns", which the scorer reserves for pages it is sure about), combined upward and moved by protection
-    (:func:`combine`; one step either way). Two caps keep the translation as mild as the band: "Worth a look" is
-    never level 4 (it is a thing to look at, not a warning), and recourse never lowers level 4 (a chargeback doesn't
-    undo stolen card details or an unsafe product).
+    The most serious level the findings point at (level 4 at "Serious concerns", which the scorer reserves for pages
+    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Two caps keep
+    the translation as mild as the band: "Worth a look" is never level 4 (it is a thing to look at, not a warning),
+    and recourse never lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product).
+
+    "Looks fine" is no concern, unless a finding seen on the page or elsewhere points at level 3 or 4 (not a thing
+    missing from the page, :data:`ABSENCES`, nor one the verdict only tells, ``told_only``): the scorer may weigh it
+    at nothing (Safety Gate alerts), so the band can't vouch for it, and the page is translated as "Worth a look".
+    With ``degraded`` (a key step didn't finish), such a finding at any level does the same: the level is what is
+    known, never lower because the rest is missing.
 
     :param band: reliable, concerns, careful or junk_or_scam.
     :param reason_types: Every reason that fired (not only the three shown), strongest first.
     :param positive_types: The positives shown.
     :param titles: Reason titles as the card shows them (by type); the catalogue's otherwise.
+    :param told_only: Reasons the verdict shows but doesn't weigh (a claim that only contradicts the page).
+    :param degraded: A key step didn't finish (:attr:`unfret.scoring.Assessment.degraded`).
     :return: The risk.
     """
     titles = titles or {}
     types = list(dict.fromkeys(reason_types))
     copy = level_copy()
-    if band == "reliable":
-        return Risk(
-            level=NONE, key="none", label=copy["labels"]["none"], explanation=copy["none_explanation"], source="band"
-        )
     weighed = [t for t in types if level_of(t) is not None and t not in NOTES]
+    if band == "reliable":
+        quiet = ABSENCES | set(told_only)
+        seen = [t for t in weighed if t not in quiet and (degraded or (level_of(t) or 0) >= 3)]
+        if not seen:
+            return Risk(
+                level=NONE,
+                key="none",
+                label=copy["labels"]["none"],
+                explanation=copy["none_explanation"],
+                source="band",
+            )
+        band = "concerns"  # the band can't vouch for what it gave no weight: translated as "Worth a look"
     found = sorted({lv for t in weighed if (lv := level_of(t)) is not None})
     level = found[-1] if found else 1  # only the scorer's small signs: the mildest level
     combined_text: str | None = None

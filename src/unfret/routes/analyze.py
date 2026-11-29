@@ -651,7 +651,7 @@ async def analyze_page(
     finally:
         _log_usage(usage)
     kept = _kept(result)
-    result_cache.put(key, kept)
+    result_cache.put(key, kept, result_cache.ttl_for(kept))
     skill_counts = Counter(
         m.group(1) for entry in result.get("skill_results", []) if (m := _SKILL_TAG_RE.match(entry))
     )
@@ -790,6 +790,6 @@ async def _live_events(
     if "score" not in final:
         yield _event("error", {"detail": "Analysis failed.", "error_code": "INTERNAL_ERROR"})
         return
-    result_cache.put(key, dict(final))
+    result_cache.put(key, dict(final), result_cache.ttl_for(final))
     result = await _finished(request, body, charge, final, sent=sent)
     yield _event("result", result.model_dump(mode="json", exclude_none=True))

@@ -58,6 +58,13 @@ class Assessment:
     degraded: bool = False
 
 
+# Features that can only mean more risk, whatever an artifact trained before the constraint learned: a payment you
+# can't get back mentioned on the page (next to others or not) is never a sign of a good shop. A negative weight
+# (a retrain fitted one to the corpus's honest shops that list bank transfer) is scored as 0; evals.train
+# constrains it the same way (FEATURE_SIGNS).
+RISK_ONLY: frozenset[str] = frozenset({"payment_methods.irreversible", "payment_methods.irreversible_only"})
+
+
 @dataclass(frozen=True)
 class Model:
     """A trained linear model, loaded from its JSON artifact."""
@@ -90,7 +97,10 @@ class Model:
             features=list(data["features"]),
             means=[float(v) for v in data["means"]],
             scales=[float(v) or 1.0 for v in data["scales"]],
-            coefficients=[float(v) for v in data["coefficients"]],
+            coefficients=[
+                max(float(v), 0.0) if name in RISK_ONLY else float(v)
+                for name, v in zip(data["features"], data["coefficients"], strict=True)
+            ],
             intercept=float(data["intercept"]),
             calibration=[(float(x), float(y)) for x, y in data.get("calibration", [])],
             needs_reason=bool(data.get("verdict_needs_reason", False)),

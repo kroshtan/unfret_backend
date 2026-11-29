@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.16.0](https://github.com/kroshtan/unfret_backend/compare/0.15.0...0.16.0) (2026-11-29)
+
 ### Risk levels: findings a "Looks fine" score can't hide, recourse only from offered methods, the level judge on
 
 * A "Looks fine" score no longer forces level 0: a finding seen on the page or elsewhere that points at level 3 or 4

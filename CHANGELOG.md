@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Production matches dev's split (the engine's production config)
+
+* `config/deploy.production.yml`: kamal-proxy also answers `engine-production.internal` (the internal API, from the
+  `kamal` network only); the payment, x402, OAuth and Solana settings and secrets are gone. The engine's production
+  secrets are `PROD_POSTGRES_PASSWORD`, `PROD_SESSION_SECRET`, `PROD_ADMIN_TOKEN`, `PROD_INTERNAL_TOKEN` and
+  `LLM_API_KEY`.
+* The production gate's sweep on dev is the engine's (shoppers and the closed internal API); the developer service
+  sweeps its own paths in its gate.
+
 ### Dev's engine holds no payment secrets (the split, step 10)
 
 * `config/deploy.dev.yml`, `.kamal/secrets.dev` and the dev deploy pass the engine only the LLM key, the database,

@@ -189,7 +189,8 @@ def free_pool(api: httpx.Client, args: argparse.Namespace) -> int:
         return 1
     pool = response.json()
     print(  # noqa: T201 - command-line tool
-        f"Pool €{pool['pool_eur']} (base €{pool['base_eur']}, donated €{pool['donated_eur']}); today €"
+        f"Pool €{pool['pool_eur']} (in so far: top-ups €{pool['topped_up_eur']}, donations €{pool['donated_eur']}); "
+        f"top-up today €{pool['topped_up_today_eur']}; today €"
         f"{pool['spent_today_eur']} of €{pool['day_limit_eur']}; a free deep check ≈ €{pool['average_check_eur']}; "
         f"{pool['checks_left_today']} left today{' (paused)' if pool['paused'] else ''}"
     )

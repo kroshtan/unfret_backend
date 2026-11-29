@@ -403,7 +403,7 @@ async def free_pool(request: Request) -> dict[str, Any]:
 @router.post("/free-pool/donations")
 async def add_donation(body: DonationRequest, request: Request) -> dict[str, Any]:
     """
-    Add donations to the free pool by hand (on top of the base part's 30 days' cap), one ledger entry each.
+    Add donations to the free pool by hand, one ledger entry each (in the pot and today's limit at once).
 
     ``{"amount_eur": 25}`` adds one; ``{"amounts_eur": [5, 10, 25]}`` adds three (three supporters on /live).
 

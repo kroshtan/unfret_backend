@@ -105,6 +105,8 @@ jobs:
           UNFRET_HOT_WALLET_KEY: ${{ secrets.DEV_HOT_WALLET_KEY }}
           UNFRET_COLD_ADDRESS: ${{ secrets.DEV_COLD_ADDRESS }}
           UNFRET_ADMIN_TOKEN: ${{ secrets.DEV_ADMIN_TOKEN }}
+          # The engine's internal API for unfret_b2b (unfret.routes.internal); unset: off (404).
+          UNFRET_INTERNAL_TOKEN: ${{ secrets.DEV_INTERNAL_TOKEN }}
           UNFRET_POLAR_ACCESS_TOKEN: ${{ secrets.DEV_POLAR_ACCESS_TOKEN }}
           UNFRET_POLAR_ENVIRONMENT: ${{ secrets.DEV_POLAR_ENVIRONMENT }}
           UNFRET_POLAR_TOPUP_PRODUCT: ${{ secrets.DEV_POLAR_TOPUP_PRODUCT }}

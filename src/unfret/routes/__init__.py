@@ -7,6 +7,7 @@ from unfret.routes.check import router as check_router
 from unfret.routes.credits import router as credits_router
 from unfret.routes.extension import router as extension_router
 from unfret.routes.images import router as images_router
+from unfret.routes.internal import router as internal_router
 from unfret.routes.keys import router as keys_router
 from unfret.routes.labels import router as labels_router
 from unfret.routes.live import admin as live_admin_router
@@ -42,5 +43,7 @@ router.include_router(images_router)
 router.include_router(admin_router)
 router.include_router(live_router)
 router.include_router(live_admin_router)
+# Not in the public OpenAPI document: its own snapshot (tests/snapshots/internal-openapi.json).
+router.include_router(internal_router, include_in_schema=False)
 
 __all__ = ["router"]

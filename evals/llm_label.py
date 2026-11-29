@@ -30,7 +30,16 @@ Three commands:
    ``--audit`` share of the rest, which ``make deep-review`` serves (the audit pages blind: without the LLM's answer,
    so they measure it without anchoring). A level proposal also waits in ``make deep-label`` until a person
    confirms or corrects it.
-3. ``review-queue``: rebuild that review queue only.
+3. ``second-opinion --model M2``: label every page with a level proposal (``llm_labels.jsonl``, prompt v4) again
+   with a second model and the same prompt, into ``llm_second_opinions.jsonl`` (one record per page and model, the
+   model and prompt recorded). It never touches the first proposal, ``labels.jsonl`` or a human label: a second
+   opinion is never a training label, it only decides what Floris reviews. Resumable: pages that already have a
+   second opinion from that model and prompt are skipped; the least sure first proposals go first, so a run the
+   budget stops early still covers the pages that matter most.
+4. ``review-queue``: rebuild that review queue only. Once second opinions exist, the queue is by **disagreement**
+   (``--by auto``, the default): the pages where the two models give different levels, the biggest level gap
+   first, then the most finding verdicts the models disagree on, plus a seeded random ``--audit`` share of the pages
+   where they agree (blind). ``--by confidence`` keeps the older queue (the first model's confidence).
 
 Every call is recorded in ``reports/llm-label/calls.jsonl`` with its tokens and cost (per model at the list prices
 below; a model without a known price at the dearest), so a re-run replays instead of paying again, and the
@@ -39,8 +48,13 @@ labeller stops before the whole ledger (validation included) passes ``--budget-e
 Validation of a level prompt compares the level with Floris's level labels where he gave one (exact, within one) and
 with his older labels' range everywhere (:data:`evals.corpus.LEGACY_LEVELS`), plus "any concern" and the findings.
 
+``validate`` with two models, and ``validate`` with no model (no calls: the stored first proposals and second
+opinions), also report agreement with Floris's labels per model and split by the pages the two models agree and
+disagree on (:func:`pair_agreement`).
+
 Usage: ``uv run python -m evals.llm_label validate --model glm-5.3 --reasoning medium``,
-``... label --model glm-5.3 --reasoning medium --pages 600 [--relevel]``, ``... review-queue``.
+``... label --model glm-5.3 --reasoning medium --pages 600 [--relevel]``,
+``... second-opinion --model glm-5.3 --reasoning medium --budget-eur 52``, ``... review-queue [--by confidence]``.
 """
 
 import argparse
@@ -85,12 +99,14 @@ PROMPT_VERSION = "llm-label-v4"  # the default; every version stays runnable (PR
 REPORTS = Path("reports") / "llm-label"
 CALLS = REPORTS / "calls.jsonl"
 LLM_LABELS = "llm_labels.jsonl"
+SECOND_OPINIONS = "llm_second_opinions.jsonl"  # a second model's answer on pages with a proposal; never a label
 REVIEW_QUEUE = "llm_review_queue.jsonl"
 TEST_SET = "deep_test_set.json"
 TEST_SEED = "unfret-deep-test-2026"
 AUDIT_SEED = "unfret-llm-audit-2026"
 AUDIT = "audit"  # a review-queue reason's prefix: a random page, reviewed blind
 UNSURE = "unsure"  # a review-queue reason's prefix: the LLM was not confident
+DISAGREE = "disagree"  # a review-queue reason's prefix: the two models give different levels
 PAGE_CHARS = 8_000
 SHOP_FACTS = 12
 # Skills whose findings are the pipeline's own reading of the page (an opinion, not a fact): left out, so they don't
@@ -610,6 +626,7 @@ class Labeller:
         self.ledger = {r["key"]: r for r in read_jsonl(corpus.root / CALLS)}
         self.spent = spent(corpus)
         self.in_flight = 0
+        self.answers: dict[str, dict[str, Any]] = {}  # the last validation's ledger rows by page
         client = ChatOpenAI(
             model=model,
             base_url=settings.llm_base_url,
@@ -836,6 +853,7 @@ async def validate(corpus: Corpus, labeller: Labeller) -> dict[str, Any]:
     records = [known[p] for p in human_decisions(corpus)]
     done = await labeller.label_all(records, rows)
     answers = {r["id"]: r for r in done}
+    labeller.answers = answers
     report = {
         "model": labeller.name,
         "prompt_version": labeller.prompt,
@@ -918,6 +936,42 @@ def source_of(model: str, prompt: str) -> str:
     return f"{LLM_SOURCE}{model}:{prompt}"
 
 
+def answer_record(call: dict[str, Any], findings: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    One ledger answer as a stored record: the page, its label (and level), confidence, reason, verdict per finding.
+
+    :param call: The ledger row.
+    :param findings: The page's new findings, in the order the prompt numbered them.
+    :return: The record's fields (the model, its version and the prompt version included).
+    """
+    answer = call["answer"]
+    level = level_of(answer)
+    why = {v["n"]: v["why"] for v in answer.get("findings", [])}
+    sure = {v["n"]: v.get("confidence") for v in answer.get("findings", [])}
+    return {
+        "id": call["id"],
+        "label": label_of(answer),
+        **({"level": level, "because": list(answer.get("because", []))} if level is not None else {}),
+        "confidence": answer["confidence"],
+        "reason": reason_of(answer),
+        "findings": [
+            {
+                "skill": f["skill"],
+                "type": f["type"],
+                "evidence": f["evidence"],
+                "verdict": v,
+                "why": why.get(i, ""),
+                "confidence": sure.get(i),
+            }
+            for i, (f, v) in enumerate(zip(findings, verdicts_of(answer, findings), strict=True), start=1)
+        ],
+        "model": call["model"],
+        "reasoning": call["reasoning"],
+        "model_version": call["model_version"],
+        "prompt_version": call["prompt_version"],
+    }
+
+
 def store(corpus: Corpus, done: list[dict[str, Any]], rows: dict[str, dict[str, Any]], source: str = "llm") -> int:
     """
     Write LLM labels: ``llm_labels.jsonl`` in full, ``labels.jsonl`` with ``label_source`` ``source``.
@@ -941,32 +995,10 @@ def store(corpus: Corpus, done: list[dict[str, Any]], rows: dict[str, dict[str, 
                 continue
             answer = call["answer"]
             level = level_of(answer)
-            findings = rows[call["id"]].get("new_findings", [])
-            why = {v["n"]: v["why"] for v in answer.get("findings", [])}
-            sure = {v["n"]: v.get("confidence") for v in answer.get("findings", [])}
             lines.append(
-                {
-                    "id": record.id,
-                    "label": label_of(answer),
-                    **({"level": level, "because": list(answer.get("because", []))} if level is not None else {}),
+                answer_record(call, rows[call["id"]].get("new_findings", []))
+                | {
                     "label_source": source,
-                    "confidence": answer["confidence"],
-                    "reason": reason_of(answer),
-                    "findings": [
-                        {
-                            "skill": f["skill"],
-                            "type": f["type"],
-                            "evidence": f["evidence"],
-                            "verdict": v,
-                            "why": why.get(i, ""),
-                            "confidence": sure.get(i),
-                        }
-                        for i, (f, v) in enumerate(zip(findings, verdicts_of(answer, findings), strict=True), start=1)
-                    ],
-                    "model": call["model"],
-                    "reasoning": call["reasoning"],
-                    "model_version": call["model_version"],
-                    "prompt_version": call["prompt_version"],
                     "before": record.label,
                     "before_source": record.label_source,
                     **({"level_before": record.level} if level is not None else {}),
@@ -990,37 +1022,259 @@ def least_sure(label: dict[str, Any]) -> float:
     return float(min(scores))
 
 
-def build_review_queue(corpus: Corpus, unsure: float, audit: float) -> list[QueueItem]:
-    """
-    Floris's review queue of LLM labels: every unsure page, then a seeded random audit share of the rest.
+def name_of(record: dict[str, Any]) -> str:
+    """A stored answer's model and reasoning setting, as :attr:`Labeller.name` gives them."""
+    return f"{record['model']}+{record['reasoning']}" if record.get("reasoning") else str(record["model"])
 
-    A page is unsure when its label or one of its finding verdicts has a confidence below ``unsure``. Pages he has
-    labelled since drop out.
+
+def first_proposals(corpus: Corpus) -> dict[str, dict[str, Any]]:
+    """Each page's latest LLM label with a level (``llm_labels.jsonl``): the first model's level proposal."""
+    return {r["id"]: r for r in read_jsonl(corpus.root / LLM_LABELS) if r.get("level") is not None}
+
+
+def second_opinions(corpus: Corpus) -> dict[str, dict[str, dict[str, Any]]]:
+    """The second opinions (``llm_second_opinions.jsonl``) by model name (:func:`name_of`), the latest per page."""
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for r in read_jsonl(corpus.root / SECOND_OPINIONS):
+        out.setdefault(name_of(r), {})[r["id"]] = r
+    return out
+
+
+def second_model(corpus: Corpus, model: str | None = None) -> str | None:
+    """The second-opinion model the review queue and ``deep-label`` use: ``model``, else the one with most pages."""
+    opinions = second_opinions(corpus)
+    if model is not None:
+        return model if model in opinions else None
+    return max(opinions, key=lambda m: (len(opinions[m]), m)) if opinions else None
+
+
+def second_opinion_of(corpus: Corpus, model: str | None = None) -> dict[str, dict[str, Any]]:
+    """The chosen second-opinion model's answers by page (:func:`second_model`), empty when there are none."""
+    chosen = second_model(corpus, model)
+    return second_opinions(corpus).get(chosen, {}) if chosen else {}
+
+
+def to_second_opinion(corpus: Corpus, name: str, prompt: str, pages: int | None = None) -> list[LabelRecord]:
+    """
+    The pages a second model still has to label: those with a first level proposal, none yet from ``name``.
+
+    Pages a person has labelled since keep their place (the second opinion then measures both models against him);
+    pages the first model itself labelled are left out when ``name`` is that model. Least sure first proposals first
+    (:func:`least_sure`), so a run the budget stops early covers the pages that matter most.
 
     :param corpus: The corpus.
-    :param unsure: A confidence below this is unsure.
-    :param audit: The share of the confident pages drawn at random for a blind audit.
-    :return: The queue (unsure pages first, least confident first).
+    :param name: The second model's name (:attr:`Labeller.name`).
+    :param prompt: The prompt version.
+    :param pages: At most this many (``None``: all).
+    :return: Their records.
     """
+    known = corpus.labels()
+    rows = label_rows(corpus)
+    done = {
+        r["id"]
+        for r in read_jsonl(corpus.root / SECOND_OPINIONS)
+        if name_of(r) == name and r["prompt_version"] == prompt
+    }
+    first = first_proposals(corpus)
+    todo = [
+        r
+        for p, r in first.items()
+        if p in known and p in rows and p not in done and name_of(r) != name and r["prompt_version"] == prompt
+    ]
+    todo.sort(key=lambda r: (least_sure(r), r["id"]))
+    return [known[r["id"]] for r in todo[:pages]]
+
+
+def store_second_opinions(corpus: Corpus, done: list[dict[str, Any]], rows: dict[str, dict[str, Any]]) -> int:
+    """
+    Append second opinions to ``llm_second_opinions.jsonl``; never ``labels.jsonl``, a first proposal or a human label.
+
+    :param corpus: The corpus.
+    :param done: The second model's ledger rows.
+    :param rows: Every page's row (for the findings judged).
+    :return: The records written.
+    """
+    first = first_proposals(corpus)
+    lines = [
+        answer_record(call, rows[call["id"]].get("new_findings", []))
+        | {
+            "opinion": "second",
+            "first_model": name_of(first[call["id"]]) if call["id"] in first else None,
+            "first_level": first.get(call["id"], {}).get("level"),
+            "labelled_at": now_iso(),
+        }
+        for call in done
+    ]
+    append_jsonl(corpus.root / SECOND_OPINIONS, lines)
+    return len(lines)
+
+
+def verdict_gap(first: dict[str, Any], second: dict[str, Any]) -> int:
+    """How many findings the two answers give different verdicts (matched by evidence; a missing verdict differs)."""
+    theirs = {f["evidence"]: f.get("verdict") for f in second.get("findings", [])}
+    return sum(theirs.get(f["evidence"]) != f.get("verdict") for f in first.get("findings", []))
+
+
+def build_review_queue(
+    corpus: Corpus,
+    unsure: float,
+    audit: float,
+    *,
+    by: Literal["auto", "confidence", "disagreement"] = "auto",
+    model: str | None = None,
+    stats: dict[str, Any] | None = None,
+) -> list[QueueItem]:
+    """
+    Floris's review queue of LLM labels: by the two models' disagreement, or by the first model's confidence.
+
+    ``auto`` is ``disagreement`` once second opinions exist (:func:`disagreement_queue`), else ``confidence``: every
+    page whose label or one of its finding verdicts has a confidence below ``unsure``, then a seeded random audit
+    share of the rest. Pages he has labelled since drop out.
+
+    :param corpus: The corpus.
+    :param unsure: A confidence below this is unsure (the confidence queue).
+    :param audit: The share drawn at random for a blind audit: of the confident pages, or of the agreeing ones.
+    :param by: ``auto``, ``confidence`` or ``disagreement``.
+    :param model: The second-opinion model (default: the one with most pages, :func:`second_model`).
+    :param stats: Filled with the queue's counts (how many agree, disagree by level gap, audit, have no second
+        opinion yet).
+    :return: The queue (most unsure first).
+    :raises ValueError: ``disagreement`` without second opinions (from ``model``).
+    """
+    chosen = second_model(corpus, model) if by != "confidence" else None
+    if by == "disagreement" and chosen is None:
+        msg = "no second opinions" + (f" from {model}" if model else "") + ": run `second-opinion` first"
+        raise ValueError(msg)
     known = corpus.labels()
     latest = {r["id"]: r for r in read_jsonl(corpus.root / LLM_LABELS)}
     open_ = [r for k, r in sorted(latest.items()) if k in known and is_llm(known[k].label_source)]
-    items = [
-        QueueItem(
-            id=r["id"],
-            reason=f"{UNSURE}: LLM says {answer_text(r)} ({r['confidence']:.2f}, least sure {least_sure(r):.2f})",
-            priority=2 - least_sure(r),
-        )
-        for r in open_
-        if least_sure(r) < unsure
-    ]
-    confident = [r["id"] for r in open_ if least_sure(r) >= unsure]
-    share = round(audit * len(open_))
-    for n, page in enumerate(sorted(random.Random(AUDIT_SEED).sample(confident, min(share, len(confident))))):
-        items.append(QueueItem(id=page, reason=f"{AUDIT}: random LLM label, reviewed blind", priority=0.9 - n / 1000))
+    if chosen is not None:
+        items = disagreement_queue(open_, second_opinions(corpus)[chosen], unsure, audit, stats)
+    else:
+        items = [
+            QueueItem(
+                id=r["id"],
+                reason=f"{UNSURE}: LLM says {answer_text(r)} ({r['confidence']:.2f}, least sure {least_sure(r):.2f})",
+                priority=2 - least_sure(r),
+            )
+            for r in open_
+            if least_sure(r) < unsure
+        ]
+        confident = [r["id"] for r in open_ if least_sure(r) >= unsure]
+        share = round(audit * len(open_))
+        for n, page in enumerate(sorted(random.Random(AUDIT_SEED).sample(confident, min(share, len(confident))))):
+            items.append(
+                QueueItem(id=page, reason=f"{AUDIT}: random LLM label, reviewed blind", priority=0.9 - n / 1000)
+            )
+        if stats is not None:
+            stats |= {"by": "confidence", "queued": len(items), **Counter(i.reason.split(":")[0] for i in items)}
     items.sort(key=lambda i: (-i.priority, i.id))
     (corpus.root / REVIEW_QUEUE).write_text("".join(i.model_dump_json() + "\n" for i in items))
     return items
+
+
+def disagreement_queue(
+    open_: list[dict[str, Any]],
+    second: dict[str, dict[str, Any]],
+    unsure: float,
+    audit: float,
+    stats: dict[str, Any] | None,
+) -> list[QueueItem]:
+    """
+    The review queue by disagreement: pages the two models give different levels, then a blind audit of the rest.
+
+    Ranked by the level gap (biggest first), then by the finding verdicts they disagree on (:func:`verdict_gap`). The
+    audit is a seeded random ``audit`` share of the pages where they agree. A page without a level from both (no
+    second opinion yet, e.g. a run the budget stopped) falls back to the confidence rule: queued below the
+    disagreements when the first model is unsure (``unsure``), so a partial run never empties the queue.
+
+    :param open_: The first model's labels no person has decided yet.
+    :param second: The second model's answers by page.
+    :param unsure: A confidence below this is unsure (pages without a second opinion).
+    :param audit: The share of the agreeing pages drawn for a blind audit.
+    :param stats: Filled with the counts, when given.
+    :return: The queue items (unsorted).
+    """
+    items: list[QueueItem] = []
+    agree: list[str] = []
+    gaps: Counter[int] = Counter()
+    missing = 0
+    for first in open_:
+        other = second.get(first["id"])
+        if first.get("level") is None or other is None or other.get("level") is None:
+            missing += 1
+            if (least := least_sure(first)) < unsure:
+                reason = f"{UNSURE}: no second opinion yet, LLM says {answer_text(first)} (least sure {least:.2f})"
+                items.append(QueueItem(id=first["id"], reason=reason, priority=2 - least))
+            continue
+        gap = abs(int(first["level"]) - int(other["level"]))
+        verdicts = verdict_gap(first, other)
+        if not gap:
+            agree.append(first["id"])
+            continue
+        gaps[gap] += 1
+        items.append(
+            QueueItem(
+                id=first["id"],
+                reason=(
+                    f"{DISAGREE}: {name_of(first)} says level {first['level']}, {name_of(other)} level "
+                    f"{other['level']} (gap {gap}, {verdicts} finding verdict(s) differ)"
+                ),
+                priority=2 + gap + min(verdicts, 99) / 100,
+            )
+        )
+    share = round(audit * len(agree))
+    for n, page in enumerate(sorted(random.Random(AUDIT_SEED).sample(agree, min(share, len(agree))))):
+        items.append(
+            QueueItem(id=page, reason=f"{AUDIT}: the two models agree, reviewed blind", priority=0.9 - n / 1000)
+        )
+    if stats is not None:
+        stats |= {
+            "by": "disagreement",
+            "second_model": next(iter(second.values()))["model"] if second else None,
+            "agree": len(agree),
+            "disagree": sum(gaps.values()),
+            "disagree_by_level_gap": {str(g): gaps[g] for g in sorted(gaps)},
+            AUDIT: min(share, len(agree)),
+            "no_second_opinion": missing,
+            "unsure_without_second_opinion": sum(i.reason.startswith(UNSURE) for i in items),
+            "queued": len(items),
+        }
+    return items
+
+
+def pair_agreement(
+    decided: dict[str, dict[str, Any]], first: dict[str, dict[str, Any]], second: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """
+    Two models against Floris's labels: per model, and split by the pages they agree and disagree on (level).
+
+    :param decided: His latest decision per page.
+    :param first: The first model's answers by page (ledger rows with ``answer``, or stored records).
+    :param second: The second model's, the same way.
+    :return: The pages both answered; for ``first``, ``second`` and each model on the ``agree`` and ``disagree``
+        pages, :func:`level_agreement` (exact and within one on his levels, in his older label's range, any concern).
+    """
+
+    def answer(row: dict[str, Any]) -> dict[str, Any]:
+        return dict(row.get("answer", row))
+
+    both = {
+        p
+        for p in decided
+        if p in first and p in second and None not in (level_of(answer(first[p])), level_of(answer(second[p])))
+    }
+    same = {p for p in both if level_of(answer(first[p])) == level_of(answer(second[p]))}
+    wrap = {
+        "first": {p: {"answer": answer(first[p])} for p in both},
+        "second": {p: {"answer": answer(second[p])} for p in both},
+    }
+    report: dict[str, Any] = {"pages": len(both), "agree_pages": len(same), "disagree_pages": len(both - same)}
+    for who in ("first", "second"):
+        report[who] = level_agreement({p: decided[p] for p in both}, wrap[who])
+        for part, pages in (("agree", same), ("disagree", both - same)):
+            report[f"{who}_on_{part}"] = level_agreement({p: decided[p] for p in pages}, wrap[who])
+    return report
 
 
 def summary(report: dict[str, Any]) -> dict[str, Any]:
@@ -1028,13 +1282,58 @@ def summary(report: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in report.items() if k not in ("disagreements", "finding_disagreements")}
 
 
-def main() -> None:
+async def second_opinion(corpus: Corpus, labeller: Labeller, pages: int | None = None) -> dict[str, Any]:
+    """
+    Label the pages with a first level proposal again with a second model (:func:`to_second_opinion`) and store it.
+
+    :param corpus: The corpus.
+    :param labeller: The second model.
+    :param pages: At most this many pages (``None``: all left).
+    :return: The run's report.
+    """
+    records = to_second_opinion(corpus, labeller.name, labeller.prompt, pages)
+    rows = label_rows(corpus)
+    done = await labeller.label_all(records, rows)
+    written = store_second_opinions(corpus, done, rows)
+    mine = second_opinions(corpus).get(labeller.name, {})
+    return {
+        "model": labeller.name,
+        "prompt_version": labeller.prompt,
+        "asked": len(records),
+        "answered_now": written,
+        "not_answered": len(records) - written,  # failed, or stopped by the budget: a re-run asks them again
+        "second_opinions_total": len(mine),
+        "left": len(to_second_opinion(corpus, labeller.name, labeller.prompt)),
+        "levels": dict(Counter(str(r["level"]) for r in mine.values() if r.get("level") is not None)),
+        "cost_eur": round(sum(r["cost_eur"] for r in done), 4),
+        "ledger_eur": round(float(spent(corpus)), 2),
+    }
+
+
+def stored_pair_agreement(corpus: Corpus, model: str | None = None) -> dict[str, Any]:
+    """
+    :func:`pair_agreement` on the stored first proposals and second opinions (no calls).
+
+    :param corpus: The corpus.
+    :param model: The second-opinion model (default: the one with most pages).
+    :return: The report, empty without second opinions.
+    """
+    chosen = second_model(corpus, model)
+    if chosen is None:
+        return {}
+    second = second_opinions(corpus)[chosen]
+    first = {p: r for p, r in first_proposals(corpus).items() if p in second}
+    names = sorted({name_of(r) for r in first.values()})
+    return {"first_model": names, "second_model": chosen} | pair_agreement(human_decisions(corpus), first, second)
+
+
+def main() -> None:  # noqa: C901, PLR0915 - one entry point, four commands
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "label"):
+    for name in ("validate", "label", "second-opinion"):
         cmd = sub.add_parser(name)
-        cmd.add_argument("--model", action="append", required=True, help="repeat to compare (validate)")
+        cmd.add_argument("--model", action="append", required=name != "validate", help="repeat to compare (validate)")
         cmd.add_argument("--reasoning", action="append", default=None, help="reasoning effort per model ('' default)")
         cmd.add_argument("--budget-eur", type=Decimal, default=Decimal(15), help="cap on the whole ledger")
         cmd.add_argument("--concurrency", type=int, default=4)
@@ -1044,29 +1343,55 @@ def main() -> None:
     lab.add_argument("--test-size", type=int, default=150)
     lab.add_argument("--source", default=None, help="the label source (default llm:<model>:<prompt>)")
     lab.add_argument("--relevel", action="store_true", help="also give the older prompts' LLM labels a level")
-    for cmd in (lab, sub.add_parser("review-queue")):
+    sec = sub.choices["second-opinion"]
+    sec.add_argument("--pages", type=int, default=None, help="at most this many pages (default: all left)")
+    for cmd in (lab, sec, sub.add_parser("review-queue")):
         cmd.add_argument("--unsure", type=float, default=0.7, help="a confidence below this goes to review")
         cmd.add_argument("--audit", type=float, default=0.05, help="random share of the rest, reviewed blind")
+        cmd.add_argument(
+            "--by",
+            choices=["auto", "confidence", "disagreement"],
+            default="auto",
+            help="queue by the two models' disagreement (auto: once second opinions exist) or by confidence",
+        )
+        cmd.add_argument("--second-model", default=None, help="the second-opinion model (default: most pages)")
     args = parser.parse_args()
     corpus = Corpus()
+
+    def queue() -> dict[str, Any]:
+        stats: dict[str, Any] = {}
+        build_review_queue(corpus, args.unsure, args.audit, by=args.by, model=args.second_model, stats=stats)
+        return stats
+
     if args.command == "review-queue":
-        items = build_review_queue(corpus, args.unsure, args.audit)
-        print(json.dumps(Counter(i.reason.split(":")[0] for i in items)))  # noqa: T201 - command-line report
+        print(json.dumps(queue(), indent=1))  # noqa: T201 - command-line report
         return
-    efforts = args.reasoning or [""] * len(args.model)
-    if len(efforts) != len(args.model):
+    efforts = args.reasoning or [""] * len(args.model or [])
+    if len(efforts) != len(args.model or []):
         parser.error("give --reasoning once per --model, or not at all")
     labellers = [
         Labeller(corpus, m, e, args.budget_eur, args.concurrency, prompt=args.prompt)
-        for m, e in zip(args.model, efforts, strict=True)
+        for m, e in zip(args.model or [], efforts, strict=True)
     ]
     if args.command == "validate":
         for labeller in labellers:
             report = asyncio.run(validate(corpus, labeller))
             print(json.dumps(summary(report), indent=1))  # noqa: T201 - command-line report
+        if len(labellers) == 2:
+            pair = pair_agreement(human_decisions(corpus), labellers[0].answers, labellers[1].answers)
+            print(json.dumps({"models": [lb.name for lb in labellers]} | pair, indent=1))  # noqa: T201
+        if stored := stored_pair_agreement(corpus):
+            print(json.dumps({"stored_proposals_vs_second_opinions": stored}, indent=1))  # noqa: T201
         print(f"ledger total: €{spent(corpus):.2f}")  # noqa: T201 - command-line report
         return
     labeller = labellers[0]
+    if args.command == "second-opinion":
+        if args.prompt not in LEVEL_PROMPTS:
+            parser.error("--prompt must be a level prompt: the first proposals are levels")
+        report = asyncio.run(second_opinion(corpus, labeller, args.pages)) | {"review_queue": queue()}
+        dump_json(corpus.root / REPORTS / f"second-opinion-{labeller.name}-{labeller.prompt}.json", report)
+        print(json.dumps(report, indent=1))  # noqa: T201 - command-line report
+        return
     reserved = reserve_test_set(corpus, args.test_size)
     if args.relevel and args.prompt not in LEVEL_PROMPTS:
         parser.error("--relevel needs a level prompt")
@@ -1075,7 +1400,7 @@ def main() -> None:
     done = asyncio.run(labeller.label_all(records, rows))
     source = args.source or source_of(labeller.model, labeller.prompt)
     written = store(corpus, done, rows, source)
-    items = build_review_queue(corpus, args.unsure, args.audit)
+    review = queue()
     mine = [r for r in read_jsonl(corpus.root / LLM_LABELS) if r["label_source"] == source]
     report = {
         "source": source,
@@ -1090,7 +1415,7 @@ def main() -> None:
         "finding_verdicts": dict(Counter(str(f["verdict"]) for r in mine for f in r["findings"])),
         "cost_eur": round(sum(r["cost_eur"] for r in done), 4),
         "ledger_eur": round(float(spent(corpus)), 2),
-        "review_queue": dict(Counter(i.reason.split(":")[0] for i in items)),
+        "review_queue": review,
         "low_confidence": sorted(r["id"] for r in mine if least_sure(r) < args.unsure),
     }
     dump_json(corpus.root / REPORTS / f"bulk-{labeller.name}-{labeller.prompt}.json", report)

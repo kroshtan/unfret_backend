@@ -137,6 +137,22 @@
 * **`validate`** compares levels with Floris's level labels (exact, within one) and with his older labels' range,
   plus "any concern".
 
+### A second LLM opinion decides what gets reviewed
+
+* **`evals.llm_label second-opinion --model M2`** labels every page with a v4 level proposal again with a second
+  model and the same prompt, into `llm_second_opinions.jsonl` (model and prompt recorded). It never touches the first
+  proposal, `labels.jsonl` or a human label, so neither model's answer is a training label until a person confirms
+  it. Same ledger and `--budget-eur` cap; resumable (pages with a second opinion from that model are skipped); least
+  sure first proposals go first.
+* **The review queue is by disagreement once second opinions exist** (`review-queue --by auto`): pages where the two
+  models give different levels, the biggest level gap first, then the most finding verdicts they disagree on, plus a
+  seeded random 5% blind audit of the pages where they agree. Pages without a second opinion yet fall back to the
+  confidence rule. `--by confidence` keeps the old queue. The command prints agree, disagree by level gap and audit.
+* **`make deep-label` shows both models' levels and "because" lists** (and the second model's finding verdicts);
+  Enter still accepts the first proposal, blind pages show neither. Decisions log `second_level`.
+* **`validate`** with two models (or none: the stored answers, no calls) reports each model's agreement with
+  Floris's labels, also split into the pages the two models agree and disagree on.
+
 ### "Wrong result?" on /check, shorter on a phone
 
 * **"Which findings are wrong?"** groups the findings by level, worst first, under the level's words, and shows only

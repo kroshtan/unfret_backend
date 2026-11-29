@@ -21,7 +21,7 @@ from unfret.graph import SKILLS, build_graph
 from unfret.graph.skills import reverse_image
 from unfret.image_store import MemoryImageStore
 from unfret.observations import FETCHED, QUICK, Kept
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 _LOAD_MODEL = scoring.load_model  # the real one, captured before the suite's autouse fixture hides it
 URL = "https://www.pinewalk.example/products/trail-runner"

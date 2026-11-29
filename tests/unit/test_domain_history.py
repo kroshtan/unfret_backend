@@ -16,7 +16,7 @@ from unfret.graph.skills import domain_age, domain_history
 from unfret.graph.skills.domain_age import DomainAgeSkill
 from unfret.graph.skills.domain_history import DomainHistorySkill
 from unfret.graph.state import Finding
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "wayback"
 TODAY = date(2026, 11, 20)

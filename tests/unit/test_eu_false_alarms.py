@@ -12,7 +12,7 @@ from unfret.graph.skills import content
 from unfret.graph.skills.content import ContentSkill
 from unfret.graph.skills.eu_registry import EuRegistrySkill
 from unfret.market import shop_market
-from unfret.x402.verdict import action_for, to_verdict
+from unfret.verdict import action_for, to_verdict
 
 
 def _state(facts: PageFacts, text: str = "", url: str = "https://shop.example.com/p", **extra: Any) -> Any:

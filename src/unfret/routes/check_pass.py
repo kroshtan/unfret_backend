@@ -32,8 +32,8 @@ from unfret.credits import free, keys
 from unfret.routes import analyze
 from unfret.routes.check import CheckRequest, _failure_site, _provenance, _rate, _readable_page, rate_limited
 from unfret.schemas.errors import ServiceUnavailableError, TooManyRequestsError, UnauthorizedError
+from unfret.verdict import Verdict, action_for, to_verdict
 from unfret.visitors import RateLimit
-from unfret.x402.verdict import Verdict, action_for, to_verdict
 
 logger = structlog.get_logger("unfret")
 

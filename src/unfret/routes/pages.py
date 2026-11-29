@@ -26,15 +26,14 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from unfret import __version__, accuracy, clients_info, levels, shopper
+from unfret import __version__, accuracy, clients_info, edge, levels, shopper
 from unfret.config import settings
 from unfret.credits import topup as topups
-from unfret.credits import vat
 from unfret.credits.keys import MAX_EXTRA_BITS
 from unfret.prices import format_usd
 from unfret.routes.check import get_x402_base
 from unfret.schemas.errors import NotFoundError
-from unfret.x402.verdict import POLICY_THRESHOLDS, tier_description
+from unfret.verdict import POLICY_THRESHOLDS, tier_description
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -689,7 +688,7 @@ def support(request: Request) -> HTMLResponse:
         button = '<p><a class="button primary large" href="/donate">Donate</a></p>'
     else:
         button = '<p class="notice">Donations aren\'t open yet.</p>'
-    amount, unit = DONATION_EXAMPLE["usd" if vat.edge_country(request.headers) == "US" else "eur"]
+    amount, unit = DONATION_EXAMPLE["usd" if edge.edge_country(request.headers) == "US" else "eur"]
     page = template("support.html", "/support").replace("{{donate}}", button)
     page = page.replace("{{donation_amount}}", amount).replace("{{donation_unit}}", unit)
     return HTMLResponse(versioned(page), headers=PAGE_HEADERS)

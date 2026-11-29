@@ -62,7 +62,7 @@ from unfret.scoring import (
     not_applicable_skills,
     unavailable_skills,
 )
-from unfret.x402.verdict import QUICK_SKILLS
+from unfret.verdict import QUICK_SKILLS
 
 UNRELIABLE = {"junk", "scam"}
 # Skill features that mirror the weak-labelling rules (evals/sources/amazon2023.py), for variant C.

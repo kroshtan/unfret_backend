@@ -37,6 +37,15 @@ from unfret.credits import topup as topups
 from unfret.net import fetch_public_page
 from unfret.page_fetch import final_address, is_challenge_page
 from unfret.prices import format_usd
+from unfret.verdict import (
+    POLICY_THRESHOLDS,
+    QUICK_SKILLS,
+    Policy,
+    Tier,
+    Verdict,
+    tier_description,
+    to_verdict,
+)
 from unfret.visitors import RateLimit
 from unfret.x402.base import (
     BasePrecheck,
@@ -57,15 +66,6 @@ from unfret.x402.solana import (
     TransactionFailedError,
     decimals,
     usdc_mint,
-)
-from unfret.x402.verdict import (
-    POLICY_THRESHOLDS,
-    QUICK_SKILLS,
-    Policy,
-    Tier,
-    Verdict,
-    tier_description,
-    to_verdict,
 )
 
 logger = structlog.get_logger("unfret")

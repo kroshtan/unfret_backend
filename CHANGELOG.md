@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Shared modules out of the payment code (the engine and B2B split, step 1)
+
+* `unfret.verdict` (was `unfret.x402.verdict`), `unfret.pow` (the proof of work, was in `unfret.credits.keys`) and
+  `unfret.edge` (whether a request came through Cloudflare, and its country; the ranges table moves to
+  `src/unfret/cloudflare_ips.json`). No behavior changes; the OpenAPI schema `unfret__x402__verdict__Verdict` is
+  renamed `unfret__verdict__Verdict`.
+
 ### The free pool's formula: a top-up to €90, a tenth a day
 
 * **One pot.** At each 00:00 UTC rollover the developer tops the free pool up by `max(0, min(€3, €90 − pot))`, so the

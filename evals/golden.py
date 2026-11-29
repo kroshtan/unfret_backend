@@ -39,7 +39,7 @@ from unfret import scoring
 from unfret.config import settings
 from unfret.graph import SKILLS, build_graph
 from unfret.scoring import MODEL_QUICK_PATH
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 logger = structlog.get_logger("unfret.evals")
 

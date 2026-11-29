@@ -28,7 +28,7 @@ from unfret.main import app
 from unfret.routes.pages import PAGE_HEADERS, STATIC_DIR, asset_tag
 from unfret.routes.test_shop import render
 from unfret.test_shop import is_test_shop
-from unfret.x402.verdict import skills_for, to_verdict
+from unfret.verdict import skills_for, to_verdict
 
 # Captured at import, before the suite's autouse fixture hides the shipped models.
 _LOAD_MODEL = scoring.load_model

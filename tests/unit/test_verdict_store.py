@@ -21,8 +21,8 @@ from tests.unit.x402_helpers import (
 from unfret import shop_store, verdict_store
 from unfret.facts import PageFacts
 from unfret.main import app
+from unfret.verdict import Verdict
 from unfret.verdict_store import MemoryVerdictStore, Stored, listing_key
-from unfret.x402.verdict import Verdict
 
 HOT = Keypair()
 COLD = Keypair().pubkey()

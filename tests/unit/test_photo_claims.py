@@ -31,7 +31,7 @@ from unfret.graph.skills.photo_claims import (
     sizes,
 )
 from unfret.graph.state import AnalysisState, Finding
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 
 def answer(**kw: Any) -> PhotoAnswer:

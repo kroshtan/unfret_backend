@@ -9,7 +9,7 @@ from unfret import card, public_result, result_cache, scoring, shares, shopper
 from unfret.facts import PageFacts
 from unfret.graph import SKILLS, services
 from unfret.graph.skills import NOT_APPLICABLE, UNAVAILABLE
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 COPY = shopper.catalogue()
 ALL_REASONS = set(shopper.REASON_SEVERITY) | set(services.REASON_SEVERITY)

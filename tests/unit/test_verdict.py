@@ -4,7 +4,7 @@ from unfret import scoring
 from unfret.graph import SKILLS
 from unfret.graph.skills.eu_registry import EuRegistrySkill
 from unfret.graph.skills.pricing import PricingSkill
-from unfret.x402.verdict import QUICK_SKILLS, action_for, skills_for, to_verdict
+from unfret.verdict import QUICK_SKILLS, action_for, skills_for, to_verdict
 
 # Captured at import, before the suite's autouse fixture hides the shipped model.
 _LOAD_MODEL = scoring.load_model

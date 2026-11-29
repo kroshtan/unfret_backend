@@ -41,6 +41,7 @@ import asyncpg
 import structlog
 
 from unfret.config import Settings
+from unfret.verdict import tier_description
 from unfret.x402.breaker import SettlementBreaker
 from unfret.x402.evm import (
     APPROVAL_TOPIC,
@@ -71,7 +72,6 @@ from unfret.x402.facilitator import (
 from unfret.x402.payment import X402_VERSION, PaymentError
 from unfret.x402.service import Flag
 from unfret.x402.solana import RpcError
-from unfret.x402.verdict import tier_description
 
 logger = structlog.get_logger("unfret")
 

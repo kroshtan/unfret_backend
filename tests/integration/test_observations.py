@@ -38,7 +38,7 @@ from unfret.observations import CLIENT, DEEP, FETCHED, LEGACY, QUICK, Provenance
 from unfret.price_store import Observation, PostgresPriceStore
 from unfret.review_store import PostgresReviewStore
 from unfret.routes import analyze
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 DAY = date(2026, 11, 18)
 _LOAD_MODEL = scoring.load_model

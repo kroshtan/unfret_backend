@@ -14,6 +14,19 @@
 * `/privacy` says the link checker doesn't use the developer pages' sign-in, and no longer describes the QR code.
 * Unchanged: older extensions and apps that send a pass to `/v1/analyze` still get a free check (the legacy pass view).
 
+### Donations in production
+
+* Production's `/donate` sends "Support Unfret" to the same Revolut payment link as dev (`UNFRET_DONATE_URL`).
+
+### Production matches dev's split (the engine's production config)
+
+* `config/deploy.production.yml`: kamal-proxy also answers `engine-production.internal` (the internal API, from the
+  `kamal` network only); the payment, x402, OAuth and Solana settings and secrets are gone. The engine's production
+  secrets are `PROD_POSTGRES_PASSWORD`, `PROD_SESSION_SECRET`, `PROD_ADMIN_TOKEN`, `PROD_INTERNAL_TOKEN` and
+  `LLM_API_KEY`.
+* The production gate's sweep on dev is the engine's (shoppers and the closed internal API); the developer service
+  sweeps its own paths in its gate.
+
 ### The privacy statement matches the product (November 29, 2026)
 
 * `/privacy` puts shoppers first: free quick and deep checks with no pass or sign-in, the proof of work, the free

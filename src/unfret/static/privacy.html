@@ -12,7 +12,7 @@
   {{header}}
   <main>
     <h1>Privacy</h1>
-    <p><em>Last updated: November 22, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
+    <p><em>Last updated: November 29, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
       9723 BB Groningen, the Netherlands), who is responsible for the personal data described here (the controller, in
       the words of the GDPR). Questions and requests: <a href="mailto:hello@unfret.net">hello@unfret.net</a>.</p>
 
@@ -22,10 +22,10 @@
       shop policies) and the page's visible text go to our server in the EU. Account menus, addresses, forms and
       anything you typed are removed in your browser first, and so is what the address carries about you: the part
       after <code>#</code>, tracking and referral parameters (such as <code>utm_…</code>, <code>gclid</code> or
-      <code>fbclid</code>), sessions, tokens and e-mail addresses. What picks the product or its size or colour
+      <code>fbclid</code>), sessions, tokens and e-mail addresses. What picks the product or its size or color
       stays.</p>
     <p>On a service company's own site or a provider's profile on a platform (a plumber, a locksmith, a Werkspot or
-      Thumbtack profile) the check also sends what the business publishes about itself: its name, KvK or licence number,
+      Thumbtack profile) the check also sends what the business publishes about itself: its name, KvK or license number,
       address, phone numbers and e-mail addresses (from its footer, contact and legal sections and its structured
       data), its prices and payment terms, the towns it lists, and its testimonials (the text, the name as the site
       prints it, the rating and the date). On a platform profile: the platform's figures (member since, jobs, rating,
@@ -38,72 +38,44 @@
       fingerprints described below.</p>
     <p>The <a href="/check">link checker</a> sends only the link, when you tap <strong>Check</strong>. Our server then
       fetches the page itself, so the shop sees our server, not you. A link shared to Unfret from another app stays in
-      your browser until you tap Check. The page keeps no history; only an Unfret pass you added (or a wallet's
-      sign-in) stays in your browser, until you remove it on My checks.</p>
+      your browser until you tap Check. The page keeps no history.</p>
 
-    <p><strong>Free checks.</strong> Quick and deep checks are free and need no pass: a free check carries nothing
-      that names you or your device. For a deep check, your browser or app first solves a small puzzle (a proof of
-      work, a few seconds of computing) that our server issues; the puzzle names nothing either. To keep free checks
-      fair, our server counts free deep checks per internet connection for an hour, in memory only and under a salted
-      one-way hash of the address, gone at the next restart: <strong>it never stores your IP address for this</strong>.
-      It also adds up what the AI model costs us each day, as two numbers (free checks and paid ones), so free deep
-      checks can pause when the day's share of the <!-- play:off -->donations<!-- /play:off --><!-- play:on budget --> is used up.</p>
+    <h2>Free checks</h2>
+    <p>Quick and deep checks are free for shoppers, in the extension, the Android app and the link checker. There is
+      no account and no sign-in, and a free check carries nothing that names you or your device. For a deep check, your
+      browser or app first solves a small puzzle (a proof of work, a few seconds of computing) that our server issues;
+      the puzzle names nothing either. To keep free checks fair, our server counts free deep checks per internet
+      connection for an hour, in memory only and under a salted one-way hash of the address, gone at the next restart:
+      <strong>it never stores your IP address for this</strong>.</p>
+    <p>Free deep checks are paid from a free budget that the developer funds<!-- play:off --> and donations add
+      to<!-- /play:off -->. Our server adds up what the AI model costs each day, as two numbers (free checks and paid
+      ones), and how many free deep checks ran, so free deep checks can pause when the day's free budget is used up.
+      Nothing about a page or a person is in these numbers.</p>
 
     <!-- play:off --><p><strong>Donations.</strong> "Support Unfret" sends you to a payment provider's page. What you enter there goes to
       that provider and, like any payment, shows in our business account (the amount, and the name the provider passes
       on). It is never linked to anything you check. Our server only counts how many times the donate link is opened
       in a month, as one number.</p><!-- /play:off -->
 
-    <p>Your <strong>Unfret pass</strong> is what holds your checks (developers know it as an API key). When the
-      checkout page or My checks gives you a pass, it can hand it to the Unfret extension in the same browser, so you
-      don't have to paste it there: the pass goes from the page to the extension only, in your browser, and nowhere
-      else. If the extension uses another pass or wallet, the page asks you first. The extension reads nothing else
-      from the page and tells it only whether it took the pass. <strong>Use on your phone</strong> on My checks shows
-      a QR code with a link to the link checker that carries your pass after a <code>#</code>, a part of a link
-      browsers never send to any server; the phone keeps the pass like a pasted one. The code is made on our server
-      and not kept.</p>
-
     <h2>What we keep</h2>
     <ul>
-      <li><strong>Your wallet and its balance</strong>: the Solana address you signed in with and how many checks you
-        have left. No name, e-mail or password. Signing in with a wallet gives you a session (a signed token, valid 30
-        days) that is kept in your browser, not on our server.</li>
-      <li><strong>Or your Unfret pass and its balance</strong>: the pass's public ID, its balance, its free checks left,
-        the day it was made (and when it was last replaced from its backup code), and one-way hashes of the pass and
-        its backup code. We never store either in readable form, so keep the backup code: we can't recover the pass
-        for you.</li>
-      <li><strong>If you connect an app to Unfret's MCP server by signing in</strong> (Claude's connectors, for
-        example): one-way hashes of the sign-in's codes and tokens, tied to the pass you picked, with the app's client
-        ID and when each expires; for an app that registered itself, the name and return addresses it sent. Nothing
-        about you, your network or what you check. A token lasts an hour, a renewal token 30 days unused; they go when
-        they expire, when you disconnect the app, when you replace the pass with its backup code, or with the pass.</li>
-      <li><strong>How long</strong>: a wallet's or pass's balance, and whether it used an invite or code or ever
-        bought checks, are kept for as long as Unfret runs, because checks never expire. To have yours deleted (with
-        the checks left on it), write to us with the pass's ID or the wallet's address.</li>
-      <li><strong>Card payments</strong>: <a href="https://polar.sh" rel="noopener">Polar</a> sells the top-up to you as
-        merchant of record. It collects your payment details, e-mail and country, charges VAT and sends the receipt,
-        under its own privacy policy. We tell Polar only the amount and the pass's public ID. We keep the order number,
-        the amount and the pass it topped up for 180 days, for refunds and questions; never your name, e-mail or
-        address. If your bank app brings you back to another browser after paying, Polar's return link names the
-        payment, and that browser can collect your checks once, within a day, as a new pass (the one made where you
-        started then stops working); we note only that it happened, and when.</li>
-      <li><strong>Not the pages you check.</strong> Page addresses and contents aren't stored, on their own or
-        with your wallet or pass. A result stays in memory for up to an hour. For that hour the server also keeps, in
-        memory only, a one-way code made from your pass (or wallet) and the page, so that opening the same result
-        again with the same pass uses no second check; the code contains neither. A restart clears both.
-        The only results we keep are ones you choose to share, without any link to you (below).</li>
+      <li><strong>Not the pages you check.</strong> Page addresses and contents aren't stored, and nothing links them
+        to you. A result stays in memory for up to an hour, so the same page checked again can be answered at once; a
+        restart clears it. The only results we keep are ones you choose to share, without any link to you
+        (below).</li>
       <li><strong>Price history</strong>: for product pages with a public product number (an Amazon ASIN, a bol.com
         ID, a barcode), the day, the price and the claimed "was" price, under a one-way hash of the shop's domain and
-        that number. No address, wallet, IP address or time of day. Kept 90 days, to show whether a "was" price was
-        ever really charged.</li>
+        that number. No page address, IP address or time of day, and nothing about who checked. Kept 90 days, to show
+        whether a "was" price was ever really charged.</li>
       <li><strong>Stock claims</strong>: when a shop's product page says "only N left", the day and that number under
-        a one-way hash of the shop's domain and the product (its product number, else the page's path). No address,
-        wallet, pass, IP address or time of day. Kept 90 days, to show whether the number ever changes.</li>
+        a one-way hash of the shop's domain and the product (its product number, else the page's path). No page
+        address, IP address or time of day, and nothing about who checked. Kept 90 days, to show whether the number
+        ever changes.</li>
       <li><strong>Prices across shops</strong>: for product pages with a barcode, the day and the price under a one-way
         hash of the barcode and another of the shop's domain (a marketplace counts as one shop), to see whether a price
-        is far below what other shops ask for the same product. No address, wallet, IP address or time of day. Kept 90
-        days. A private seller's ad naming a barcode is compared with these prices; prices in ads are never
-        recorded.</li>
+        is far below what other shops ask for the same product. No page address, IP address or time of day, and
+        nothing about who checked. Kept 90 days. A private seller's ad naming a barcode is compared with these prices;
+        prices in ads are never recorded.</li>
       <li><strong>Review fingerprints</strong>: for the longer reviews on a checked product page, a one-way hash of each
         review's text (in lower case, letters and digits only) and of the shop's domain, with the first and last day
         we saw it, to spot the same reviews on different shops. Never the review itself, the reviewer's name or the
@@ -113,65 +85,59 @@
       <li><strong>Shop fingerprints</strong>: for web shops and service companies' own websites (not marketplaces or
         platforms), what their pages reveal about the business behind them: the first and last day we saw the site (and
         the first day a page our server fetched itself showed it, which tells later checks how long the shop has been
-        online: only the shop's domain and that day), its platform and apps, the shape of its template, and the account IDs on its pages (analytics, ad pixels, payment
-        accounts). This recognises shops run by the same operator, and one call centre behind many "local" service
-        brands. Never who checked the site, which page, or our verdict. Kept 400 days after we last saw the site.
-        Account IDs, contact details and addresses from a page your browser or app sent link that site to others only
-        once several independent checks reported the same, or our server fetched a page showing it (see below).</li>
+        online: only the shop's domain and that day), its platform and apps, the shape of its template, and the account
+        IDs on its pages (analytics, ad pixels, payment accounts). This recognizes shops run by the same operator, and
+        one call center behind many "local" service brands. Never who checked the site, which page, or our verdict.
+        Kept 400 days after we last saw the site. Account IDs, contact details and addresses from a page your browser
+        or app sent link that site to others only once several independent checks reported the same, or our server
+        fetched a page showing it (see below).</li>
       <li><strong>Product photo fingerprints</strong>: for the main photo of a checked product (on a service company's
-        page, its first photo that isn't a logo), its fingerprints
-        (computed on our server; the photo goes to no one else), the photo's address on the shop, the shop and a
-        one-way hash of the listing, to spot the same photo on another shop. Kept 400 days after last seen. The main
-        photo of a private seller's ad is kept the same way, but only 90 days, and is also compared with other ads, to
-        spot a photo copied from someone else's ad. Matching photos are shown as small thumbnails from our server, so
-        your browser never contacts the other shop.</li>
+        page, its first photo that isn't a logo), its fingerprints (computed on our server; the photo goes to no one
+        else), the photo's address on the shop, the shop and a one-way hash of the listing, to spot the same photo on
+        another shop. Kept 400 days after last seen. The main photo of a private seller's ad is kept the same way, but
+        only 90 days, and is also compared with other ads, to spot a photo copied from someone else's ad. Matching
+        photos are shown as small thumbnails from our server, so your browser never contacts the other shop.</li>
       <li><strong>Where those prices, reviews, photos and shop IDs were seen</strong>: with each price, review
-        fingerprint, photo fingerprint and shop fingerprint's account ID, contact or address above, whether it came from a page our server fetched itself or from a page your browser or
-        app sent, from a quick or a deep check, and how many independent checks reported the same (a number). A quick
-        check records these too, after it has answered; it doesn't look them up. Nothing says which pass, wallet or
-        network reported what: to count each only once, the server keeps a one-way code of the pass and network for
-        each in memory, for the current day only, under a key it replaces every day and never stores (a restart clears
-        it too). In memory only, it also counts per network how many checks recorded something today, to limit
-        them.</li>
+        fingerprint, photo fingerprint and shop fingerprint's account ID, contact or address above, whether it came
+        from a page our server fetched itself or from a page your browser or app sent, from a quick or a deep check,
+        and how many independent checks reported the same (a number). A quick check records these too, after it has
+        answered; it doesn't look them up. Nothing says who or which network reported what: to count each only once,
+        the server keeps a one-way code of the network for each in memory, for the current day only, under a key it
+        replaces every day and never stores (a restart clears it too). In memory only, it also counts per network how
+        many checks recorded something today, to limit them.</li>
       <li><strong>Ad fingerprints</strong>: for a private seller's ad, a fingerprint of its text (a 64-bit hash of its
         words; the text can't be read back from it), the platform, a one-way hash of the ad's address and the day, to
         spot the same ad posted many times. Phone numbers and e-mail addresses written in the ad are kept only as a
         keyed one-way hash, to notice one number behind many ads, and are never shown to anyone. No seller name,
         account, location, price or ad text, and nothing about who checked the ad. Kept 90 days after we last saw the
         ad.</li>
-      <li><strong>Recent answers for agents</strong>: the answer to a paid check of a page our server fetched itself,
-        under a one-way hash of the listing, for one day, so the same unchanged listing can be answered quickly. No
-        address, caller or payment details.</li>
       <li><strong>Results you share</strong>: only if you tap <strong>Share this result</strong> and confirm the
         preview. Anyone with the link then sees the verdict in our public wording (no score, no quotes from the page),
         the product's title, the shop, the product link (without tracking parameters) and the day of the check, for 90
-        days; then it is deleted. Nothing about who shared it: the share is sent without your sign-in, and we keep no
-        wallet, pass, IP address, time of day or view count with it. You get a delete code once (we keep only its hash)
-        to delete it sooner. Shared pages ask search engines not to list them.</li>
+        days; then it is deleted. Nothing about who shared it: we keep no IP address, time of day or view count with
+        it. You get a delete code once (we keep only its hash) to delete it sooner. Shared pages ask search engines not
+        to list them.</li>
       <li><strong>Requests from shop owners</strong>: what you send with the form on <a href="/objection">For shop
         owners</a> (the kind of request, your site, your message and, if you give one, your e-mail address) and the day
         it arrived. No IP address or time of day. Used only to handle your request; deleted once it is handled, and
         after 90 days at the latest.</li>
       <li><strong>Usage statistics</strong>: to see how Unfret is used, the server writes one anonymous event for
-        certain things that happen, with the exact time it happened and only these fields: what kind of event it was (a
-        pass made, a quick or deep check, a payment, a tool listed or called on the MCP server, a step of the MCP
-        sign-in); how it came in (the API, the MCP server, the browser extension, the website or the Android app); and,
-        depending on the kind, a few fixed choices: where a pass was made and whether it is a developer pass or came
-        with free checks; a check's tier, whether it was free, paid from a pass or paid per check over x402 (and on
-        which network), whether it worked, was refused or couldn't read the page, and whether the pass is more than a
-        day old; a payment's method (card, Solana or Base), what it paid for, its provider and its currency; the name
-        of the MCP tool called. Nothing else: no pass, key, account or wallet (not even as a hash), no IP address, no
-        browser or device details, no app or MCP client name, and nothing about the page checked (no address and no
-        domain). Because each event keeps its exact time and Unfret has few users, an event is less anonymous than a
-        daily total would be: someone who knew you did something at a certain minute could find that event. It still
-        says nothing about who you are or what you checked. Deleted after 400 days.</li>
+        certain things that happen, with the exact time it happened and only these fields: what kind of event it was
+        (such as a quick or deep check); how it came in (the API, the MCP server, the browser extension, the website or
+        the Android app); and, for a check, its tier, whether it was free or paid, and whether it worked, was refused
+        or couldn't read the page. Nothing else: nothing that names you, no IP address, no browser or device details,
+        and nothing about the page checked (no address and no domain). Because each event keeps its exact time and
+        Unfret has few users, an event is less anonymous than a daily total would be: someone who knew you did
+        something at a certain minute could find that event. It still says nothing about who you are or what you
+        checked. Deleted after 400 days. The events for developers' passes, payments and the MCP server are described
+        under <a href="#developers">For developers</a>.</li>
     </ul>
 
     <h2>For shop owners and service companies</h2>
     <p>Contact e-mail addresses, phone numbers and postal addresses on a shop's or service company's pages, and a
       service company's e-mail domain, are stored only as a keyed one-way hash, never shown to anyone, and used only to
       tell whether two sites share them, or, for a postal address, how many unrelated shops give the same one (our
-      legitimate interest in warning shoppers about networks of fake shops, virtual offices and call centres posing as
+      legitimate interest in warning shoppers about networks of fake shops, virtual offices and call centers posing as
       local businesses). They are deleted 180 days after we last saw them. A check of a service provider stays with
       the person who ran it: it can't be shared as a link. To object, or to have a site or contact detail removed, use
       the form on <a href="/objection">For shop owners</a> or write to
@@ -189,7 +155,7 @@
     <p>When you press <strong>Wrong result?</strong> (in the app, the extension or through the API), you say which risk
       level you think is right and which findings are wrong or missing. A report always keeps the page it is about, so
       a person can review it: that check's page facts, page text and result. It never keeps who sent it: no IP address,
-      no pass or account, no time of day (only the date). Personal details are removed in your browser and again on our
+      no account, no time of day (only the date). Personal details are removed in your browser and again on our
       server: greetings with your name, delivery and e-mail addresses, phone numbers, bank and card numbers, and
       everything after the <code>?</code> in links. The checkout page is never kept.</p>
     <p>To help the person who reviews it, a language model hosted by Scaleway in the EU (the same provider that reads
@@ -204,28 +170,22 @@
       is settled, or after 30 days. You can delete your contributor profile from the app, or on the link checker under
       <strong>Wrong result?</strong>, at any time; reports already sent stay, without any link to you.</p>
 
-    <h2>What your browser keeps</h2>
-    <p>This website sets <strong>no cookies</strong>. It keeps a few things in your browser's local storage, only what
-      it needs to work, and only after you use the feature:</p>
+    <h2>What your browser, the extension and the app keep</h2>
+    <p>This website sets <strong>no cookies</strong>. The link checker and the home page keep a few things in your
+      browser, only what they need to work, and only after you use the feature:</p>
     <ul>
-      <li><strong>Your sign-in</strong> on the link checker and My checks: your Unfret pass or a wallet's session,
-        until you remove it on My checks.</li>
-      <li><strong>A new pass</strong> made on the checkout page, until you confirm you've saved its backup code.</li>
-      <li><strong>Claim tokens</strong> for a card purchase, to confirm it once you are back from paying, for up to
-        three days.</li>
       <li><strong>A contributor key</strong>, only if you ask to put your reports on the leaderboard on the link
         checker, until you delete your contributor profile there.</li>
-      <li><strong>A note</strong> from earlier versions that this browser had its free pass (no longer used).</li>
-      <li><strong>A date</strong> on which this browser made a developer pass on the page for developers, so it makes
-        one only once (the pass itself is shown to you, not kept).</li>
-      <li>For one browser tab only (session storage): a wallet's sign-in on the checkout and wallet pages; and a link
-        you paste on the home page, for the moment it takes to open the link checker, which removes it as it starts
-        the check.</li>
+      <li>For one browser tab only (session storage): a link you paste on the home page, for the moment it takes to
+        open the link checker, which removes it as it starts the check.</li>
     </ul>
-    <p>The <strong>extension</strong> keeps in your browser: your sign-in (a pass or a wallet's session), whether that
-      sign-in expired, whether it has had its free checks, its settings and which version of its privacy notice you
-      accepted; and, in memory only, the
-      results for the tabs you checked and a phone sign-in in progress. Uninstalling it removes all of that.</p>
+    <p>The <strong>extension</strong> keeps in your browser: its settings, which version of its privacy notice you
+      accepted and, if you turn on contributing, its contributor key; and, until you close the browser, the results
+      for the tabs you checked. Version 0.14.0 deletes the sign-in, pass and free-checks flag that older versions kept.
+      Uninstalling it removes all of that.</p>
+    <p>The <strong>Android app</strong> keeps on the phone: which version of its intro you accepted and, if you turn on
+      contributing, its contributor key. Nothing about the pages you check. None of it is in a backup. Current versions
+      delete the pass that older versions kept. Uninstalling the app removes all of that.</p>
 
     <h2>Server logs and limits</h2>
     <p>Our server keeps <strong>no request log</strong>: neither the web server in front (Caddy) nor the proxy behind
@@ -245,37 +205,103 @@
         checks Common Crawl (a non-profit in the United States, its copies stored on Amazon Web Services) is asked for
         earlier copies of the shop's home page, and the Internet Archive (United States) only when Common Crawl has
         none: they see the shop's domain, not you. The same goes for asking them since when the shop's address has
-        been online. The EU's Safety
-        Gate alerts (dangerous products) are a copy on our server: checking a product against them asks no one.</li>
-      <li>Card and iDEAL | Wero payments: Polar (Polar Software Inc., United States) is the seller of record and
-        decides what it does with your payment details, e-mail and country, under its own privacy policy. It may keep
-        them in the United States, Canada or elsewhere outside the EU, under the EU's standard contractual clauses;
-        cards are processed by Stripe.</li>
-      <li>Crypto payments are Solana transactions, public on the blockchain like any other.</li>
+        been online. The EU's Safety Gate alerts (dangerous products) are a copy on our server: checking a product
+        against them asks no one.</li>
       <li>Your country: Cloudflare, which runs in front of this site, sees your IP address like it does for any site it
         serves. Cloudflare, Inc. is based in the United States and stores data mainly in the United States and the EU
         (EU-US Data Privacy Framework, with standard contractual clauses as a fallback); see its privacy policy. Our
-        server gets only the country code it works out, uses it only to suggest a country for prices,
-        payment options and VAT, which you can change at checkout, and never stores it.</li>
-      <li>When you pay with SOL or USDC you choose your country, for VAT. It may be prefilled from the country Cloudflare
-        sees your connection coming from; your IP address is never stored. For our tax records we keep the day, the
-        country, the amount, the VAT and the transaction signature of each purchase for ten years, as the law
-        requires.</li>
+        server gets only the country code it works out, uses it only to pick the currency prices are shown in (and, on
+        the developer pages, to suggest a country for prices, payment options and VAT, which you can change at
+        checkout), and never stores it.</li>
     </ul>
-    <p>Nothing is sold. No affiliate links to shops (Unfret never earns from the shops it checks), no trackers, no ads. This website loads nothing from anyone else: its scripts,
-      styles and typeface (Figtree) come from unfret.net itself, so no font service or CDN sees your visit.</p>
+    <p>Nothing is sold. No affiliate links to shops (Unfret never earns from the shops it checks), no trackers, no ads.
+      This website loads nothing from anyone else: its scripts, styles and typeface (Figtree) come from unfret.net
+      itself, so no font service or CDN sees your visit.</p>
+
+    <h2 id="developers">For developers (API and MCP)</h2>
+    <p>Developers who call Unfret from their own code or an AI agent (the API, the MCP server) pay for checks. The
+      <a href="/developers">developer pages</a>, the checkout, My checks and the MCP sign-in are run by a separate
+      Unfret service for developers, on the same server and domain, by the same controller. This section covers the
+      data it handles.</p>
+    <ul>
+      <li><strong>Your Unfret pass and its balance</strong>: a pass is an API key that holds bought checks. We keep the
+        pass's public ID, its balance, its free checks left, the day it was made (and when it was last replaced from
+        its backup code), and one-way hashes of the pass and its backup code. We never store either in readable form,
+        so keep the backup code: we can't recover the pass for you.</li>
+      <li><strong>Or your wallet and its balance</strong>: the Solana address you signed in with and how many checks
+        you have left. No name, e-mail or password. Signing in with a wallet gives you a session (a signed token, valid
+        30 days) that is kept in your browser, not on our server.</li>
+      <li><strong>How long</strong>: a wallet's or pass's balance, and whether it used an invite or code or ever
+        bought checks, are kept for as long as Unfret runs, because checks never expire. To have yours deleted (with
+        the checks left on it), write to us with the pass's ID or the wallet's address.</li>
+      <li><strong>If you connect an app to Unfret's MCP server by signing in</strong> (Claude's connectors, for
+        example): one-way hashes of the sign-in's codes and tokens, tied to the pass you picked, with the app's client
+        ID and when each expires; for an app that registered itself, the name and return addresses it sent. Nothing
+        about you, your network or what you check. A token lasts an hour, a renewal token 30 days unused; they go when
+        they expire, when you disconnect the app, when you replace the pass with its backup code, or with the pass.</li>
+      <li><strong>Card payments</strong>: <a href="https://polar.sh" rel="noopener">Polar</a> sells the top-up to you as
+        merchant of record. It collects your payment details, e-mail and country, charges VAT and sends the receipt,
+        under its own privacy policy. We tell Polar only the amount and the pass's public ID. We keep the order number,
+        the amount and the pass it topped up for 180 days, for refunds and questions; never your name, e-mail or
+        address. If your bank app brings you back to another browser after paying, Polar's return link names the
+        payment, and that browser can collect your checks once, within a day, as a new pass (the one made where you
+        started then stops working); we note only that it happened, and when.</li>
+      <li><strong>Crypto payments</strong> (SOL or USDC on Solana, and checks paid one at a time over x402): you choose
+        your country, for VAT. It may be prefilled from the country Cloudflare sees your connection coming from; your IP
+        address is never stored. For our tax records we keep the day, the country, the amount, the VAT and the
+        transaction signature of each purchase for ten years, as the law requires. The transactions themselves are
+        public on the blockchain, like any other.</li>
+      <li><strong>Paid checks and the pages they check</strong>: as for shoppers, page addresses and contents aren't
+        stored, on their own or with your pass or wallet. For the hour a result stays in memory, the server also keeps,
+        in memory only, a one-way code made from your pass (or wallet) and the page, so that opening the same result
+        again with the same pass uses no second check; the code contains neither. A restart clears both. For the
+        records of where prices, reviews, photos and shop IDs were seen, the one-way code that counts each source once
+        covers the pass as well as the network.</li>
+      <li><strong>Recent answers for paid checks</strong>: the answer to a paid check of a page our server fetched
+        itself, under a one-way hash of the listing, for one day, so the same unchanged listing can be answered
+        quickly. No address, caller or payment details.</li>
+      <li><strong>Usage statistics for developers</strong>: besides checks, the anonymous events above also cover a pass
+        made (where it was made, and whether it is a developer pass or came with free checks), a payment (its method,
+        card or crypto and which network, what it paid for, its provider and its currency), a tool listed or called on
+        the MCP server (the tool's name) and a step of the MCP sign-in. A check's event also says whether it was paid
+        from a pass or over x402 (and on which network), and whether the pass is more than a day old. No pass, key,
+        account or wallet (not even as a hash), and no app or MCP client name. Deleted after 400 days.</li>
+      <li><strong>Passes from older apps</strong>: older versions of the extension and the Android app send the pass
+        they kept with each check. The server only checks its one-way hash against the known passes, charges nothing,
+        and counts its free deep checks for an hour, in memory only, under a hash.</li>
+    </ul>
+    <p>The developer pages keep these in your browser's local storage, only after you use the feature:</p>
+    <ul>
+      <li><strong>Your sign-in</strong> on My checks: your Unfret pass or a wallet's session, until you remove it
+        there. The link checker uses the same sign-in if one is there, and it reads a pass from a link that carries it
+        after a <code>#</code> (as the QR code on My checks does), a part of a link browsers never send to any server.
+        The QR code is made on our server and not kept.</li>
+      <li><strong>A new pass</strong> made on the checkout page, until you confirm you've saved its backup code.</li>
+      <li><strong>Claim tokens</strong> for a card purchase, to confirm it once you are back from paying, for up to
+        three days.</li>
+      <li><strong>A date</strong> on which this browser made a developer pass on the page for developers, so it makes
+        one only once (the pass itself is shown to you, not kept).</li>
+      <li><strong>A note</strong> that this browser already had its free checks, set and read only by the welcome
+        pages of extension versions before 0.14.0.</li>
+      <li>For one browser tab only (session storage): a wallet's sign-in on the checkout and wallet pages.</li>
+    </ul>
+    <p>Card and iDEAL | Wero payments: Polar (Polar Software Inc., United States) is the seller of record and decides
+      what it does with your payment details, e-mail and country, under its own privacy policy. It may keep them in the
+      United States, Canada or elsewhere outside the EU, under the EU's standard contractual clauses; cards are
+      processed by Stripe.</p>
 
     <h2>Why we may use it (legal basis)</h2>
     <ul>
-      <li><strong>To give you what you asked for</strong> (a contract with you): reading the page you check, keeping
-        your pass's or wallet's balance, card order and crypto purchase records, invites, the hand-off of a pass to
-        the extension.</li>
+      <li><strong>To give you what you asked for</strong> (a contract with you): reading the page you check; for
+        developers, keeping a pass's or wallet's balance, the card order and crypto purchase records, and the MCP
+        sign-in.</li>
       <li><strong>Because the law requires it</strong>: the tax records of crypto purchases (ten years).</li>
       <li><strong>With your consent</strong>, which you can withdraw: a result you share (delete it with its delete
-        code) and a wrong result you report.</li>
+        code), a wrong result you report, and a contributor profile (delete it at any time).</li>
       <li><strong>Our legitimate interest</strong> in warning shoppers and keeping the service safe: the fingerprints
-        and price records above (shops, contact details, ads, photos, reviews, prices), the request limits, the country suggestion, the anonymous usage statistics, and handling a request a shop owner sends us.
-        You can object (below).</li>
+        and price records above (shops, contact details, ads, photos, reviews, prices), the request limits, the
+        country suggestion, the anonymous usage statistics, and handling a request a shop owner sends us. You can
+        object (below).</li>
       <li>What this site keeps in your browser is only what a feature you use needs, so it asks no consent for it.</li>
     </ul>
 
@@ -283,10 +309,10 @@
     <p>You may ask to see the personal data we hold about you, to have it corrected or deleted, to have its use
       restricted, to receive it in a common format, and object to any use based on our legitimate interest; where you
       gave consent, you can withdraw it at any time. Write to <a href="mailto:hello@unfret.net">hello@unfret.net</a>.
-      We hold no names or e-mail addresses, so tell us what identifies your data: a pass's ID, a wallet's address, a
-      shared result's link, or a site or phone number of yours. We answer within a month. Signing out in the extension
-      or on My checks removes your sign-in from that browser; uninstalling the extension removes everything it
-      stored.</p>
+      We hold no names or e-mail addresses, so tell us what identifies your data: a shared result's link, your
+      contributor nickname, or a site or phone number of yours; for developers, a pass's ID or a wallet's address. We
+      answer within a month. Uninstalling the extension or the app removes everything it stored; signing out on My
+      checks removes a developer's sign-in from that browser.</p>
     <p>If you think we handle your data wrongly, you can complain to the Dutch data protection authority, the
       <a href="https://www.autoriteitpersoonsgegevens.nl" rel="noopener">Autoriteit Persoonsgegevens</a>, or to the
       authority where you live.</p>

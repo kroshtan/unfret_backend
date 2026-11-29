@@ -11,6 +11,15 @@
 * The production gate's sweep on dev is the engine's (shoppers and the closed internal API); the developer service
   sweeps its own paths in its gate.
 
+### The privacy statement matches the product (November 29, 2026)
+
+* `/privacy` puts shoppers first: free quick and deep checks with no pass or sign-in, the proof of work, the free
+  budget (deep checks pause when the day's free budget is used up) and what the browser, the extension (0.14.0) and
+  the Android app keep. Passes, wallets, card and crypto payments, VAT records, MCP sign-in tokens, the paid-answer
+  cache and what the developer pages keep in the browser move to one section, "For developers (API and MCP)". The
+  hand-off of a pass to the extension, the extension's sign-in and the link checker's pass sign-in are no longer
+  described as shopper features. US spelling.
+
 ### Dev's engine holds no payment secrets (the split, step 10)
 
 * `config/deploy.dev.yml`, `.kamal/secrets.dev` and the dev deploy pass the engine only the LLM key, the database,

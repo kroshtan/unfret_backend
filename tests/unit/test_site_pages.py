@@ -310,9 +310,7 @@ async def test_why_says_what_is_kept_as_the_privacy_statement_does(client: httpx
 
     assert "Unfret remembers shops, not what you shop for" in why
     assert "the pages you check aren't stored, and they're never linked to you" in why
-    assert (
-        "Not the pages you check." in privacy and "aren't stored, on their own or with your wallet or pass" in privacy
-    )
+    assert "Not the pages you check." in privacy and "aren't stored, and nothing links them to you" in privacy
     # What it does keep about a pass, named as the statement names it.
     assert "a public ID, how many checks it has left and the day it was made" in why
     assert "the pass's public ID, its balance, its free checks left, the day it was made" in privacy

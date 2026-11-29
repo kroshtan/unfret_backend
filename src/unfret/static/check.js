@@ -3,21 +3,20 @@
 // (the shop blocks automatic visitors, a bot check, a page that needs a browser) comes back as a free 422, shown as
 // such and never as a verdict.
 //
-// On a phone, this page in the browser is Unfret (it doesn't install as an app). Checks are free: a deep check is
-// sent with no Authorization and a solved proof of work (GET /v1/analyze/challenge, solved here with new-pass.js's
-// solver), so it is tied to no one. A pass with bought checks (an API key, or a wallet's sign-in from /my-checks)
-// pays instead, if one is kept here; a pass also arrives by QR code from /my-checks in another browser
-// (/pass#pass=ufk_…, which pass-link.js forwards here as /check#pass=ufk_…; read here and cleared from the address
-// bar at once). When the month's free deep checks are paused (429 FREE_CHECKS_PAUSED, the spend ceiling), a quick
-// check runs instead, saying that free checks run on donations, with a link to /donate.
+// On a phone, this page in the browser is Unfret (it doesn't install as an app). Checks are free and need no pass or
+// sign-in: a deep check is sent with no Authorization and a solved proof of work (GET /v1/analyze/challenge, solved
+// here with new-pass.js's solver), so it is tied to no one. When the day's free deep checks are used up (429
+// FREE_CHECKS_PAUSED, the free pool), a quick check runs instead, saying that free checks run on donations, with a
+// link to /donate.
 //
-// A pass the server no longer knows (401 INVALID_API_KEY: retired at Unfret's free start, or replaced elsewhere) is
-// dropped and this browser starts over with the free pass, the page saying so once (passRetired).
+// What this page keeps, in localStorage: nothing about the checks. No history: the link lives in the text field and
+// in memory for the one check (and goes into a shared result only when the shopper shares it, after a preview). A
+// shared link (/check?url=… or /check#url=…) is read here and removed from the address bar at once; so is the pass
+// in an old QR code's /check#pass=…, unread. A contributor key is kept only for someone who asks for one (below).
 //
-// What this page keeps, in localStorage: the sign-in (the pass, or a wallet's session token) until it's removed on
-// /my-checks, and that this browser got its free pass (FREE_GIVEN, so it gets one only once). No history: the link lives in the text field and in memory for the one check (and goes into a shared
-// result only when the shopper shares it, after a preview). A shared link (/check?url=… or /check#url=…) is read here and removed
-// from the address bar at once.
+// Earlier versions kept a pass or a wallet's sign-in here (OLD_SIGN_IN), shared with /my-checks. That sign-in
+// now belongs to the developer pages alone: a value left over is moved to their key (DEVELOPER_SIGN_IN), never used
+// here, so a pass with bought checks on it isn't lost.
 import {
   BAND_SYMBOL,
   BAND_WORD,
@@ -27,8 +26,6 @@ import {
   checklistDone,
   checklistFor,
   extractLink,
-  passEnded,
-  passEndedHint,
   sharedLink,
   shopOf,
   unreadableKind,
@@ -43,15 +40,11 @@ import {
   reportableFindings,
   resultNodes,
 } from "./check-render.js";
-import { PASS_RE, passIdOf, showPassId } from "./pass.js";
 import { solve } from "./new-pass.js";
 import { takeHandedLink } from "./start-check.js";
-import { api } from "./wallet.js";
 
-const STORE_KEY = "unfret-account";
-const FREE_GIVEN = "unfret-free-pass"; // this browser asked for its free pass (once per browser)
-const NEW_KEY = "unfret-new-key"; // a pass made in this browser, with its backup code (as /checkout keeps one)
-const FREE_PER_PASS = 5; // until /v1/pricing says
+const OLD_SIGN_IN = "unfret-account"; // this page's sign-in in earlier versions
+const DEVELOPER_SIGN_IN = "unfret-developer-sign-in"; // the developer pages' (/my-checks, /checkout) sign-in
 const UNREADABLE = {
   PAGE_BLOCKED: {
     heading: "This site turns automatic visits away",
@@ -84,97 +77,25 @@ const field = $("link");
 const pasteButton = $("paste");
 const checkButton = $("check");
 
-let account = null; // { kind: "wallet" | "key", token, address, expires_at }
-let expired = false;
-let ended = false; // the pass that was here was retired (the server no longer knows it): a new free start
-let checks = null;
-let freeLeft = 0; // of `checks`, the free ones
-let freePaused = false; // today's free deep checks are all used
-let apiFree = 0; // a developer pass's free checks: for the API and the MCP server, not this page
-let pricing = null;
 let running = null; // the AbortController of the check in progress
 let last = null; // { body, result } of the check on screen, for a report or a share
 let preview = null; // what sharing the check on screen would make public
 
-// ── Storage (try/catch: private modes and blocked storage must still work, just without remembering) ───────
+// ── Storage (try/catch: private modes and blocked storage must still work) ─────────────────────────────────
 
-function loadAccount() {
+// A pass or a wallet's sign-in left here by an earlier version goes to the developer pages, unless they have their own.
+function moveOldSignIn() {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null");
-    if (!stored || typeof stored.token !== "string") return null;
-    if (stored.kind === "wallet" && !(Date.parse(stored.expires_at) > Date.now() + 60_000)) {
-      expired = true;
-      forgetAccount();
-      return null;
-    }
-    return stored;
+    const old = localStorage.getItem(OLD_SIGN_IN);
+    if (old === null) return;
+    if (localStorage.getItem(DEVELOPER_SIGN_IN) === null) localStorage.setItem(DEVELOPER_SIGN_IN, old);
+    localStorage.removeItem(OLD_SIGN_IN);
   } catch {
-    return null;
-  }
-}
-
-function saveAccount(value) {
-  account = value;
-  expired = false;
-  ended = false;
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(value));
-  } catch {
-    // not remembered: this tab still works
-  }
-}
-
-function forgetAccount() {
-  try {
-    localStorage.removeItem(STORE_KEY);
-  } catch {
-    // nothing was stored
-  }
-}
-
-function freeGiven() {
-  try {
-    return localStorage.getItem(FREE_GIVEN) !== null;
-  } catch {
-    return false; // no storage: each visit may ask, and the server's own limits decide
-  }
-}
-
-function markFreeGiven() {
-  try {
-    localStorage.setItem(FREE_GIVEN, "1");
-  } catch {
-    // not remembered
-  }
-}
-
-// The pass made in this browser, if it is the one that ended: its backup code is no use now, and a new one may be kept.
-function forgetNewPass(keyId) {
-  try {
-    if (JSON.parse(localStorage.getItem(NEW_KEY) ?? "null")?.key_id === keyId) localStorage.removeItem(NEW_KEY);
-  } catch {
-    // nothing kept
-  }
-}
-
-function keepNewPass(issued) {
-  try {
-    if (localStorage.getItem(NEW_KEY) !== null) return;
-    const kept = { key: issued.key, recovery_code: issued.recovery_code, key_id: issued.key_id, funded: false };
-    localStorage.setItem(NEW_KEY, JSON.stringify(kept));
-  } catch {
-    // not remembered
+    // nothing stored, or storage blocked
   }
 }
 
 // ── Network ──────────────────────────────────────────────────────────────────────────────────────────────
-
-function headers(json) {
-  return {
-    ...(json ? { "Content-Type": "application/json" } : {}),
-    ...(account ? { Authorization: `Bearer ${account.token}` } : {}),
-  };
-}
 
 async function failure(response) {
   const body = await response.json().catch(() => ({}));
@@ -185,188 +106,10 @@ async function failure(response) {
   };
 }
 
-async function getJson(path, withAccount = false) {
-  const response = await fetch(path, {
-    headers: withAccount ? headers(false) : {},
-    cache: "no-store",
-  });
+async function getJson(path) {
+  const response = await fetch(path, { cache: "no-store" });
   if (!response.ok) throw await failure(response);
   return response.json();
-}
-
-// ── Account ──────────────────────────────────────────────────────────────────────────────────────────────
-
-function shortAddress(address) {
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
-}
-
-function checksText(n) {
-  if (freeLeft > 0 && freeLeft === n) return n === 1 ? "1 free check left" : `${n} free checks left`;
-  return n === 1 ? "1 check left" : `${n} checks left`;
-}
-
-function freePerPass() {
-  return pricing?.free?.checks_per_pass ?? FREE_PER_PASS;
-}
-
-// Checks are free with no pass at all: there is no free pass to hand out any more.
-function freeAvailable() {
-  return false;
-}
-
-// A pass is only for developers' bought checks: offered quietly, never in the way of a free check.
-function passOffered() {
-  return !account;
-}
-
-// Signed in with a key: its top-up, the key's ID filled in (the ID only: never the key itself in an address).
-function buyPath() {
-  if (account?.kind !== "key") return "/checkout";
-  const id = account.address.slice("key:".length);
-  return /^[a-z2-7]{10}$/.test(id) ? `/checkout?mode=topup&key_id=${id}` : "/checkout?mode=topup";
-}
-
-function renderAccount() {
-  $("account").hidden = !account;
-  if (account) {
-    $("account-status").textContent =
-      account.kind === "key"
-        ? `on pass ${showPassId(account.address.slice("key:".length))}`
-        : `on wallet ${shortAddress(account.address)}`;
-    $("checks").textContent =
-      checks === null
-        ? ""
-        : checksText(checks) + (apiFree > 0 ? ` (a developer pass: its ${apiFree} free checks are for the API)` : "");
-    $("buy-more").href = buyPath();
-  }
-  $("sign-in-note").textContent = expired
-    ? "Your wallet's sign-in expired; your checks are still there. Sign in again on My checks."
-    : "Checks are free for shoppers, with no pass. A developer pass with bought checks can pay for checks here instead.";
-  // Out of checks: add checks to this pass (or to this wallet, in crypto).
-  $("buy-card").href = account?.kind === "wallet" ? "/checkout?mode=crypto" : buyPath();
-  $("buy-card").textContent = "Add checks to my pass";
-  $("no-checks-pass").hidden = Boolean(account);
-  // A first visit: the first check is on the house, no account and nothing to buy; a pass you have is one step away.
-  const fresh = freeAvailable();
-  $("have-pass-row").hidden = !passOffered();
-  if (!running) {
-    $("hint").textContent = ended
-      ? passEndedHint(fresh ? freePerPass() : 0)
-      : account && checks > 0
-        ? "One of your checks per link. Nothing is sent until you tap Check."
-        : "Checks are free: no account, nothing to buy. Nothing is sent until you tap Check.";
-  }
-}
-
-async function refreshChecks() {
-  if (!account) return;
-  try {
-    const credits = await getJson("/v1/credits", true);
-    checks = credits.checks_remaining;
-    freeLeft = credits.free_checks_remaining ?? 0;
-    freePaused = credits.free_checks_paused === true;
-    apiFree = credits.api_free_checks_remaining ?? 0;
-  } catch (error) {
-    if (passEnded(error, account)) return passRetired();
-    if (error.status === 401) return signedOut(true);
-  }
-  renderAccount();
-}
-
-// A pass the server no longer knows (check-core's passEnded): dropped without fuss, with a pass made here and kept
-// with its backup code; this browser starts over with the free pass, and the page says so once.
-function passRetired() {
-  forgetNewPass(account?.address.slice("key:".length));
-  signedOut(false);
-  ended = true;
-  renderAccount();
-}
-
-function signedOut(wasExpired) {
-  forgetAccount();
-  account = null;
-  checks = null;
-  freeLeft = 0;
-  apiFree = 0;
-  expired = wasExpired;
-  renderAccount();
-}
-
-function showSignIn(visible) {
-  $("sign-in").hidden = !visible;
-  if (visible) renderAccount();
-}
-
-function signedIn(value) {
-  saveAccount(value);
-  showSignIn(false);
-  renderAccount();
-  void refreshChecks();
-  if (field.value.trim()) checkButton.focus();
-  else field.focus();
-}
-
-// A pass, checked with the server before it is kept: { ok: true, checks } or { ok: false, reason }.
-async function tryPass(pass) {
-  try {
-    const response = await fetch("/v1/credits", { headers: { Authorization: `Bearer ${pass}` }, cache: "no-store" });
-    if (response.status === 401) {
-      return { ok: false, reason: "This pass no longer works: it was replaced, with its backup code or after a payment in another browser." };
-    }
-    if (!response.ok) return { ok: false, reason: "Couldn't check the pass right now. Please try again." };
-    const credits = await response.json();
-    return { ok: true, checks: credits.checks_remaining };
-  } catch {
-    return { ok: false, reason: "Couldn't reach Unfret. Check your connection." };
-  }
-}
-
-async function useKey() {
-  const status = $("key-status");
-  const pass = $("key").value.trim();
-  const id = passIdOf(pass);
-  if (!id) {
-    status.textContent = "That doesn't look like an Unfret pass. Copy it again in full.";
-    return;
-  }
-  status.textContent = "Checking your pass…";
-  const tried = await tryPass(pass);
-  if (!tried.ok) {
-    status.textContent = tried.reason;
-    return;
-  }
-  checks = tried.checks;
-  $("key").value = "";
-  status.textContent = "";
-  signedIn({ kind: "key", token: pass, address: `key:${id}` });
-}
-
-// A pass from a QR code on /my-checks (/check#pass=ufk_…, by way of /pass): kept like a pasted one, once the
-// visitor says so. Any site can open such a link, so it always asks; and if this device already uses another pass or
-// a wallet, it says so: the one here may be the only copy of a pass with checks on it.
-async function receivePass(pass) {
-  const id = passIdOf(pass);
-  if (!id || account?.token === pass) return;
-  const take = async () => {
-    const tried = await tryPass(pass);
-    $("pass-offer").hidden = true;
-    if (!tried.ok) return showPassAdded(tried.reason);
-    checks = tried.checks;
-    signedIn({ kind: "key", token: pass, address: `key:${id}` });
-    showPassAdded(`Your pass ${showPassId(id)} is on this device now.`);
-  };
-  $("pass-offer-id").textContent = showPassId(id);
-  $("pass-offer-other").hidden = !account;
-  $("pass-offer").hidden = false;
-  $("pass-offer-use").onclick = () => void take();
-  $("pass-offer-keep").onclick = () => {
-    $("pass-offer").hidden = true;
-  };
-}
-
-function showPassAdded(text) {
-  $("pass-added-text").textContent = text;
-  $("pass-added").hidden = false;
 }
 
 // ── The link ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -399,17 +142,14 @@ async function paste() {
   renderPaste();
 }
 
-// A shared link arrives as ?url=… or #url=…, a pass as #pass=…; take them and clear the address bar.
+// A shared link arrives as ?url=… or #url=…; take it and clear the address bar (an old QR code's #pass=… with it).
 function takeSharedLink() {
   const params = new URLSearchParams(window.location.search);
-  const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const pass = fragment.get("pass");
-  fragment.delete("pass");
-  for (const [name, value] of fragment) params.append(name, value);
+  for (const [name, value] of new URLSearchParams(window.location.hash.slice(1))) params.append(name, value);
   const link = sharedLink(params);
   if (window.location.search || window.location.hash) history.replaceState(null, "", window.location.pathname);
   if (link) field.value = link;
-  return { link, pass: pass && PASS_RE.test(pass) ? pass : null };
+  return link;
 }
 
 // ── Views ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -472,7 +212,7 @@ function renderResult(result, because = null) {
   const charge = chargeNoteOf(result);
   if (charge) nodes.push(el("p", "small charge-note", charge));
   // Once, under the quick result: what a deep check would add here, what it costs, one button.
-  if (result.tier === "quick" && hint) nodes.push(deepHintNode(hint, { run: runDeep, checkoutHref: checkoutHref() }));
+  if (result.tier === "quick" && hint) nodes.push(deepHintNode(hint, { run: runDeep, checkoutHref: "/checkout" }));
   const reason = because ? QUICK_BECAUSE[because] : null;
   if (reason) {
     $("no-checks-heading").textContent = reason.heading;
@@ -480,11 +220,7 @@ function renderResult(result, because = null) {
     $("no-checks-body").textContent = hint ? reason.short : reason.body;
   }
   // Paused free checks: one way to help, to /donate (which goes to the current way to donate).
-  $("buy-card").hidden = Boolean(hint) || (reason !== null && !reason.donate);
-  if (reason?.donate) {
-    $("buy-card").href = "/donate";
-    $("buy-card").textContent = "Support Unfret";
-  }
+  $("buy-card").hidden = Boolean(hint) || !reason?.donate;
 
   $("result-body").replaceChildren(...nodes);
 
@@ -528,26 +264,6 @@ function showUnreadable(code, link) {
 // ── Checking ─────────────────────────────────────────────────────────────────────────────────────────────
 
 async function failed(error, link) {
-  if (passEnded(error, account)) {
-    passRetired();
-    showOnly();
-    return;
-  }
-  if (error.status === 401) {
-    signedOut(true);
-    showOnly();
-    showSignIn(true);
-    return;
-  }
-  if (error.status === 402 || error.code === "INSUFFICIENT_CREDITS") {
-    checks = 0;
-    renderAccount();
-    $("no-checks-heading").textContent = "Your pass has no checks left";
-    $("no-checks-body").textContent = "Nothing was used for this link. Checks are free without a pass, too.";
-    $("buy-card").hidden = false;
-    showOnly("no-checks");
-    return;
-  }
   if (error.code === "INVALID_URL" || error.code === "VALIDATION_ERROR") {
     showOnly();
     linkError("That isn't a link to a public web page.");
@@ -565,11 +281,6 @@ async function failed(error, link) {
 
 // Why a quick check ran instead of a deep one, in the words shown above its result.
 const QUICK_BECAUSE = {
-  used: {
-    heading: "Your pass has no checks left",
-    body: "Here's a quick check instead: it reads only this page, by its rules. Check again without the pass for a free deep check.",
-    short: "Here's a quick check instead: free, it reads only this page, by its rules.",
-  },
   paused: {
     heading: "Free deep checks are paused until tomorrow",
     body: "Free checks run on donations, and today's share is used up. Here's a quick check instead: it reads only this page, by its rules.",
@@ -582,11 +293,6 @@ const QUICK_BECAUSE = {
     short: "Unfret couldn't start a deep check just now, so it read only this page, by its rules.",
   },
 };
-
-// Where "Get checks" goes: this pass's top-up, a wallet's crypto checkout, or the checkout.
-function checkoutHref() {
-  return account?.kind === "wallet" ? "/checkout?mode=crypto" : buyPath();
-}
 
 // "Run a deep check" under a quick result: a normal check of the same link (charged as any deep check).
 function runDeep() {
@@ -618,24 +324,19 @@ async function check(link) {
   buildSteps();
   updateSteps(checklistDone([], false));
   try {
-    // A pass with bought checks pays; otherwise the deep check is free and anonymous. For a shop known to turn the
-    // server away, ask the server first, so its "no" comes at once, before any work.
-    const paying = account && checks > 0;
-    if (!paying && shopOf(link, BROWSER_ONLY_SHOPS) && (await unreadableFirst(link, abort))) return;
-    let work = null;
-    if (!paying) {
-      work = await proofOfWork();
-      if (!work || work.paused) return await run(link, "quick", abort, work ? "paused" : "none");
-    }
-    const outcome = await run(link, "deep", abort, null, work);
-    if (outcome === "used" || outcome === "paused") await run(link, "quick", abort, outcome);
+    // The deep check is free and anonymous. For a shop known to turn the server away, ask the server first, so its
+    // "no" comes at once, before any work.
+    if (shopOf(link, BROWSER_ONLY_SHOPS) && (await unreadableFirst(link, abort))) return;
+    const work = await proofOfWork();
+    if (!work || work.paused) return await run(link, "quick", abort, work ? "paused" : "none");
+    if ((await run(link, "deep", abort, null, work)) === "paused") await run(link, "quick", abort, "paused");
   } finally {
     running = null;
     busy(false);
   }
 }
 
-// Whether the server can't read `link`, asked with a free quick check (no pass needed): true when that's on screen.
+// Whether the server can't read `link`, asked with a free quick check : true when that's on screen.
 // A page it can read after all is left for the usual check (the quick check's stream is dropped unread).
 async function unreadableFirst(link, abort) {
   $("progress-status").textContent = "Opening the shop's page…";
@@ -662,19 +363,18 @@ async function unreadableFirst(link, abort) {
   }
 }
 
-// One check of `link`; resolves "used" or "paused" when a deep check needs checks the account doesn't have (a quick
-// check follows), else when the outcome is on screen.
+// One check of `link`; resolves "paused" when free deep checks are paused (a quick check follows), else when the
+// outcome is on screen.
 async function run(link, tier, abort, because = null, work = null) {
   const body = tier === "quick" ? { url: link, tier } : { url: link };
   if (work) body.proof_of_work = { challenge: work.challenge, solution: work.solution };
   $("progress-status").textContent = "Opening the shop's page…";
   const steps = [];
   try {
-    // A free check is sent without the pass: it is tied to no one.
-    const sent = work ? { "Content-Type": "application/json" } : headers(true);
+    // Sent with no Authorization: a check is tied to no one.
     const response = await fetch("/v1/analyze/stream", {
       method: "POST",
-      headers: { ...sent, Accept: "text/event-stream" },
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),
       signal: abort.signal,
       cache: "no-store",
@@ -682,11 +382,6 @@ async function run(link, tier, abort, because = null, work = null) {
     if (!response.ok) {
       const error = await failure(response);
       if (tier === "deep" && error.code === "FREE_CHECKS_PAUSED") return "paused";
-      if (tier === "deep" && (error.status === 402 || error.code === "INSUFFICIENT_CREDITS")) {
-        checks = 0;
-        renderAccount();
-        return "used";
-      }
       return await failed(error, link);
     }
     $("progress-status").textContent =
@@ -702,7 +397,6 @@ async function run(link, tier, abort, because = null, work = null) {
       last = { body: { url: body.url, ...(body.tier ? { tier: body.tier } : {}) }, result: outcome.result };
       renderResult(outcome.result, because);
       showOnly("result", ...(because ? ["no-checks"] : []), "again-row");
-      if (account) void refreshChecks();
     } else if (outcome.kind === "error") {
       showError(outcome.detail || "The check failed.", true);
     } else {
@@ -747,9 +441,9 @@ async function readStream(stream, onStep) {
 
 // ── "Wrong result?" ─────────────────────────────────────────────────────────────────────────────────────
 // One flow (POST /v1/labels): the level the shopper thinks is right and the findings that are wrong, with the result's
-// label_token and the request exactly as it was sent ({url, tier}: the server fetches that page again). No sign-in, and
-// never the pass: a report keeps the page, never who sent it. Only someone who asks for it gets a contributor key: 32
-// random bytes made here and kept in this browser (CONTRIBUTOR_KEY), sent only with reports and profile calls.
+// label_token and the request exactly as it was sent ({url, tier}: the server fetches that page again). No sign-in: a
+// report keeps the page, never who sent it. Only someone who asks for it gets a contributor key: 32 random bytes made
+// here and kept in this browser (CONTRIBUTOR_KEY), sent only with reports and profile calls.
 
 const CONTRIBUTOR_KEY = "unfret-contributor-key";
 
@@ -940,7 +634,7 @@ async function forgetContributor() {
 }
 
 // ── "Share this result" ──────────────────────────────────────────────────────────────────────────────────
-// Sent without the sign-in (no Authorization header): nothing on the shared page, or kept with it, says who checked.
+// Sent with no Authorization header: nothing on the shared page, or kept with it, says who checked.
 // The server shows a preview of exactly what becomes public first; only "Share" stores it.
 
 const SHARE_ERROR = {
@@ -1068,7 +762,7 @@ async function confirmShare() {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (running) return; // one check at a time: a double tap must not pay twice
+  if (running) return; // one check at a time: a double tap must not run two
   const link = extractLink(field.value);
   if (!link) {
     linkError(field.value.trim() ? "That doesn't look like a link. Copy the whole address from the shop's page." : "Paste or type a link first.");
@@ -1105,18 +799,6 @@ for (const example of document.querySelectorAll("[data-example]")) {
     form.requestSubmit();
   });
 }
-for (const id of ["have-pass", "no-checks-pass"]) {
-  $(id).addEventListener("click", (event) => {
-    event.preventDefault();
-    showSignIn(true);
-    $("choice-key").open = true;
-    $("key").focus();
-  });
-}
-$("key-use").addEventListener("click", () => void useKey());
-$("key").addEventListener("keydown", (event) => {
-  if (event.key === "Enter") void useKey();
-});
 $("report-open").addEventListener("click", () => {
   $("report-open-row").hidden = true;
   $("report").hidden = false;
@@ -1146,29 +828,18 @@ $("report").addEventListener("submit", (event) => {
   void sendReport();
 });
 
-account = loadAccount();
+moveOldSignIn();
 const shared = takeSharedLink();
-renderAccount();
 renderPaste();
-showSignIn(false);
-if (account) void refreshChecks();
-if (shared.link && account) checkButton.focus();
-if (shared.pass) void receivePass(shared.pass);
 // A link pasted on the home page or /nl (start-check.js) is checked at once, as if Check was tapped here. Only this
-// site's own pages can hand one over (this tab's session storage), so no other site can spend a check this way.
+// site's own pages can hand one over (this tab's session storage), so no other site can start a check this way.
 const handed = takeHandedLink();
-if (handed && !shared.link && !shared.pass) {
+if (handed && !shared) {
   field.value = handed;
   renderPaste();
   if (form.requestSubmit) form.requestSubmit();
   else form.dispatchEvent(new Event("submit", { cancelable: true }));
 }
-getJson("/v1/pricing")
-  .then((value) => {
-    pricing = value;
-    renderAccount();
-  })
-  .catch(() => {});
 // This page used to install as a web app, with a service worker. A browser that still has that worker drops it here
 // (the worker's last version, /check-sw.js, removes itself too, the next time the browser looks for an update).
 navigator.serviceWorker

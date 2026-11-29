@@ -2061,3 +2061,11 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   payment-methods area or the page's structured data. Only these (or a payment provider's script) give the
   `protected_payment` positive. `payment_methods` is read from visible text only. A client that doesn't send
   `payment_offered` gets no recourse from what it sends (an older extension keeps working).
+
+## Changes (the link checker takes no pass; backwards-compatible for the API)
+
+- `/check` takes no pass: no "Paste your pass", no "Use this pass here?" for `/check#pass=…` (an old QR code's
+  fragment is cleared from the address bar unread) and no `Authorization` header on any request. Every deep check is
+  a free one, with its proof of work. A pass or a wallet's session that an older `/check` kept in `localStorage`
+  (`unfret-account`) is moved once to the developer pages' key, `unfret-developer-sign-in`, and removed.
+- Nothing changes for the API: older extensions and apps that send a pass to `/v1/analyze` get a free check as before.

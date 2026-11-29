@@ -48,6 +48,13 @@ def test_cost_charges_unknown_models_at_the_dearest() -> None:
     assert ll.call_cost("unknown", 0, 1_000_000) == ll.DEAREST[1]
 
 
+def test_cost_uses_the_measured_prices_and_the_cached_input_rate() -> None:
+    assert ll.call_cost("deepseek-v4.1-flash-1017", 1_000_000, 1_000_000) == Decimal("2.40")
+    assert ll.call_cost("deepseek-v4.1-flash-1017", 1_000_000, 0, cached_tokens=600_000) == Decimal("0.312")
+    assert ll.call_cost("qwen3.5-397b-a17b", 0, 1_000_000) == Decimal("3.60")
+    assert ll.call_cost("glm-5.3", 1_000_000, 0, cached_tokens=500_000) == Decimal("1.80")  # no cached rate known
+
+
 def test_prompt_versions_keep_v1_and_later_ones_change_the_junk_test() -> None:
     assert ll.PROMPTS["llm-label-v1"] == ll.SYSTEM
     assert ll.APPLYING in ll.PROMPTS["llm-label-v2"] and ll.APPLYING not in ll.SYSTEM
@@ -267,3 +274,11 @@ def test_a_blind_proposal_page_hides_the_llm_and_enter_skips(tmp_path: Path, mon
     cand.label(corpus, batch=5)
     assert not any("proposes level" in s or "accept the LLM" in s for s in screens)
     assert corpus.labels()["p0"].level_source == ll.source_of("m", "llm-label-v4")  # skipped, still a proposal
+
+
+def test_the_budget_keeps_room_for_every_call_still_in_flight() -> None:
+    labeller = ll.Labeller.__new__(ll.Labeller)
+    labeller.budget, labeller.spent, labeller.in_flight = Decimal(25), Decimal("24.85"), 0
+    assert not labeller.over_budget()
+    labeller.in_flight = 3  # four calls landing at once could pass the cap
+    assert labeller.over_budget()

@@ -108,13 +108,35 @@ def legacy_label(level: int) -> Label:
     return "legit" if level == 0 else "scam" if level == 4 else "junk"
 
 
+def proposal(record: LabelRecord) -> bool:
+    """Whether a page's level is an LLM labeller's proposal no person has confirmed yet (``make deep-label``)."""
+    return record.level is not None and is_llm(record.level_source) and record.label_source != "human"
+
+
+def confirmed_level(record: LabelRecord) -> int | None:
+    """
+    A record's level label, or ``None`` for none or an unconfirmed LLM proposal (:func:`proposal`).
+
+    Only these count as level labels for the level classifier, its threshold and the level judge's examples.
+
+    :param record: The record.
+    :return: 0–4, or ``None``.
+    """
+    return None if proposal(record) else record.level
+
+
 def level_bounds(record: LabelRecord) -> tuple[int, int] | None:
     """
     What a record's labels say about its level: exact for a level label, a range for an old one.
 
+    An unconfirmed LLM level proposal (:func:`proposal`) says nothing yet, nor does the legacy label derived from it:
+    both wait for a person in ``make deep-label``.
+
     :param record: The record.
-    :return: ``(lowest, highest)``, or ``None`` when unlabelled.
+    :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed.
     """
+    if proposal(record):
+        return None
     if record.level is not None:
         return record.level, record.level
     if record.label is not None:

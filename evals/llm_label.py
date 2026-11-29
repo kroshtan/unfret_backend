@@ -101,8 +101,13 @@ OPINION_SKILLS = frozenset({"content"})
 PRICES: dict[str, tuple[Decimal, Decimal]] = {
     "mistral-small-3.2-24b-instruct-2506": (Decimal("0.15"), Decimal("0.35")),
     "glm-5.3": (Decimal("1.80"), Decimal("5.50")),
+    "deepseek-v4.1-flash-1017": (Decimal("0.60"), Decimal("1.80")),
+    "qwen3.5-397b-a17b": (Decimal("0.60"), Decimal("3.60")),
 }
+# Euros per million cached input tokens, where the provider bills them lower (others: the input price).
+CACHED_PRICES: dict[str, Decimal] = {"deepseek-v4.1-flash-1017": Decimal("0.12")}
 DEAREST = (Decimal("1.80"), Decimal("5.50"))
+CALL_MARGIN = Decimal("0.05")  # a dear call, kept free under the cap for each call that may still land
 
 DEFINITIONS = """\
 Page labels:
@@ -318,17 +323,20 @@ def price(model: str) -> tuple[Decimal, Decimal]:
     return PRICES.get(model, DEAREST)
 
 
-def call_cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
+def call_cost(model: str, input_tokens: int, output_tokens: int, cached_tokens: int = 0) -> Decimal:
     """
     What one call cost.
 
     :param model: The model.
-    :param input_tokens: Prompt tokens.
+    :param input_tokens: Prompt tokens (the cached ones included).
     :param output_tokens: Answer tokens (reasoning included).
+    :param cached_tokens: Prompt tokens the provider served from its cache.
     :return: Euros.
     """
     rate_in, rate_out = price(model)
-    return (rate_in * input_tokens + rate_out * output_tokens) / 1_000_000
+    cached = min(cached_tokens, input_tokens)
+    rate_cached = CACHED_PRICES.get(model, rate_in)
+    return (rate_in * (input_tokens - cached) + rate_cached * cached + rate_out * output_tokens) / 1_000_000
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -601,6 +609,7 @@ class Labeller:
         self.semaphore = asyncio.Semaphore(concurrency)
         self.ledger = {r["key"]: r for r in read_jsonl(corpus.root / CALLS)}
         self.spent = spent(corpus)
+        self.in_flight = 0
         client = ChatOpenAI(
             model=model,
             base_url=settings.llm_base_url,
@@ -619,8 +628,8 @@ class Labeller:
         return f"{self.model}+{self.reasoning}" if self.reasoning else self.model
 
     def over_budget(self) -> bool:
-        """Whether the next call could pass the cap (a margin of one dear call)."""
-        return self.spent + Decimal("0.05") > self.budget
+        """Whether the next call could pass the cap (a margin of one dear call, also for each call in flight)."""
+        return self.spent + CALL_MARGIN * (self.in_flight + 1) > self.budget
 
     async def label(self, record: LabelRecord, rows: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
         """
@@ -639,15 +648,19 @@ class Labeller:
             if self.over_budget():
                 return None
             started = time.monotonic()
+            self.in_flight += 1
             try:
                 result = await throttled(lambda: self.structured.ainvoke(prompt), attempt_timeout_s=300)
             except Exception as exc:  # noqa: BLE001 - one page failing doesn't stop the run
                 logger.warning("llm_label_failed", id=record.id, model=self.name, error=type(exc).__name__)
                 return None
+            finally:
+                self.in_flight -= 1
         raw = result["raw"]
         usage = raw.usage_metadata or {}
         tokens_in, tokens_out = int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
-        cost = call_cost(self.model, tokens_in, tokens_out)
+        cached = int((usage.get("input_token_details") or {}).get("cache_read", 0) or 0)
+        cost = call_cost(self.model, tokens_in, tokens_out, cached)
         self.spent += cost
         parsed: PageLabel | LevelLabel | None = result.get("parsed")
         row = {
@@ -660,6 +673,7 @@ class Labeller:
             "prompt_version": self.prompt,
             "input_tokens": tokens_in,
             "output_tokens": tokens_out,
+            "cached_tokens": cached,
             "reasoning_tokens": int((usage.get("output_token_details") or {}).get("reasoning", 0) or 0),
             "cost_eur": float(cost),
             "seconds": round(time.monotonic() - started, 1),

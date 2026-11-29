@@ -211,7 +211,7 @@ async def test_llms_txt_describes_the_paid_endpoint(api: httpx.AsyncClient, conf
 # ── API keys ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-async def test_a_new_key_starts_empty_takes_a_grant_and_survives_recovery(
+async def test_a_new_key_starts_empty_checks_free_takes_a_grant_and_survives_recovery(
     api: httpx.AsyncClient, config: E2EConfig, target: Target
 ) -> None:
     admin = bearer(config.need("admin_token"))
@@ -227,11 +227,12 @@ async def test_a_new_key_starts_empty_takes_a_grant_and_survives_recovery(
     assert issued["account"] == f"key:{issued['key_id']}"
     current = issued["key"]
     try:
+        # An older store client sends its pass and solves no challenge: without bought checks, a free check.
         empty = await api.post(
             "/v1/analyze", json={"url": page(target, PRODUCT_PAGE, "empty-key")}, headers=bearer(issued["key"])
         )
-        assert empty.status_code == 402
-        assert empty.json()["error_code"] == "INSUFFICIENT_CREDITS"
+        assert_free(empty)
+        assert await key_balance(api, issued["key"]) == 0
 
         granted = await api.post(
             f"/v1/admin/keys/{issued['key_id']}/grant", json={"usd_micros": 400_000}, headers=admin
@@ -265,16 +266,85 @@ async def test_a_new_key_starts_empty_takes_a_grant_and_survives_recovery(
             assert emptied.json()["balance_usd_micros"] == 0, emptied.text
 
 
-async def test_analyze_needs_an_account(api: httpx.AsyncClient, target: Target) -> None:
+async def test_a_deep_check_without_a_pass_needs_a_solved_challenge(api: httpx.AsyncClient, target: Target) -> None:
     body = {"url": page(target, PRODUCT_PAGE, "anonymous")}
 
     anonymous = await api.post("/v1/analyze", json=body)
     forged = await api.post("/v1/analyze", json=body, headers=bearer("ufk_" + "a" * 10 + "_" + "a" * 52))
 
-    assert anonymous.status_code == 401
-    assert anonymous.json()["error_code"] == "UNAUTHORIZED"
+    assert anonymous.status_code == 428, anonymous.text
+    assert anonymous.json()["error_code"] == "PROOF_OF_WORK_REQUIRED"
     assert forged.status_code == 401
     assert forged.json()["error_code"] == "INVALID_API_KEY"
+
+
+# ── Free checks for shoppers (no pass) ─────────────────────────────────────────────────────────────────────────
+
+
+def assert_free(response: httpx.Response) -> dict[str, Any]:
+    """
+    Check that a deep check was a shopper's free one: answered, not charged, tied to no pass.
+
+    :param response: The response of ``POST /v1/analyze``.
+    :return: Its body.
+    """
+    if response.status_code == 429 and response.json().get("error_code") == "FREE_CHECKS_PAUSED":
+        pytest.fail(f"dev's free pool is paused, so free deep checks can't be tested: {response.text[:200]}")
+    assert response.status_code == 200, response.text
+    result: dict[str, Any] = response.json()
+    assert result["free_check"] is True
+    assert result["charged"] is False
+    assert "report_token" not in result
+    assert "balance_usd_micros" not in result or result["balance_usd_micros"] is None
+    return result
+
+
+async def solved_challenge(api: httpx.AsyncClient) -> dict[str, str]:
+    """
+    Get a deep-check challenge and solve it, as the extension and the app do.
+
+    :param api: The client for dev.
+    :return: The ``proof_of_work`` object.
+    """
+    challenge = await api.get("/v1/analyze/challenge")
+    assert challenge.status_code == 200, challenge.text
+    body = challenge.json()
+    if body["paused"]:
+        pytest.fail(f"dev's free pool is paused, so free deep checks can't be tested: {body.get('pause')}")
+    return {"challenge": body["challenge"], "solution": solve(body["challenge"], body["bits"])}
+
+
+async def test_a_free_deep_check_with_its_proof_of_work_and_a_wrong_result_label_token(
+    api: httpx.AsyncClient, target: Target
+) -> None:
+    proof = await solved_challenge(api)
+    body = {"url": page(target, PRODUCT_PAGE, "free-deep"), "proof_of_work": proof}
+
+    first = await api.post("/v1/analyze", json=body)
+    again = await api.post("/v1/analyze", json=body)  # a challenge works once
+
+    result = assert_free(first)
+    assert result["share_token"] and result["label_token"]
+    assert result["verdict"]["risk"]["level"] in range(5)
+    assert (again.status_code, again.json()["error_code"]) == (400, "BAD_CHALLENGE")
+
+
+async def test_a_quick_check_is_free_for_everyone(api: httpx.AsyncClient, target: Target) -> None:
+    response = await api.post("/v1/analyze", json={"url": page(target, PRODUCT_PAGE, "free-quick"), "tier": "quick"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["charged"] is False
+
+
+async def test_pricing_describes_free_checks_and_the_donate_link(api: httpx.AsyncClient) -> None:
+    free = (await pricing(api))["free"]
+    donate = await api.get("/donate", follow_redirects=False)
+
+    assert free["quick_checks"] is True and free["deep_checks"] is True
+    assert free["proof_of_work"]["challenge_url"] == "/v1/analyze/challenge"
+    assert free["checks_per_pass"] == 0
+    assert donate.status_code == 302
+    assert donate.headers["location"].startswith("https://checkout.revolut.com/"), donate.headers["location"]
 
 
 # ── Analyses paid from credits ─────────────────────────────────────────────────────────────────────────────────
@@ -302,7 +372,7 @@ async def test_an_analysis_is_charged_once_per_pass_and_a_cached_one_for_another
     assert again.json()["score"] == result["score"]
     assert await key_balance(api, account.key) == before - price
 
-    # Another pass gets the cached result only for a check of its own; without one, the same 402 as any page.
+    # Another pass gets the cached result paid only with a check of its own; without one, as a free check.
     admin = bearer(config.need("admin_token"))
     challenge = (await api.get("/v1/keys/challenge")).json()
     created = await api.post(
@@ -313,8 +383,7 @@ async def test_an_analysis_is_charged_once_per_pass_and_a_cached_one_for_another
     other = created.json()
     try:
         empty = await api.post("/v1/analyze", json=body, headers=bearer(other["key"]))
-        assert empty.status_code == 402, empty.text
-        assert empty.json()["error_code"] == "INSUFFICIENT_CREDITS"
+        assert assert_free(empty)["score"] == result["score"]
         granted = await api.post(f"/v1/admin/keys/{other['key_id']}/grant", json={"usd_micros": price}, headers=admin)
         assert granted.status_code == 200, granted.text
 
@@ -401,12 +470,11 @@ async def test_the_payer_signs_in_with_its_wallet(api: httpx.AsyncClient, payer:
     assert credits.json()["address"] == str(payer.pubkey())
     balance = credits.json()["balance_usd_micros"]
     if balance < (await pricing(api))["analysis_usd_micros"]:  # the payer's wallet account normally holds nothing
+        # Without bought checks the session isn't used: the check is a free one, as for a pass.
         short = await api.post(
             "/v1/analyze", json={"url": page(target, PRODUCT_PAGE, "wallet")}, headers=bearer(session["token"])
         )
-        assert short.status_code == 402
-        assert short.json()["error_code"] == "INSUFFICIENT_CREDITS"
-        assert short.json()["metadata"]["balance_usd_micros"] == balance
+        assert_free(short)
     forged = await api.get("/v1/credits", headers=bearer(session["token"][:-4] + "AAAA"))
     assert forged.status_code == 401
     assert (await api.get("/v1/credits", headers=bearer(session["token"]))).json()["balance_usd_micros"] == balance

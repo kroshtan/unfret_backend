@@ -1388,9 +1388,11 @@ a rollback, deploy that release's image by hand with `kamal deploy -d production
 
 `tests/e2e/test_dev_sweep.py` (`make e2e`, marker `e2e`; never part of `make test`) checks every path a customer or
 an agent takes against a deployed dev, with real infrastructure: health and readiness, the x402 discovery document and
-`llms.txt`; API keys (proof-of-work creation, an empty key's 402, an operator grant, recovery); analyses charged once
-per pass (the same pass's repeat free, a cached result charged to another pass, which without a check gets a 402),
-streamed, and every page the server can't read (`PAGE_BLOCKED`, `PAGE_UNAVAILABLE`,
+`llms.txt`; free checks for shoppers (a deep check without a pass needs a solved challenge and runs free, the
+challenge works once, a quick check is free, `/v1/pricing`'s free tier and `/donate`'s redirect); API keys
+(proof-of-work creation, an empty key's deep check free as an older store client's, an operator grant, recovery);
+analyses charged once per pass (the same pass's repeat free, a cached result charged to another pass, which without a
+check gets it as a free check), streamed, and every page the server can't read (`PAGE_BLOCKED`, `PAGE_UNAVAILABLE`,
 `INVALID_URL`, `PAGE_TOO_THIN`, a validation error) free; sign-in with the payer's wallet; x402 with the MCP client
 (quick in USDC, deep in wSOL, confirmed on devnet, a replayed payment answered once and debited once, an underpayment
 and a malformed header refused, a bot-check page free); $10 top-ups bought in USDC (memo) and in SOL by the Solana Pay

@@ -429,8 +429,9 @@ async def test_dev_robots_txt_keeps_every_crawler_out(
 def test_dev_and_production_tell_robots_txt_apart() -> None:
     dev = yaml.safe_load((CONFIG / "deploy.dev.yml").read_text())["env"]["clear"]
     production = yaml.safe_load((CONFIG / "deploy.production.yml").read_text())["env"]["clear"]
-    assert dev["UNFRET_SOLANA_NETWORK"] == "solana-devnet"
-    assert production["UNFRET_SOLANA_NETWORK"] == "solana-mainnet"
+    # robots.txt goes by the site's host: production's is unfret.net, dev's isn't.
+    assert dev["UNFRET_PUBLIC_BASE_URL"] == "https://dev.unfret.net"
+    assert production.get("UNFRET_PUBLIC_BASE_URL", "https://unfret.net") == "https://unfret.net"
 
 
 # The developer pages are the B2B service's (same host): its own tests cover them.

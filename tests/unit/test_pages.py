@@ -695,9 +695,9 @@ async def test_the_support_page_says_what_a_donation_keeps_free_in_the_visitors_
     client: httpx.AsyncClient,
 ) -> None:
     euro = " ".join((await client.get("/support")).text.split())
-    assert "€5 keeps about 100 checks free." in euro and "Every donated euro goes into free checks" in euro
+    assert "€5 keeps about 150 checks free." in euro and "Every donated euro goes into free checks" in euro
     us = {"x-edge-peer": "172.64.0.1", "cf-ipcountry": "US"}
     dollar = " ".join((await client.get("/support", headers=us)).text.split())
-    assert "$5 keeps about 100 checks free." in dollar and "Every donated dollar goes into free checks" in dollar
+    assert "$5 keeps about 150 checks free." in dollar and "Every donated dollar goes into free checks" in dollar
     for page in (euro, dollar):
         assert "{{" not in page and "budget" not in page.lower()  # never the daily budget in money

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### The free pool's formula: a top-up to €90, a tenth a day
+
+* **One pot.** At each 00:00 UTC rollover the developer tops the free pool up by `max(0, min(€3, €90 − pot))`, so the
+  top-up stops by itself while donations hold the pot at €90 or more. A day may spend `max(€9, funds ÷ 10)`, never
+  more than the funds (the pot at the day's start plus the day's donations): a donation raises today's limit at once
+  (pot €90 + €50: €14 today). The base part's 30-day cap is gone. New settings `UNFRET_FREE_POOL_TARGET_DAYS` (30)
+  and `UNFRET_FREE_POOL_LIMIT_DIVISOR` (10); `UNFRET_FREE_POOL_BASE_CAP_DAYS` is gone.
+* **Migration 48:** `free_pool.micro_eur` (the pot) and `day_funds_micro_eur`; the top-ups get their own ledger,
+  `free_pool_topups` (day, amount), apart from the donations, which /live keeps counting alone. The admin summary
+  shows `topped_up_eur` and `topped_up_today_eur` instead of `base_eur`.
+* /support says how the pool works, in checks.
+
 ### "Only 3 left" across visits
 
 * **A new check, `scarcity`** (shop pages, deep checks): the page's "only N left" count (`page_facts.stock_left`, read

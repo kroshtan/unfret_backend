@@ -9,16 +9,30 @@ background task (:func:`run_forever`) adds those counters to the day's row in ``
 (micro-euros free and paid, and how many free deep checks ran: one row a UTC day, nothing about a page, a caller or a
 model) and draws the free spend from the pool.
 
-**The pool** (``free_pool``, one row). Every UTC day adds the daily base (``free_pool_daily_base_eur``, €3) to it; that
-base part stops growing at ``free_pool_base_cap_days`` days' worth (€90). Donations go in by hand
-(:func:`add_donation`, ``POST /v1/admin/free-pool/donations``: amount, day, note; nothing about donors) on top of
-that cap. All free LLM spend draws from it, the base part first: shoppers' free deep checks, developer passes' free
-deep checks, background work that runs for no one in particular. Paid spend never does. A day may spend at most
-``free_pool_daily_max_multiple`` times the base (€9), pool or not. Once the pool is empty, or the day's limit is
-spent, free deep checks pause until 00:00 UTC (``FREE_CHECKS_PAUSED``, ``reason: "spend_ceiling"``, ``scope:
-"day"``): the next day adds its base and starts a fresh day's limit. A deep check that started before finishes.
-Euros stay internal: in public the pool is a number of deep checks (:func:`checks_left_today`: what is left today at
-``public_cost_per_check_eur``, €0.05, the public figure, never the measured average).
+**The pool** (``free_pool``, one row): everything in it, the developer's daily top-ups and donations together, less
+what free work spent. With ``base`` the daily base (``free_pool_daily_base_eur``, €3) and the target
+``free_pool_target_days`` days' worth of it (€90):
+
+* **The daily top-up** (:func:`topup_micro_eur`), added once at the 00:00 UTC rollover, on the pot at that moment:
+  ``max(0, min(base, target - pot))``. Under full use that is the base every day; once donations hold the pot at the
+  target or more it stops by itself, and just under the target it tops up the difference. Each top-up is a row in
+  ``free_pool_topups`` (day, amount), apart from the donations, so /live can tell the two apart.
+* **Donations** go in by hand (:func:`add_donation`, ``POST /v1/admin/free-pool/donations``: amount, day, note;
+  nothing about donors), one row each in ``free_pool_donations``, into the pot at once.
+* **The day's limit** (:func:`day_limit_micro_eur`): ``max(free_pool_daily_max_multiple × base,
+  funds ÷ free_pool_limit_divisor)`` (``max(€9, funds ÷ 10)``), never more than the funds, where *funds* is the pot at
+  the start of the UTC day plus the day's donations so far (``free_pool.day_funds_micro_eur``). Today's spend doesn't
+  lower it (it is spent from the pot, so it would count twice), so the limit only moves when a donation comes in,
+  and then at once: a pot of €90 and a €50 donation make the day's limit €14. What is left today is
+  ``min(limit - spent today, pot)``.
+
+All free LLM spend draws from the pot: shoppers' free deep checks, developer passes' free deep checks, background
+work that runs for no one in particular. Paid spend never does. Once the pot is empty, or the day's limit is spent,
+free deep checks pause until 00:00 UTC (``FREE_CHECKS_PAUSED``, ``reason: "spend_ceiling"``, ``scope: "day"``): the
+next day tops up and starts a fresh day's limit. A deep check that started before finishes (the pot can go a little
+below zero; the next top-ups pay it back). Euros stay internal: in public the pool is a number of deep checks
+(:func:`checks_left_today`: what is left today at ``public_cost_per_check_eur``, €0.05, the public figure, never the
+measured average).
 
 Embedding calls (the photo and review indexes) are not metered: they cost a fraction of the chat calls.
 """
@@ -121,7 +135,7 @@ def today(now: datetime | None = None) -> date:
 
 def seconds_to_tomorrow(now: datetime | None = None) -> int:
     """
-    How long until free checks may run again: 00:00 UTC, when the day adds its base and its limit starts over.
+    How long until free checks may run again: 00:00 UTC, when the day's top-up goes in and its limit starts over.
 
     :param now: The time (now by default).
     :return: Seconds, at least 1.
@@ -227,50 +241,103 @@ class SpendMeter(BaseCallbackHandler):
                     record(self.model, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
 
 
+def _base_micro_eur(config: Settings) -> int:
+    return int(config.free_pool_daily_base_eur * MICRO)
+
+
+def topup_micro_eur(pot_micro_eur: int, config: Settings | None = None) -> int:
+    """
+    The developer's top-up at a 00:00 UTC rollover: ``max(0, min(base, target - pot))``.
+
+    :param pot_micro_eur: What is in the pot at the rollover.
+    :param config: The settings (the service's by default).
+    :return: Micro-euros, 0 once the pot holds the target (``free_pool_target_days`` days' base) or more.
+    """
+    config = config or settings
+    base = _base_micro_eur(config)
+    return max(0, min(base, base * config.free_pool_target_days - pot_micro_eur))
+
+
+def day_limit_micro_eur(funds_micro_eur: int, config: Settings | None = None) -> int:
+    """
+    A day's limit: ``max(multiple × base, funds ÷ divisor)``, never more than the funds.
+
+    :param funds_micro_eur: The pot at the start of the UTC day plus the day's donations so far.
+    :param config: The settings (the service's by default).
+    :return: Micro-euros (0 when there are no funds).
+    """
+    config = config or settings
+    floor = _base_micro_eur(config) * config.free_pool_daily_max_multiple
+    return max(min(max(floor, funds_micro_eur // config.free_pool_limit_divisor), funds_micro_eur), 0)
+
+
+def roll(
+    pot_micro_eur: int, since: date, day: date, config: Settings | None = None
+) -> tuple[int, list[tuple[date, int]]]:
+    """
+    The pot after the rollovers from ``since`` (exclusive) to ``day`` (inclusive), nothing spent in between.
+
+    :param pot_micro_eur: The pot on ``since``.
+    :param since: The last day already topped up.
+    :param day: The day to bring the pot up to.
+    :param config: The settings (the service's by default).
+    :return: The pot, and each rollover's top-up (day, micro-euros; none once a top-up would be 0).
+    """
+    topups: list[tuple[date, int]] = []
+    current = since
+    while current < day:
+        current += timedelta(days=1)
+        amount = topup_micro_eur(pot_micro_eur, config)
+        if amount <= 0:
+            break  # nothing spent in between: every later rollover adds nothing either
+        pot_micro_eur += amount
+        topups.append((current, amount))
+    return pot_micro_eur, topups
+
+
 async def _ensure_pool(conn: asyncpg.Connection, config: Settings, day: date) -> None:
     """
-    Make the pool row exist and add the base of every day up to ``day`` that hasn't been added yet (capped).
+    Make the pool row exist (the first day's top-up in it) and roll it over up to ``day``.
 
     :param conn: A connection (in a transaction).
     :param config: The settings.
     :param day: The day to bring the pool up to.
     """
-    base = int(config.free_pool_daily_base_eur * MICRO)
-    cap = base * config.free_pool_base_cap_days
-    await conn.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, $1, 0, $2) "
-        "ON CONFLICT (id) DO NOTHING",
-        base,
+    first = topup_micro_eur(0, config)
+    created = await conn.fetchval(
+        "INSERT INTO free_pool (id, micro_eur, day_funds_micro_eur, credited_day) VALUES (1, $1, $1, $2) "
+        "ON CONFLICT (id) DO NOTHING RETURNING id",
+        first,
         day,
     )
-    # Days since the last credit each add the base, up to the cap (a base part in debt still gets every day's base).
+    if created is not None and first > 0:
+        await conn.execute(
+            "INSERT INTO free_pool_topups (day, micro_eur) VALUES ($1, $2) ON CONFLICT (day) DO NOTHING", day, first
+        )
+    row = await conn.fetchrow("SELECT micro_eur, credited_day FROM free_pool WHERE id = 1 FOR UPDATE")
+    if row["credited_day"] >= day:
+        return
+    pot, topups = roll(int(row["micro_eur"]), row["credited_day"], day, config)
+    # The new day's funds: the pot at its start (no donations yet).
     await conn.execute(
-        "UPDATE free_pool SET base_micro_eur = LEAST(base_micro_eur + $1::bigint * ($3::date - credited_day), "
-        "GREATEST($2::bigint, base_micro_eur)), credited_day = $3 WHERE id = 1 AND credited_day < $3",
-        base,
-        cap,
-        day,
+        "UPDATE free_pool SET micro_eur = $1, day_funds_micro_eur = $1, credited_day = $2 WHERE id = 1", pot, day
     )
+    for topped, amount in topups:
+        await conn.execute(
+            "INSERT INTO free_pool_topups (day, micro_eur) VALUES ($1, $2) ON CONFLICT (day) DO NOTHING",
+            topped,
+            amount,
+        )
 
 
 async def _draw(conn: asyncpg.Connection, amount: int) -> None:
     """
-    Draw free spend from the pool.
-
-    The base part first (it is what stops growing at its cap), then donations; past both, the base part goes into
-    debt that the next days' bases pay off.
+    Draw free spend from the pot (past zero it goes into debt that the next top-ups pay off).
 
     :param conn: A connection (in a transaction; the pool row exists).
     :param amount: Micro-euros.
     """
-    row = await conn.fetchrow("SELECT base_micro_eur, donated_micro_eur FROM free_pool WHERE id = 1 FOR UPDATE")
-    base, donated = int(row["base_micro_eur"]), int(row["donated_micro_eur"])
-    from_base = min(max(base, 0), amount)
-    from_donated = min(max(donated, 0), amount - from_base)
-    base -= amount - from_donated
-    await conn.execute(
-        "UPDATE free_pool SET base_micro_eur = $1, donated_micro_eur = $2 WHERE id = 1", base, donated - from_donated
-    )
+    await conn.execute("UPDATE free_pool SET micro_eur = micro_eur - $1 WHERE id = 1", amount)
 
 
 async def flush(db: asyncpg.Pool, config: Settings | None = None) -> None:
@@ -284,8 +351,9 @@ async def flush(db: asyncpg.Pool, config: Settings | None = None) -> None:
     free, paid, checks = _pending.take(), _pending_paid.take(), _pending_checks.take()
     try:
         async with db.acquire() as conn, conn.transaction():
-            await _ensure_pool(conn, config, today())
             for day in sorted(set(free) | set(paid) | set(checks)):
+                # Roll over up to the spend's day first: a top-up is computed on the pot as it was at midnight.
+                await _ensure_pool(conn, config, day)
                 spent = free.get(day, 0)
                 await conn.execute(
                     "INSERT INTO llm_spend_days (day, free_micro_eur, paid_micro_eur, free_checks) "
@@ -300,6 +368,7 @@ async def flush(db: asyncpg.Pool, config: Settings | None = None) -> None:
                 )
                 if spent:
                     await _draw(conn, spent)
+            await _ensure_pool(conn, config, today())
         free, paid, checks = {}, {}, {}
     finally:
         _pending.put_back(free)
@@ -313,7 +382,7 @@ class Standing:
 
     pool_micro_eur: int
     spent_today_micro_eur: int
-    day_limit_micro_eur: int
+    day_limit_micro_eur: int  # max(€9, today's funds ÷ 10), never above the funds (:func:`day_limit_micro_eur`)
 
     @property
     def reached(self) -> bool:
@@ -331,7 +400,7 @@ class Standing:
 
     @property
     def left_micro_eur(self) -> int:
-        """What free work may still spend today: the pool, within today's limit."""
+        """What free work may still spend today: ``min(limit - spent today, pot)``, at least 0."""
         return max(min(self.pool_micro_eur, self.day_limit_micro_eur - self.spent_today_micro_eur), 0)
 
     def retry_after_s(self, now: datetime | None = None) -> int:
@@ -354,22 +423,20 @@ async def standing(db: Executor | None, config: Settings | None = None, now: dat
     :return: The standing.
     """
     config = config or settings
-    base = int(config.free_pool_daily_base_eur * MICRO)
-    limit = base * config.free_pool_daily_max_multiple
     if db is None:
+        limit = _base_micro_eur(config) * config.free_pool_daily_max_multiple
         return Standing(0, limit, limit)
     day = today(now)
-    row = await db.fetchrow("SELECT base_micro_eur, donated_micro_eur, credited_day FROM free_pool WHERE id = 1")
+    row = await db.fetchrow("SELECT micro_eur, day_funds_micro_eur, credited_day FROM free_pool WHERE id = 1")
     if row is None:
-        pool = base  # the first day's base, added at the first flush
+        pool = funds = topup_micro_eur(0, config)  # the first day's top-up, added at the first flush
+    elif row["credited_day"] < day:
+        pool, _ = roll(int(row["micro_eur"]), row["credited_day"], day, config)  # rollovers not written yet
+        funds = pool
     else:
-        days = max((day - row["credited_day"]).days, 0)
-        cap = base * config.free_pool_base_cap_days
-        stored = int(row["base_micro_eur"])
-        grown = min(stored + base * days, max(cap, stored)) if days else stored
-        pool = grown + int(row["donated_micro_eur"])
+        pool, funds = int(row["micro_eur"]), int(row["day_funds_micro_eur"])
     spent = int(await db.fetchval("SELECT free_micro_eur FROM llm_spend_days WHERE day = $1", day) or 0)
-    return Standing(pool - _pending.total(), spent + _pending.get(day), limit)
+    return Standing(pool - _pending.total(), spent + _pending.get(day), day_limit_micro_eur(funds, config))
 
 
 async def average_free_check_micro_eur(db: Executor, config: Settings | None = None) -> int:
@@ -425,11 +492,11 @@ async def add_donations(
     db: asyncpg.Pool, amounts_eur: list[Decimal], note: str = "", config: Settings | None = None
 ) -> list[int]:
     """
-    Add donations to the pool (on top of the base part's cap): one ledger entry each (amount, day, note).
+    Add donations to the pool: one ledger entry each (amount, day, note).
 
     The ledger, ``free_pool_donations``, has one row per donation, so its rows count the donations
-    (:func:`donation_count`, what /live shows as supporters). A donation is in the pool at once: today it can be spent
-    up to the day's limit (three times the base), which a donation never raises.
+    (:func:`donation_count`, what /live shows as supporters). A donation is in the pot at once and in today's funds,
+    so it raises today's limit at once when the funds pass ten times the €9 floor (:func:`day_limit_micro_eur`).
 
     :param db: The pool.
     :param amounts_eur: The donations' amounts in euros (each positive), one entry each.
@@ -444,7 +511,11 @@ async def add_donations(
     day = today()
     async with db.acquire() as conn, conn.transaction():
         await _ensure_pool(conn, config or settings, day)
-        await conn.execute("UPDATE free_pool SET donated_micro_eur = donated_micro_eur + $1 WHERE id = 1", sum(micros))
+        await conn.execute(
+            "UPDATE free_pool SET micro_eur = micro_eur + $1, day_funds_micro_eur = day_funds_micro_eur + $1 "
+            "WHERE id = 1",
+            sum(micros),
+        )
         return [
             int(
                 await conn.fetchval(
@@ -483,7 +554,9 @@ async def donation_count(db: asyncpg.Pool) -> int:
 
 async def pool_summary(db: asyncpg.Pool, config: Settings | None = None) -> dict[str, Any]:
     """
-    The pool for the operator: euros, today's spend and limit, the average cost of a check, the ledger.
+    The pool for the operator: euros, today's spend and limit, the average cost of a check, the ledgers.
+
+    ``topped_up_eur`` and ``donated_eur`` are what went in since the start (the developer's top-ups, donations).
 
     :param db: The pool.
     :param config: The settings (the service's by default).
@@ -493,7 +566,13 @@ async def pool_summary(db: asyncpg.Pool, config: Settings | None = None) -> dict
     async with db.acquire() as conn, conn.transaction():
         await _ensure_pool(conn, config, today())
     now = await standing(db, config)
-    row = await db.fetchrow("SELECT base_micro_eur, donated_micro_eur FROM free_pool WHERE id = 1")
+    row = await db.fetchrow(
+        "SELECT (SELECT COALESCE(SUM(micro_eur), 0) FROM free_pool_topups) AS topped_up, "
+        "(SELECT COALESCE(SUM(micro_eur), 0) FROM free_pool_donations) AS donated, "
+        "(SELECT COALESCE(SUM(micro_eur), 0) FROM free_pool_topups WHERE day = $1) AS topped_up_today",
+        today(),
+    )
+    assert row is not None  # noqa: S101 - one row of subqueries
     donations = await db.fetch("SELECT id, day, micro_eur, note FROM free_pool_donations ORDER BY id DESC LIMIT 50")
 
     def eur(micro: int) -> str:
@@ -501,8 +580,9 @@ async def pool_summary(db: asyncpg.Pool, config: Settings | None = None) -> dict
 
     return {
         "pool_eur": eur(now.pool_micro_eur),
-        "base_eur": eur(int(row["base_micro_eur"])) if row else "0.00",
-        "donated_eur": eur(int(row["donated_micro_eur"])) if row else "0.00",
+        "topped_up_eur": eur(int(row["topped_up"])),
+        "topped_up_today_eur": eur(int(row["topped_up_today"])),
+        "donated_eur": eur(int(row["donated"])),
         "spent_today_eur": eur(now.spent_today_micro_eur),
         "day_limit_eur": eur(now.day_limit_micro_eur),
         "paused": now.reached,

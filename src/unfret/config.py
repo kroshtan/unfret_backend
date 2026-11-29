@@ -265,14 +265,17 @@ class Settings(BaseSettings):
     # tied to the check), at most legacy_pass_free_deep_per_hour per pass (in memory, hashed) and within the network's
     # limit above; GET /v1/credits shows what is left of that hour as free checks, so those clients offer deep checks.
     legacy_pass_free_deep_per_hour: int = Field(default=10, ge=0)
-    # The free pool (unfret.spend): every UTC day adds free_pool_daily_base_eur to it, its base part growing to at most
-    # free_pool_base_cap_days days' worth; donations go in by hand on top of that. All free LLM spend draws from it
-    # (shoppers' and developer passes' free deep checks, background work); paid spend never does. A day spends at most
-    # free_pool_daily_max_multiple times the base. Empty pool or the day's limit spent: free deep checks pause until
-    # 00:00 UTC.
+    # The free pool (unfret.spend): one pot, the developer's daily top-ups and donations (in by hand) together. At each
+    # 00:00 UTC rollover the pot gets max(0, min(base, target - pot)), base free_pool_daily_base_eur and target
+    # free_pool_target_days days' worth of it (€90): the top-up stops by itself while donations hold the pot at the
+    # target. A day may spend max(free_pool_daily_max_multiple × base, funds ÷ free_pool_limit_divisor), never more
+    # than the funds (the pot at the day's start plus the day's donations): €9 up to €90, then a tenth. All free LLM
+    # spend draws from it (shoppers' and developer passes' free deep checks, background work); paid spend never does.
+    # Empty pot or the day's limit spent: free deep checks pause until 00:00 UTC.
     free_pool_daily_base_eur: Decimal = Field(default=Decimal(3), ge=0, decimal_places=2)
     free_pool_daily_max_multiple: int = Field(default=3, ge=1)
-    free_pool_base_cap_days: int = Field(default=30, ge=1)
+    free_pool_target_days: int = Field(default=30, ge=1)
+    free_pool_limit_divisor: int = Field(default=10, ge=1)
     llm_prices_eur_per_mtok: str = "mistral-small-3.2-24b-instruct-2506=0.15/0.35,glm-5.3=1.80/5.50"
     llm_price_unlisted_eur_per_mtok: str = "2.00/6.00"
     # Where "Support Unfret" goes: /donate redirects here (a payment link that may be replaced, so clients only ever
@@ -409,6 +412,8 @@ class Settings(BaseSettings):
     # The public live stats (/live, GET /v1/stats/live; unfret.live_stats): this month's donations (the free pool's
     # ledger) against live_funding_goal_eur, and the free pool, shown as checks at public_cost_per_check_eur each
     # (the same count as /v1/pricing's free.deep_checks_left_today).
+    # The goal: €90 a month is the developer's €3 a day, so at the goal donations carry the free checks (and keep the
+    # pot at the target, where the daily top-up stops).
     live_funding_goal_eur: float = Field(default=90.0, gt=0)
 
     # /terms shows a visible "draft" note at the top, for a new version of the terms that isn't approved yet.

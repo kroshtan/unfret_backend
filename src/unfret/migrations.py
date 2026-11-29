@@ -1136,6 +1136,28 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         CREATE INDEX scarcity_claims_day_idx ON scarcity_claims (day);
         """,
     ),
+    (
+        48,
+        "the free pool as one pot, its top-ups in a ledger",
+        """
+        -- The free pool is one pot (unfret.spend): the developer's daily top-up, max(0, min(base, 30 x base - pot)),
+        -- and donations go into it, all free LLM spend draws from it. day_funds_micro_eur is the pot at the start of
+        -- the UTC day plus the day's donations, what the day's limit is computed on. The old base and donated parts
+        -- add up to the pot; their columns stay (unused, defaulting to 0) so a container still on the old code keeps
+        -- working during a deploy, and go in a later migration.
+        ALTER TABLE free_pool ADD COLUMN micro_eur BIGINT, ADD COLUMN day_funds_micro_eur BIGINT;
+        UPDATE free_pool p SET micro_eur = p.base_micro_eur + p.donated_micro_eur,
+            day_funds_micro_eur = p.base_micro_eur + p.donated_micro_eur
+                + COALESCE((SELECT d.free_micro_eur FROM llm_spend_days d WHERE d.day = p.credited_day), 0);
+        ALTER TABLE free_pool ALTER COLUMN micro_eur SET NOT NULL, ALTER COLUMN day_funds_micro_eur SET NOT NULL,
+            ALTER COLUMN base_micro_eur SET DEFAULT 0;
+        -- The developer's top-ups, one row a UTC day (none once the pot holds the target): apart from the donations.
+        CREATE TABLE free_pool_topups (
+            day       DATE PRIMARY KEY,
+            micro_eur BIGINT NOT NULL CHECK (micro_eur > 0)
+        );
+        """,
+    ),
 ]
 
 

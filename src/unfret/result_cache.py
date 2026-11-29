@@ -26,6 +26,10 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 RESULT_TTL_S = 3600.0
+# A result whose key step didn't finish (a degraded assessment: the content read timed out or failed) is kept only
+# this long: a page refresh gets it back, but the next check a few minutes on reads the page again rather than
+# serving the partial answer for an hour.
+DEGRADED_TTL_S = 120.0
 _MAX_ENTRIES = 5_000
 
 # Query parameters that track the visitor or the referral, never the product. The browser extension drops the same ones
@@ -270,6 +274,17 @@ def put(key: str, result: dict[str, Any], ttl_s: float = RESULT_TTL_S) -> None:
     _entries.move_to_end(key)
     while len(_entries) > _MAX_ENTRIES:
         _entries.popitem(last=False)
+
+
+def ttl_for(result: dict[str, Any]) -> float:
+    """
+    How long a result is kept: :data:`RESULT_TTL_S`, or :data:`DEGRADED_TTL_S` when its assessment is degraded.
+
+    :param result: The result to cache.
+    :return: Seconds.
+    """
+    assessment = result.get("assessment") or {}
+    return DEGRADED_TTL_S if isinstance(assessment, dict) and assessment.get("degraded") else RESULT_TTL_S
 
 
 def _paid_key(account: str, url: str) -> str:

@@ -1027,7 +1027,7 @@
   },
   "incomplete": {
     "text": "Part of this check didn't finish ({steps}), so this answer may be milder than it should be.",
-    "after": "It still counted as a check. Checking again after an hour may help.",
+    "after": "It still counted as a check. Checking again in a few minutes may help.",
     "steps": {
       "content": "the AI read of the page"
     }

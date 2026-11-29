@@ -1613,12 +1613,21 @@
       "type": "array"
      },
      "payment_methods": {
-      "description": "Payment methods the page mentions (paypal, ideal, crypto, \u2026).",
+      "description": "Payment methods the page mentions where the shopper can see it (paypal, ideal, crypto, \u2026).",
       "items": {
        "type": "string"
       },
       "maxItems": 30,
       "title": "Payment Methods",
+      "type": "array"
+     },
+     "payment_offered": {
+      "description": "Payment methods the page shows as offered: in a visible payment-methods area (the payment icons) or its structured data (paymentAccepted, acceptedPaymentMethod). Only these count as recourse.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Payment Offered",
       "type": "array"
      },
      "phones": {

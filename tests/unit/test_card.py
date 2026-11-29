@@ -234,7 +234,7 @@ def test_a_result_whose_ai_read_did_not_finish_says_so() -> None:
     assert out["incomplete"]["steps"] == ["content"]
     assert out["incomplete"]["text"] == (
         "Part of this check didn't finish (the AI read of the page), so this answer may be milder than it should be. "
-        "It still counted as a check. Checking again after an hour may help."
+        "It still counted as a check. Checking again in a few minutes may help."
     )
     shopper.Verdict.model_validate(out)
     assert _degraded(features)  # the same condition as the assessment's
@@ -256,9 +256,9 @@ def test_every_key_step_has_a_name_in_words() -> None:
 
 
 def test_the_line_says_how_long_a_repeat_gets_the_same_result() -> None:
-    # "after an hour": the same input checked again within the hour gets this result back from the result cache.
-    assert result_cache.RESULT_TTL_S == 3600
-    assert "after an hour" in COPY["incomplete"]["after"]
+    # "in a few minutes": a degraded result is kept only that long (a complete one for an hour).
+    assert result_cache.RESULT_TTL_S == 3600 and result_cache.DEGRADED_TTL_S <= 300
+    assert "in a few minutes" in COPY["incomplete"]["after"]
 
 
 def test_a_shared_result_says_a_step_did_not_finish_without_what_it_cost() -> None:

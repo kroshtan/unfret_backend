@@ -113,10 +113,14 @@ async def test_irreversible_payment_needs_no_protected_alternative(facts: PageFa
 
 
 async def test_protected_payment_is_a_positive() -> None:
-    out = await PaymentMethodsSkill().run(state(PageFacts(payment_methods=["ideal", "visa", "klarna"])))
+    offered = ["ideal", "visa", "klarna"]
+    out = await PaymentMethodsSkill().run(state(PageFacts(payment_methods=offered, payment_offered=offered)))
     v = verdict(out["features"], out["findings"])
     positive = next(p for p in v.positives if p.type == "protected_payment")
     assert "mentions iDEAL, Visa and Klarna" in positive.detail
+    # Mentioned only (no payment-methods area, no structured data): no recourse.
+    mentioned = await PaymentMethodsSkill().run(state(PageFacts(payment_methods=offered)))
+    assert not any(p.type == "protected_payment" for p in verdict(mentioned["features"], []).positives)
     assert not any(p.type == "protected_payment" for p in verdict(out["features"], [], "aggregate_listing").positives)
 
 

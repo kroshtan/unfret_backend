@@ -2050,3 +2050,14 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   free pool); it is never debited. Bought checks are spent on `POST /v1/check` only.
 - The developer and payment endpoints (`/v1/check`, `/v1/keys*`, `/v1/credits*`, `/v1/pricing*`, `/v1/auth/*`,
   `/v1/webhooks/*`, `/oauth/*`, `/mcp`) keep their URLs and behavior; they are served by the B2B service.
+
+## Changes (risk levels: findings a "Looks fine" score can't hide, offered payment methods; backwards-compatible)
+
+- `verdict.risk` on a `reliable` verdict may now be level 1–3 (not only 0): a finding seen on the page or elsewhere
+  that points at level 3 or 4 sets it, as does any finding when a key step didn't finish (`incomplete`). With the
+  level judge on (dev and production), `risk.source` is `judge` on the pages it ran on, with `judged` and
+  `changed_from` as before.
+- New optional `PageFacts.payment_offered` (strings, as `payment_methods`): methods shown as offered in a visible
+  payment-methods area or the page's structured data. Only these (or a payment provider's script) give the
+  `protected_payment` positive. `payment_methods` is read from visible text only. A client that doesn't send
+  `payment_offered` gets no recourse from what it sends (an older extension keeps working).

@@ -286,8 +286,12 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     """
     A deep check's verdict with the level judge's risk (:mod:`unfret.level_judge`) when the gate lets it run.
 
-    The judge runs when the classifier is unsure or disagrees with the findings (:func:`unfret.level_judge.gate`);
-    a clear case and any failure keep the band's level.
+    The judge runs when the classifier is unsure or disagrees with the findings (:func:`unfret.level_judge.gate`):
+    the classifier's level is its band's (no concern at "Looks fine", whatever the findings lift the card's level
+    to), so a Safety Gate alert on a "Looks fine" page sends it to the judge. A clear case keeps the band's level, and
+    so does a failure or a judge that takes longer than ``settings.level_judge_timeout_s``: that level already weighs
+    every finding (:func:`unfret.levels.from_band`). When a key step didn't finish (a degraded assessment), the judge
+    never sets a lower level than the findings that did come in: what is missing can't make a page look safer.
 
     :param state: The analysis state, with the judge's update.
     :param verdict: The completed verdict.
@@ -296,22 +300,29 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     from unfret import level_judge  # noqa: PLC0415 - it imports the LLM client
 
     band = verdict.get("risk") or {}
+    fallback = int(band.get("level", levels.NONE))
+    classifier_level = levels.NONE if verdict.get("band") == "reliable" else fallback
     inputs = level_judge.inputs_from_state(dict(state), verdict)
-    why = level_judge.gate(inputs, int(band.get("level", levels.NONE)))
+    why = level_judge.gate(inputs, classifier_level)
     logger.info("level_judge_gate", judged=why)
     if why is None:
         return verdict
     try:
-        risk, _, _ = await level_judge.judge(**inputs)
+        async with asyncio.timeout(settings.level_judge_timeout_s):
+            risk, _, _ = await level_judge.judge(**inputs)
     except Exception:
         logger.warning("level_judge_failed", exc_info=True)
+        return verdict
+    degraded = bool((state.get("assessment") or {}).get("degraded"))
+    if degraded and risk.level < fallback:
+        logger.info("level_judge_below_known_findings", judged=why, level=risk.level, kept=fallback)
         return verdict
     sources = {b["type"]: b.get("source") for b in band.get("because", [])}
     for because in risk.because:
         because.source = sources.get(because.type)  # the card's, worked out for the band's level
     risk.judged = why
-    if "level" in band and risk.level != band["level"]:
-        risk.changed_from = int(band["level"])
+    if risk.level != classifier_level:
+        risk.changed_from = classifier_level
     return {**verdict, "risk": risk.model_dump()}
 
 

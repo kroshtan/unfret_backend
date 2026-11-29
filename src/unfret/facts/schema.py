@@ -292,7 +292,13 @@ class PageFacts(BaseModel):
     payment_methods: list[str] = Field(
         default_factory=list,
         max_length=30,
-        description="Payment methods the page mentions (paypal, ideal, crypto, …).",
+        description="Payment methods the page mentions where the shopper can see it (paypal, ideal, crypto, …).",
+    )
+    payment_offered: list[str] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Payment methods the page shows as offered: in a visible payment-methods area (the payment "
+        "icons) or its structured data (paymentAccepted, acceptedPaymentMethod). Only these count as recourse.",
     )
     phones: list[Phone] = Field(default_factory=list, max_length=20)
     emails: list[Email] = Field(default_factory=list, max_length=20)

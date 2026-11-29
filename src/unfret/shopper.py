@@ -1306,7 +1306,7 @@ def _positive_params(e: _Evidence) -> dict[str, dict[str, str]]:
         fired["natural_reviews"] = {}
     protected = e.first("protected_payment")
     if e.storefront and e.f("payment_methods.protected") >= 1 and e.f("payment_methods.irreversible_only") < 1:
-        methods = protected.evidence.removeprefix("Payment methods mentioned: ").rstrip(".") if protected else ""
+        methods = protected.evidence.removeprefix("Payment methods offered: ").rstrip(".") if protected else ""
         fired["protected_payment"] = {"methods": methods[:80] or e.phrase("protected_methods")}
     return fired
 
@@ -1421,6 +1421,41 @@ def fired_reasons(
     return sorted(fired, key=lambda k: (_SEVERITY_RANK[REASON_SEVERITY[k]], order.index(k)))
 
 
+def told_only(features: dict[str, float]) -> frozenset[str]:
+    """
+    Reasons the verdict shows but doesn't weigh: a claim that only contradicts the page itself.
+
+    A page that only contradicts itself (a catalogue slip as often as padding) is told, but that is no reason to keep
+    a warning the band would otherwise drop; a claim the audit found impossible, or a padded piece count, is.
+
+    :param features: The skill features.
+    :return: The reason types.
+    """
+    moves = features.get("claim_audit.impossible", 0.0) >= 1 or features.get("claim_audit.count_off", 0.0) >= 1
+    return frozenset() if moves else frozenset({"claim_contradicted"})
+
+
+def told_on_looks_fine(
+    *, features: dict[str, float], findings: list[Finding], facts: PageFacts, page_type: str, market: str = "eu"
+) -> frozenset[str]:
+    """
+    Reasons a "Looks fine" verdict shows but doesn't weigh (:func:`told_only`), and the one note :func:`build` drops.
+
+    That note is the content read's impression of a manufacturer's measurable claim on an established shop, when it
+    is the only reason: it contradicts the rest, so it doesn't lift the level (:func:`unfret.levels.from_band`).
+
+    :param features: The skill features.
+    :param findings: The skill findings.
+    :param facts: The page facts.
+    :param page_type: The classified page type.
+    :param market: The shop's market.
+    :return: The reason types.
+    """
+    evidence = _evidence(features, findings, facts, page_type, market)
+    dropped = set(_fired(evidence)) == {"implausible_claims"} and _vouched_shop(evidence)
+    return told_only(features) | ({"implausible_claims"} if dropped else frozenset())
+
+
 # Reasons that make a page "Worth a look" at best: relabelled generic goods (worth a price comparison); the listing's
 # own photos contradicting its count or size; an old address that showed another site until recently (its age vouches
 # for nothing); a price shown for another item than the title's (a variant's), whoever sells it. None makes a warning
@@ -1499,10 +1534,7 @@ def build(
         band = "careful"  # "Serious concerns" only when the scorer is sure; otherwise "Think twice"
 
     fired = _fired(evidence)
-    # A page that only contradicts itself (a catalogue slip as often as padding) is told, but is no reason to keep a
-    # warning the band would otherwise drop.
-    moves = evidence.f("claim_audit.impossible") >= 1 or evidence.f("claim_audit.count_off") >= 1
-    weighed = set(fired) - ({"claim_contradicted"} if not moves else set())
+    weighed = set(fired) - told_only(features)
     weighed.discard("data_inconsistency")  # a note: a contradiction judged immaterial is told, never a warning alone
     weighed.discard("variants_grouped")  # a note: options grouped under one rating are told, never a warning alone
     weighed.discard("marketplace_reference")  # a note: the marketplace's own reference price, never a warning alone

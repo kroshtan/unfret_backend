@@ -99,8 +99,7 @@ THRESHOLDS = (30, 40, 50)
 # (archived ones too), and its US scam shops name an LLC more often than its legit ones, so a timer or hidden
 # characters read as signs of a good shop and a named company as a warning. Both are doubtful outside the corpus, and
 # the first kind is a free discount for any scam shop that adds a timer. Features left out are context that may go
-# either way (platform, rating, review counts and shares, title length, an irreversible method offered next to
-# others).
+# either way (platform, rating, review counts and shares, title length).
 FEATURE_SIGNS: dict[str, int] = {
     **dict.fromkeys(
         [
@@ -143,6 +142,7 @@ FEATURE_SIGNS: dict[str, int] = {
             "shop_policies.restocking_fee_high",
             "shop_policies.origin_doubt",
             "payment_methods.irreversible_only",
+            "payment_methods.irreversible",  # mentioned next to others: never a sign of a good shop
             "claims.origin_contradicted",
             "claims.store_without_address",
             "safety_gate.barcode_match",

@@ -253,13 +253,19 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
     """
     The judge's inputs from a finished analysis.
 
-    The band risk's reasons (every one that fired), their details where the card shows them, the positives, the raw
-    findings and the scorer's assessment.
+    Every reason that fired, on every band (a "Looks fine" verdict shows only one, so the gate and the judge read
+    them from the findings: :func:`unfret.shopper.fired_reasons`), their details where the card shows them, the
+    positives, the raw findings and the scorer's assessment.
 
     :param state: The graph state.
     :param verdict: The completed verdict (with its band ``risk``).
     :return: Keyword arguments for :func:`judge`.
     """
+    from unfret import shopper  # noqa: PLC0415 - shopper imports the graph's state, which imports this package
+    from unfret.facts import PageFacts  # noqa: PLC0415
+    from unfret.graph.state import P2P_TYPES, SERVICE_TYPES, Finding  # noqa: PLC0415
+    from unfret.market import shop_market  # noqa: PLC0415
+
     details = {r["type"]: r.get("detail", "") for r in verdict.get("reasons", [])}
     because = (verdict.get("risk") or {}).get("because", [])
     reasons = [
@@ -272,6 +278,23 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
         for r in verdict.get("reasons", [])
         if r["type"] not in seen and r["type"] != "overall"
     ]
+    page_type = str(state.get("page_type") or "storefront")
+    if page_type not in P2P_TYPES | SERVICE_TYPES and state.get("features") is not None:
+        facts = state.get("facts") or PageFacts()
+        found = [f if isinstance(f, Finding) else Finding.model_validate(f) for f in state.get("findings", [])]
+        fired = shopper.fired_reasons(
+            features=state.get("features") or {},
+            findings=found,
+            facts=facts,
+            page_type=page_type,
+            market=shop_market(facts, str(state.get("url", "")), str(state.get("cleaned_content") or "")),
+        )
+        seen = {r["type"] for r in reasons}
+        reasons += [
+            {"type": t, "title": levels.title_of(t), "level": levels.level_of(t), "detail": ""}
+            for t in fired
+            if t not in seen
+        ]
     assessment = state.get("assessment") or {}
     classifier = (
         {"risk": float(assessment["risk_score"]), "confidence": float(assessment.get("confidence", 0.0))}

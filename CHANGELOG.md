@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Risk levels: findings a "Looks fine" score can't hide, recourse only from offered methods, the level judge on
+
+* A "Looks fine" score no longer forces level 0: a finding seen on the page or elsewhere that points at level 3 or 4
+  (a Safety Gate alert, which the scorer weighs at nothing; a VAT number that can't exist; a short registration) sets
+  the level, translated as "Worth a look". Things missing from the page and a claim that only contradicts the page
+  stay the scorer's to weigh. The level judge sees every reason that fired on every band, and its gate compares them
+  with the classifier's own level (no concern at "Looks fine"), so it runs on exactly those pages.
+* The level judge is on in dev and production (`UNFRET_LEVEL_JUDGE`): only when the classifier is unsure or the
+  findings point two or more levels above it. Its answer must come within `UNFRET_LEVEL_JUDGE_TIMEOUT_S` (30 s);
+  a failure or timeout keeps the band's level, which already weighs every finding. Its spend draws from the free
+  pool, like the other LLM calls.
+* Recourse needs evidence the method is offered: `protected_payment` (which lowers the level) comes from a visible
+  payment-methods area (the payment icons), the page's structured data (`paymentAccepted`,
+  `acceptedPaymentMethod`) or a payment provider's script, new `PageFacts.payment_offered`. `payment_methods` now
+  reads only what the shopper can see: hidden "Visa" or "PayPal" text no longer clears "only payments you can't get
+  back". The scorer never reads a bank transfer mentioned on the page as lower risk (a negative weight on
+  `payment_methods.irreversible` or `.irreversible_only` is scored as 0; training constrains it the same way).
+* A content read that timed out or failed (a degraded assessment): the level is what the other findings point at,
+  never "no concern" because the rest is missing, and the level judge never sets a lower one; the result cache keeps
+  it for two minutes instead of an hour (the card's line says to check again in a few minutes).
+
 ### Donations in production
 
 * Production's `/donate` sends "Support Unfret" to the same Revolut payment link as dev (`UNFRET_DONATE_URL`).

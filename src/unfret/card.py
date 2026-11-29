@@ -963,8 +963,8 @@ def incomplete(features: dict[str, float]) -> Incomplete | None:
     A key step (:data:`unfret.scoring.KEY_SKILLS`: the AI read of the page) that failed or ran out of time leaves the
     verdict on less evidence, usually milder than it should be (its findings are among the strongest). The line names
     the step and says what the check cost: a degraded result is charged like any other (only a page that couldn't be
-    assessed, a failed analysis or a client that hung up is given back), and the same input checked again within the
-    hour gets this result back from the result cache (:data:`unfret.result_cache.RESULT_TTL_S`).
+    assessed, a failed analysis or a client that hung up is given back). The result cache keeps it only for a few
+    minutes (:data:`unfret.result_cache.DEGRADED_TTL_S`), so checking again soon reads the page again.
 
     :param features: The analysis's features.
     :return: The line, or ``None`` when every key step finished.
@@ -1045,6 +1045,37 @@ def _because_sources(verdict: Verdict, features: dict[str, float]) -> None:
         )
 
 
+def _fired_for_level(state: AnalysisState, band: str, kind: str) -> tuple[list[str], frozenset[str]]:
+    """
+    Every reason that fired on a shop page, not only the three shown, and those the verdict only tells.
+
+    The level weighs them all, on every band (a "Looks fine" score never hides a Safety Gate alert), and the level
+    judge sees them all.
+
+    :param state: The analysis state.
+    :param band: The verdict's band.
+    :param kind: The page's checklist kind (:func:`kind_of`).
+    :return: The reasons' keys, and the told-only ones (:func:`unfret.shopper.told_only`).
+    """
+    features = state.get("features", {})
+    if kind != "shop":
+        return [], shopper.told_only(features)
+    facts = state.get("facts") or PageFacts()
+    page_type = state.get("page_type", "storefront")
+    findings = state.get("findings", [])
+    market = shop_market(facts, state.get("url", ""), state.get("cleaned_content", ""))
+    fired = shopper.fired_reasons(
+        features=features, findings=findings, facts=facts, page_type=page_type, market=market
+    )
+    if band == "reliable":
+        told = shopper.told_on_looks_fine(
+            features=features, findings=findings, facts=facts, page_type=page_type, market=market
+        )
+    else:
+        told = shopper.told_only(features)
+    return fired, told
+
+
 def complete(
     verdict: dict[str, Any], state: AnalysisState, *, available: Iterable[Skill], applicable: Iterable[Skill]
 ) -> dict[str, Any]:
@@ -1068,26 +1099,22 @@ def complete(
     for positive in parsed.positives:
         positive.source = source_label(_archive_source(POSITIVE_SOURCES.get(positive.type, "page"), [], features))
     titles = {r.type: r.title for r in parsed.reasons}
-    if kind == "shop" and parsed.band != "reliable":
-        # Every reason that fired, not only the three shown: an area with a finding is never ticked as fine. (A
-        # reliable verdict leaves out the minor ones on purpose; it shows its one note.)
-        facts = state.get("facts") or PageFacts()
-        for key in shopper.fired_reasons(
-            features=features,
-            findings=state.get("findings", []),
-            facts=facts,
-            page_type=page_type,
-            market=shop_market(facts, state.get("url", ""), state.get("cleaned_content", "")),
-        ):
-            titles.setdefault(key, str(catalogue()["reasons"][key]["title"]))
+    fired, told = _fired_for_level(state, parsed.band, kind)
+    every = dict(titles) | {k: str(catalogue()["reasons"][k]["title"]) for k in fired if k not in titles}
+    if parsed.band != "reliable":
+        # An area with a finding is never ticked as fine. (A reliable verdict leaves out the minor ones on purpose;
+        # it shows its one note.)
+        titles = every
     # The card orders reasons by level (worst first), then by how strong their evidence is.
     parsed.reasons.sort(key=lambda r: levels.order_key(r.type))
     if parsed.risk is None:
         parsed.risk = levels.from_band(
             parsed.band,
-            sorted(titles, key=lambda t: (levels.order_key(t), shopper.evidence_rank(t))),
+            sorted(every, key=lambda t: (levels.order_key(t), shopper.evidence_rank(t))),
             positive_types=[p.type for p in parsed.positives],
-            titles=titles,
+            titles=every,
+            told_only=told,
+            degraded=incomplete(features) is not None,
         )
     _because_sources(parsed, features)
     concerns: dict[str, str] = {}

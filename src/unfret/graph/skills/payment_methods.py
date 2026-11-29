@@ -4,11 +4,17 @@ How a web shop lets you pay: only by methods that can't be reversed, or with a c
 A bank transfer, crypto, gift cards or a money transfer service (Western Union, MoneyGram) can't be charged back:
 once paid, the money is gone. Fake shops prefer them. Honest shops offer them too, but next to a card, PayPal,
 iDEAL, Klarna or another method with a way back. So the signal is the combination: irreversible methods mentioned,
-and no protected method anywhere on the page (the text, logo alt texts, or a payment provider's script).
+and no protected method the shopper can see on the page (its text or logo alt texts; hidden text doesn't count), nor
+a payment provider's script.
+
+Recourse (``protected_payment``, which lowers the risk level) needs more than a word: evidence that the shop offers
+the method, from a visible payment-methods area (the payment icons) or the page's structured data
+(``PageFacts.payment_offered``), or a payment provider's script. A "We accept Visa" anywhere else, or in hidden
+text, takes away the "only irreversible" warning at most; it never lowers the level.
 
 Gift cards alone don't count: most shops that mention them sell them. Shops on Shopify are left out of "only
 irreversible": its checkout always takes cards, whatever the product page shows. Reads ``PageFacts.payment_methods``
-(:mod:`unfret.facts.business`; the extension fills the same field), no lookups.
+and ``PageFacts.payment_offered`` (:mod:`unfret.facts.business`; the extension fills the first), no lookups.
 """
 
 from unfret.graph.skills import STOREFRONTS, Observation, Skill, SkillOutput
@@ -108,10 +114,12 @@ class PaymentMethodsSkill(Skill):
         methods = list(dict.fromkeys(facts.payment_methods))
         irreversible = [m for m in methods if m in IRREVERSIBLE]
         protected = [m for m in methods if m in PROTECTED]
+        offered = [m for m in dict.fromkeys(facts.payment_offered) if m in PROTECTED]
         provider = any(p in src.lower() for src in facts.script_srcs for p in _PROVIDER_SCRIPTS)
         only = (
             any(m in _IRREVERSIBLE_ALONE for m in irreversible)
             and not protected
+            and not offered
             and not provider
             and facts.platform != "shopify"
         )
@@ -124,12 +132,12 @@ class PaymentMethodsSkill(Skill):
                     "buyer-protected method.",
                 )
             )
-        elif protected:
+        elif offered:
             observations.append(
-                Observation(type="protected_payment", evidence=f"Payment methods mentioned: {listed(protected[:4])}.")
+                Observation(type="protected_payment", evidence=f"Payment methods offered: {listed(offered[:4])}.")
             )
         return self.output(
-            {"irreversible_only": only, "irreversible": bool(irreversible), "protected": bool(protected) or provider},
+            {"irreversible_only": only, "irreversible": bool(irreversible), "protected": bool(offered) or provider},
             observations,
             note="" if methods else "No payment methods mentioned.",
         )

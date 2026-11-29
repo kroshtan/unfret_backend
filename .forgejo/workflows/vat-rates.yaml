@@ -1,7 +1,6 @@
 name: Vendored data
 
-# Monthly: compare the vendored EU VAT rates (src/unfret/credits/vat_rates.json, from the EU's TEDB), Cloudflare's
-# edge ranges (src/unfret/cloudflare_ips.json) and the EU Safety Gate index (src/unfret/safety_gate_index.json.gz,
+# Monthly: compare Cloudflare's edge ranges (src/unfret/cloudflare_ips.json) and the EU Safety Gate index (src/unfret/safety_gate_index.json.gz,
 # from the Commission's open data) with their sources. A failed run means one of them changed (or
 # a source couldn't be reached): the log names the file and the command that rewrites it; commit that in a PR. It
 # needs the network, no secrets, and changes nothing itself. Forgejo registers the schedule from the default branch.
@@ -23,7 +22,7 @@ jobs:
       - uses: https://github.com/astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Install dependencies
         run: uv sync --all-groups --frozen
-      - name: Compare the vendored VAT rates and Cloudflare ranges with their sources
+      - name: Compare the vendored Cloudflare ranges with their source (the VAT rates are unfret_b2b's)
         run: |
           make vat-rates-check || {
             echo "::error::Vendored data is out of date (or a source was unreachable): the log above names the file and how to update it"

@@ -15,7 +15,6 @@ from unfret.config import settings
 from unfret.facts import PageFacts
 from unfret.facts.schema import Review
 from unfret.graph import SKILLS, build_graph
-from unfret.prices import format_usd
 from unfret.routes.pages import STATIC_DIR
 from unfret.routes.test_shop import render
 from unfret.verdict import Verdict, skills_for, to_verdict
@@ -160,8 +159,7 @@ def test_the_cost_is_the_callers_and_the_price_comes_from_the_settings(monkeypat
     assert card.deep_check_cost(x402_usd_micros=100_000) == ("A deep check of this page costs $0.10.", "run_deep")
 
     monkeypatch.setattr(settings, "price_per_check_usd", Decimal("0.25"))
-    monkeypatch.setattr(settings, "topup_min_amount", Decimal("12.50"))
-    assert card.deep_check_cost()[0] == "Checks cost $0.25 each, from a $12.50 top-up."
+    assert card.deep_check_cost(least_usd_micros=12_500_000)[0] == "Checks cost $0.25 each, from a $12.50 top-up."
 
     offer = card.DeepCheck.model_validate(quick("careful", reasons=("big_discount",))["deep_check"])
     priced = card.with_cost(offer, card.deep_check_cost())
@@ -176,8 +174,7 @@ def test_an_x402_quick_answer_carries_the_suggestion_at_the_deep_price() -> None
     answer = to_verdict({"score": 30, "verdict": out, "assessment": {"risk_score": 0.7, "confidence": 0.6}},
                         policy="balanced", tier="quick")  # fmt: skip
     assert answer.deep_check is not None and answer.deep_check.suggested
-    price = format_usd(settings.x402_price_deep_usd_micros)
-    assert answer.deep_check.cost == f"A deep check of this page costs {price}."
+    assert answer.deep_check.cost == "A deep check of this page costs $0.10."
     assert answer.deep_check.action == "run_deep"
     Verdict.model_validate(answer.model_dump(mode="json"))
     # An answer from before the suggestion (the verdict store, the cache) still reads.

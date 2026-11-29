@@ -207,10 +207,6 @@ async def test_install_page_points_to_both_stores(client: httpx.AsyncClient) -> 
     assert "policies/managed" not in response.text  # the self-hosted install is no longer offered
 
 
-async def test_connect_links_to_the_install_page(client: httpx.AsyncClient) -> None:
-    assert 'href="/extension"' in (await client.get("/connect")).text
-
-
 # ── Nothing published ────────────────────────────────────────────────────────────────────────────────────────────
 
 

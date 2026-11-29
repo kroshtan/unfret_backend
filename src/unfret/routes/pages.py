@@ -26,15 +26,11 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from unfret import __version__, accuracy, clients_info, edge, levels, shopper, spend
+from unfret import __version__, accuracy, edge, levels, shopper, spend
 from unfret.config import settings
-from unfret.credits import topup as topups
-from unfret.credits.keys import MAX_EXTRA_BITS
-from unfret.prices import format_usd
-from unfret.routes.check import get_x402_base
-from unfret.schemas.errors import NotFoundError
-from unfret.verdict import POLICY_THRESHOLDS, tier_description
 
+# The production site's host: its robots file welcomes crawlers; every other deployment (dev) asks them to stay out.
+PRODUCTION_HOST = "unfret.net"
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 # Pages may load only their own scripts, styles and font, images from here (the QR code) or inline data (wallet
@@ -309,287 +305,6 @@ def _policy_page(
     return HTMLResponse(versioned(web_variant(with_store_links(fill(template(name, path))))), headers=PAGE_HEADERS)
 
 
-@router.get("/key", include_in_schema=False)
-def key_link() -> RedirectResponse:
-    """
-    An old shared link (``/key``, once with a code): checkout for a pass. A code in it is dropped.
-
-    :return: A redirect to ``/checkout?for=key``.
-    """
-    return RedirectResponse("/checkout?for=key", status_code=302)
-
-
-@router.get("/connect", response_class=HTMLResponse)
-def connect() -> HTMLResponse:
-    """
-    Sign in with a wallet; the page hands the session to the browser extension via ``window.postMessage``.
-
-    :return: The page.
-    """
-    return _page("connect.html", "/connect")
-
-
-def developer_fields() -> dict[str, str]:
-    """
-    What the pages for developers and agents say about x402: the address, the network and each tier's price.
-
-    :return: Text for the ``{{base_url}}``, ``{{network_name}}``, ``{{quick_price}}``, ``{{deep_price}}``,
-        ``{{quick_includes}}`` and ``{{deep_includes}}`` placeholders (not yet HTML-escaped).
-    """
-    network = "Solana" if settings.solana_network == "solana-mainnet" else f"Solana {settings.solana_network[7:]}"
-    return {
-        "base_url": settings.public_base_url.rstrip("/"),
-        "network_name": network,
-        "quick_price": format_usd(settings.x402_price_quick_usd_micros),
-        "deep_price": format_usd(settings.x402_price_deep_usd_micros),
-        "quick_includes": tier_description("quick"),
-        "deep_includes": tier_description("deep"),
-    }
-
-
-_BASE_NAMES = {"base-mainnet": "Base", "base-sepolia": "Base Sepolia"}
-_COMING_BASE = re.compile(r"\s*<!-- base-off -->.*?<!-- /base-off -->", re.DOTALL)
-# What a page says only while Base is on (how paying on Base works); off, it goes, and "Solana only" stays.
-_BASE_ON = re.compile(r"<!-- base-on -->(.*?)<!-- /base-on -->", re.DOTALL)
-
-
-def with_base(page: str, base_on: bool) -> str:
-    """
-    Keep a developer page's words about Base that are true right now.
-
-    :param page: The page's HTML, with ``<!-- base-off -->`` (Base is coming) and ``<!-- base-on -->`` (how to pay
-        on Base) blocks.
-    :param base_on: Whether ``/v1/check`` takes payments on Base.
-    :return: With Base on, the ``base-on`` blocks without their markers and no ``base-off`` block; with it off, the
-        ``base-off`` blocks and no ``base-on`` block.
-    """
-    if base_on:
-        return _BASE_ON.sub(r"\1", _COMING_BASE.sub("", page))
-    return _BASE_ON.sub("", page)
-
-
-_OAUTH_ON = re.compile(r"<!-- oauth-on -->(.*?)<!-- /oauth-on -->", re.DOTALL)
-
-
-def with_oauth(page: str, oauth_on: bool) -> str:
-    """
-    Keep a page's words about signing in to the MCP server with OAuth only while that is on.
-
-    :param page: The page's HTML, with ``<!-- oauth-on -->`` blocks.
-    :param oauth_on: Whether ``mcp_oauth_enabled`` is set.
-    :return: The blocks without their markers, or without the blocks.
-    """
-    return _OAUTH_ON.sub(r"\1" if oauth_on else "", page)
-
-
-def packs_line() -> str:
-    """
-    How checks are bought, for the developer pages: the price of a check, the least top-up and the bonus.
-
-    :return: E.g. "$0.10 a check (€0.10 in the euro area), any amount from 10 before VAT, +10% checks from 50 and
-        +15% from 100; VAT is added at checkout".
-    """
-    tiers = topups.bonus_tiers(settings)
-    bonus = _listed([f"+{pct}% checks from {start:f}" for start, pct in tiers])
-    eur = f" (€{settings.price_per_check_eur:f} in the euro area)" if settings.card_eur_enabled else ""
-    return (
-        f"${settings.price_per_check_usd:f} a check{eur}, any amount from {settings.topup_min_amount:f} before VAT"
-        f"{', ' + bonus if bonus else ''}; VAT is added at checkout"
-    )
-
-
-def _listed(items: list[str]) -> str:
-    return ", ".join(items[:-1]) + f" and {items[-1]}" if len(items) > 1 else "".join(items)
-
-
-# The sample response and the median latencies on /developers: measured on a running server (dev), never made up.
-# Re-measure with scripts/measure_developers.py, which rewrites this file.
-DEVELOPERS_MEASURED = STATIC_DIR / "developers-measured.json"
-
-
-def _seconds(value: float) -> str:
-    return f"{value:.1f} s"
-
-
-def _limits_and_measurements() -> dict[str, str]:
-    """
-    The pass's prices and limits (from the settings) and what was measured on a running server.
-
-    :return: Text for the ``/developers`` placeholders about top-ups, limits, the sample response and the times.
-    """
-    measured = json.loads(DEVELOPERS_MEASURED.read_text(encoding="utf-8"))
-    sample = measured["sample"]
-    deep, quick = measured["deep"], measured["quick"]
-    return {
-        "developer_checks": str(settings.developer_free_checks),
-        "packs_line": packs_line(),
-        "check_per_minute": str(settings.x402_check_per_minute),
-        "quick_per_minute": str(settings.quick_checks_per_minute),
-        "fetch_per_minute": str(settings.analyze_fetch_per_minute),
-        "free_outcomes_per_hour": str(settings.analyze_free_outcomes_per_hour),
-        "max_page_mb": f"{settings.max_page_bytes / 1024 / 1024:g}",
-        "analysis_timeout": f"{settings.analysis_timeout_s:g}",
-        "x402_timeout": f"{min(settings.analysis_timeout_s, settings.x402_analysis_timeout_s):g}",
-        "sample_server": measured["server"],
-        "measured_on": measured["measured_on"],
-        "sample_json": json.dumps(sample, indent=2, ensure_ascii=False),
-        "sample_action": str(sample.get("action")),
-        "sample_band": str(sample.get("band")),
-        "sample_risk": str(sample.get("risk_score")),
-        "latency_server": measured["server"],
-        "deep_median": _seconds(deep["median_s"]),
-        "quick_median": _seconds(quick["median_s"]),
-        "latency_note": (
-            f"the median of {deep['runs']} fresh deep and {quick['runs']} quick checks of the test shop on "
-            f"{measured['server']} (the test server, on {measured['measured_on']}), from request to answer, with "
-            "Unfret fetching the page; deep ranged "
-            f"{_seconds(deep['min_s'])}–{_seconds(deep['max_s'])}. Production runs on other hardware and other pages "
-            "take more or less time; these are dev's figures, not a promise."
-        ),
-    }
-
-
-def _payment_options(request: Request) -> tuple[str, bool]:
-    """
-    What ``/v1/check`` takes over x402 right now, in words, and whether Base is among it.
-
-    :param request: The incoming request (for the Base payment service).
-    :return: ``("USDC and wSOL on Solana devnet[, and USDC on Base Sepolia]", base_on)``.
-    """
-    network = developer_fields()["network_name"]
-    base_on = get_x402_base(request).configured
-    options = f"USDC and wSOL on {network}"
-    if base_on:
-        options += f", and USDC on {_BASE_NAMES[settings.base_network]}"
-    return options, base_on
-
-
-def python_install_html() -> str:
-    """
-    How to install the Python client, as HTML for ``/developers`` (see :mod:`unfret.clients_info`).
-
-    :return: Trusted markup: ``pip install unfret-client``, and before its first release on PyPI the source install,
-        each as a code block with a Copy button.
-    """
-    block = (
-        '<div class="code-block">\n          <pre class="terminal" id="{id}">{command}</pre>\n'
-        '          <button type="button" class="copy" data-copy="{id}">Copy</button>\n        </div>'
-    )
-    pypi = block.format(id="client-python-pip", command="pip install unfret-client")
-    if clients_info.PYTHON_CLIENT_ON_PYPI:
-        return pypi
-    source = html.escape(f'pip install "{clients_info.PYTHON_CLIENT_SOURCE}"')
-    return (
-        '<p class="small">From PyPI once its first release is out (it comes with Unfret\'s next release):</p>\n'
-        f"        {pypi}\n"
-        '        <p class="small">Until then, from the source:</p>\n'
-        f"        {block.format(id='client-python-source', command=source)}"
-    )
-
-
-_NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-
-
-def _count(n: int) -> str:
-    return _NUMBER_WORDS[n] if 0 <= n < len(_NUMBER_WORDS) else str(n)
-
-
-def _pow_example(bits: int) -> str:
-    """
-    What ``bits`` leading zero bits mean for the digest's bytes, for ``/developers/http``.
-
-    :param bits: The difficulty.
-    :return: E.g. "the first 2 bytes are 0 and the next one is below 64" for 18.
-    """
-    whole, rest = divmod(bits, 8)
-    zero = "the first byte is 0" if whole == 1 else f"the first {whole} bytes are 0"
-    if not rest:
-        return zero
-    below = f"{'the first byte' if not whole else 'the next one'} is below {2 ** (8 - rest)}"
-    return below if not whole else f"{zero} and {below}"
-
-
-@router.get("/developers", response_class=HTMLResponse)
-def developers(request: Request) -> HTMLResponse:
-    """
-    For developers and AI agents: the three ways in (MCP, the API with a pass, x402), a real response, prices, limits.
-
-    The tiers' prices, the pass's limits and what they include come from the settings (the same as
-    ``/.well-known/x402``), so the page can't drift from what a check costs; the networks are those ``/v1/check``
-    takes (Base only while it is set up); the sample response and the median times come from
-    ``developers-measured.json``, measured on a running server and stated as that server's figures.
-
-    :param request: The incoming request (for the Base payment service).
-    :return: The page.
-    """
-    options, base_on = _payment_options(request)
-    fields = {**developer_fields(), **_limits_and_measurements(), "payment_options": options}
-    page = template("developers.html", "/developers").replace("{{python_install}}", python_install_html())
-    page = with_base(page, base_on)  # Base only while /v1/check takes it, and how to pay on it
-    page = with_oauth(page, settings.mcp_oauth_enabled)  # signing in to /mcp with OAuth (Claude's connectors)
-    for name, value in fields.items():
-        page = page.replace("{{" + name + "}}", html.escape(value))
-    return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
-
-
-@router.get("/developers/http", response_class=HTMLResponse)
-def developers_http(request: Request) -> HTMLResponse:
-    """
-    Use Unfret from any language: the two ways to pay, a developer pass in code, the request, the response, errors.
-
-    Every number comes from the settings (prices, limits, the proof of work's difficulty and lifetime) or from
-    ``developers-measured.json`` (the times), like ``/developers``; the examples are run in the tests
-    (``tests/unit/test_developers_http.py``) against the server's own proof-of-work check and models.
-
-    :param request: The incoming request (for the Base payment service).
-    :return: The page.
-    """
-    options, base_on = _payment_options(request)
-    warn, block = POLICY_THRESHOLDS["balanced"]
-    # The page makes a developer pass in code: its challenge is developer_pow_extra_bits harder than an ordinary one.
-    bits = settings.key_pow_bits + settings.developer_pow_extra_bits
-    passes = settings.developer_passes_per_ip_per_day
-    fields = {
-        **developer_fields(),
-        **_limits_and_measurements(),
-        "payment_options": options,
-        "pow_bits": str(bits),
-        "pow_example": _pow_example(bits),
-        "pow_hashes": f"{2**bits:,}",
-        "pow_extra_max": str(MAX_EXTRA_BITS),
-        "pow_developer_extra": str(settings.developer_pow_extra_bits),
-        "pow_ttl_min": f"{settings.key_pow_ttl_s / 60:g}",
-        "developer_passes_per_day": _count(passes) + (" developer pass" if passes == 1 else " developer passes"),
-        "key_create_per_day": str(settings.key_create_per_ip_per_day),
-        "balanced_warn": f"{warn:g}",
-        "balanced_block": f"{block:g}",
-    }
-    page = with_base(template("developers-http.html"), base_on)  # Base is on: nothing to announce
-    for name, value in fields.items():
-        page = page.replace("{{" + name + "}}", html.escape(value))
-    return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
-
-
-@router.get("/developers/claude", response_class=HTMLResponse)
-def developers_claude() -> HTMLResponse:
-    """
-    Unfret in Claude: adding the connector, signing in, the tools, the cost, example prompts, troubleshooting, support.
-
-    The connector's documentation for Claude's directory. It describes signing in with OAuth, so it exists only while
-    ``mcp_oauth_enabled`` is on (like ``/oauth/*``).
-
-    :return: The page.
-    :raises NotFoundError: While OAuth sign-in to ``/mcp`` is off.
-    """
-    if not settings.mcp_oauth_enabled:
-        raise NotFoundError("Not found.")
-    fields = {"base_url": settings.public_base_url.rstrip("/"), "free_checks": str(settings.developer_free_checks)}
-    page = template("developers-claude.html", "/developers")
-    for name, value in fields.items():
-        page = page.replace("{{" + name + "}}", html.escape(value))
-    return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
-
-
 @router.get("/accuracy", response_class=HTMLResponse)
 def accuracy_page() -> HTMLResponse:
     """
@@ -604,19 +319,6 @@ def accuracy_page() -> HTMLResponse:
     """
     page = accuracy.render(template("accuracy.html", "/accuracy"))
     return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
-
-
-@router.get("/my-checks", response_class=HTMLResponse)
-def my_checks() -> HTMLResponse:
-    """
-    My checks: the shopper's Unfret pass (an API key) or wallet on this device, and what to do with it.
-
-    Adding checks, putting the pass on a phone, and a new pass from the backup code (the recovery code). Static like
-    every page: it reads the link checker's sign-in from the browser's storage, never from the server.
-
-    :return: The page.
-    """
-    return _page("my-checks.html", "/my-checks")
 
 
 @router.get("/privacy", response_class=HTMLResponse)
@@ -781,60 +483,6 @@ def objection(app: str | None = None) -> HTMLResponse:
     return _policy_page("objection.html", "/objection", app)
 
 
-@router.get("/checkout", response_class=HTMLResponse)
-def checkout() -> HTMLResponse:
-    """
-    Buy checks for a developer pass (or an older store client's pass): by card, as a top-up, or with SOL or USDC.
-
-    A new key shown there is handed to the Unfret extension in this browser, if it answers (``handoff.js``).
-
-    :return: The page.
-    """
-    return _page("checkout.html", "/checkout")
-
-
-# What the welcome page says above its three ways in when the extension's new pass came without free checks.
-WELCOME_NOTES = {
-    "had-free": "Checks are free for every shopper now: your extension needs nothing more to check pages.",
-    "none-today": "Checks are free for every shopper now: your extension needs nothing more to check pages.",
-}
-# Above it all when the extension's old pass was retired (``?renewed=1``, the 0.13.0 fresh start): calm, one line.
-RENEWED_NOTE = '<p class="note" role="status">Unfret has a new free start: your old pass has ended.</p>'
-
-
-@router.get("/welcome", response_class=HTMLResponse)
-def welcome(free: int = 0, setup: int = 0, note: str = "", renewed: int = 0) -> HTMLResponse:
-    """
-    The first page after installing the extension (it opens it once).
-
-    With ``?setup=1`` (extension 0.12.0, on install or from "Get your free checks"): "Getting your free checks
-    ready", while ``welcome.js`` tells the extension whether this browser already had its free checks (the link
-    checker's note, a yes or no) and the extension makes its pass; the page then moves on to one of the others. With
-    ``?free=<n>`` (the pass came with that many free checks): "You have n free checks", and how to check a page.
-    Without: a code, buying checks, or a pass you have; with ``?note=had-free`` or ``?note=none-today`` saying why
-    the extension's new pass has no free checks. ``?renewed=1`` (with any of them) adds one line: the extension's old
-    pass ended (it was retired), and this is the new free start.
-
-    :param free: The free checks the extension's new pass came with.
-    :param setup: 1 while the extension makes its pass.
-    :param note: Why the extension's new pass came without free checks.
-    :param renewed: 1 when the extension's old pass ended and it made a new one.
-    :return: The page.
-    """
-    ended = RENEWED_NOTE if renewed == 1 else ""
-    if setup == 1:
-        page = with_store_links(template("welcome-setup.html", cta=("/check", "Check a link")))
-        return HTMLResponse(versioned(page.replace("{{renewed_note}}", ended)), headers=PAGE_HEADERS)
-    if 0 < free <= 100:
-        page = with_store_links(template("welcome-free.html", cta=("/check", "Check a link")))
-        page = page.replace("{{free_checks}}", str(free)).replace("{{renewed_note}}", ended)
-        return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
-    text = WELCOME_NOTES.get(note)
-    shown = ended + (f'<p class="note" role="status">{html.escape(text)}</p>' if text else "")
-    page = with_store_links(template("welcome.html", cta=("/check", "Check a link")))
-    return HTMLResponse(versioned(page.replace("{{free_note}}", shown)), headers=PAGE_HEADERS)
-
-
 # Big shops that turn the server's fetch away (a refusal, a bot check, or a page that only its scripts fill in), so a
 # link from them can't be checked on /check: the extension and the Android app read them in the shopper's own browser.
 # Each was tried with a product page and its home page from unfret.net's server (2026-11-17). Technical notes, never a
@@ -903,27 +551,6 @@ def check_page() -> HTMLResponse:
 
 
 # /pass is a hop, never a page to find or keep: no index, no cache, and no referrer for wherever it leads.
-PASS_HEADERS = {**PAGE_HEADERS, "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
-
-
-@router.get("/pass", response_class=HTMLResponse)
-def pass_link_page() -> HTMLResponse:
-    """
-    Where "Use on your phone" points (``/pass#pass=<pass>``): the Unfret app when it's installed, else ``/check``.
-
-    On Android with Unfret for Android installed, the app opens the link itself (a verified App Link:
-    :mod:`unfret.android_app_links`) and this page is never asked for. Anywhere else its script forwards to
-    ``/check`` with the fragment intact (``location.replace``: the fragment never reaches the server), so
-    ``/check#pass=…`` asks before it uses the pass, as it always has. Without a script it says what the link is for
-    and links to ``/check``.
-
-    :return: The page.
-    """
-    return HTMLResponse(versioned(template("pass-link.html")), headers=PASS_HEADERS)
-
-
-# The pages meant to be found, for /sitemap.xml. Pages marked noindex (/android, /pass, shared
-# results, the test shop) and the ones for a visitor's own pass or purchase (/welcome, /checkout, /my-checks) stay out.
 SITEMAP_PATHS = (
     "/",
     "/nl",
@@ -969,16 +596,16 @@ def robots_txt() -> Response:
     """
     The robots file: on production every crawler, search engine and AI agent is welcome; dev asks them all to stay out.
 
-    Production (the server on Solana mainnet) allows everything, says so in Cloudflare's Content Signals syntax and
-    points at the sitemap and at what agents read. Nothing public is disallowed: the private pages (shared results,
-    /checkout, /my-checks, /welcome, /android) carry noindex, which a crawler only sees if it may fetch them. Dev (on
-    devnet) mirrors production, so it disallows everything to keep a duplicate site out of search results; agents
-    calling its API don't read this file.
+    Production (unfret.net) allows everything, says so in Cloudflare's Content Signals syntax and points at the
+    sitemap and at what agents read. Nothing public is disallowed: the private pages (shared results, /checkout,
+    /my-checks, /welcome, /android) carry noindex, which a crawler only sees if it may fetch them. Dev mirrors
+    production, so it disallows everything to keep a duplicate site out of search results; agents calling its API
+    don't read this file.
 
     :return: The robots file (plain text).
     """
     base = settings.public_base_url.rstrip("/")
-    if settings.solana_network == "solana-mainnet":
+    if urlsplit(base).hostname == PRODUCTION_HOST:
         body = (
             "# Unfret checks the seller before you pay. All public pages may be crawled, indexed and used by AI.\n"
             f"# For agents: {base}/llms.txt (how to use Unfret), {base}/.well-known/x402 (pay per check, no account)\n"

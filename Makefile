@@ -1,4 +1,4 @@
-.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e e2e-base e2e-oauth db-up db-down run docker-up clean corpus eu-shops balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
+.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
 .DEFAULT_GOAL := help
 
 TEST_DB_CONTAINER = unfret-test-postgres
@@ -26,11 +26,8 @@ audit:  ## Check the locked dependencies for known vulnerabilities (pip-audit)
 		uvx pip-audit -r .audit-requirements-client.txt --no-deps --disable-pip --cache-dir .audit-cache || status=1; \
 		rm -f .audit-requirements.txt .audit-requirements-mcp.txt .audit-requirements-client.txt; exit $$status
 
-vat-rates-check:  ## Compare the vendored EU VAT rates and Cloudflare ranges with their sources (monthly; exit 1 on change)
-	@status=0; \
-		uv run scripts/update_vat_rates.py --check || status=1; \
-		uv run scripts/update_cloudflare_ips.py --check || status=1; \
-		exit $$status
+vat-rates-check:  ## Compare the vendored Cloudflare ranges with their source (monthly; exit 1 on change; VAT rates: unfret_b2b)
+	uv run scripts/update_cloudflare_ips.py --check
 
 safety-gate:  ## Add the EU Safety Gate's new weekly reports to the vendored index (review the diff, then commit)
 	uv run scripts/update_safety_gate.py
@@ -51,14 +48,8 @@ test: db-up  ## Run the full test suite, then the unit tests again with the expa
 test-expansion:  ## Unit tests with UNFRET_EXPANSION_CLASSES on (product results must not change)
 	UNFRET_EXPANSION_CLASSES=true uv run pytest tests/unit --no-cov -q
 
-e2e:  ## End-to-end sweep against dev (devnet; spends the e2e payer's test money): UNFRET_E2E_* (README)
+e2e:  ## The engine's end-to-end sweep against dev (free checks, no money): UNFRET_E2E_* (README)
 	uv run pytest -m e2e tests/e2e -x --no-cov -p no:cacheprovider -v
-
-e2e-base:  ## x402 on Base against Base Sepolia (testnet only; skips without UNFRET_E2E_BASE_* settings)
-	uv run pytest -m e2e_base tests/e2e_base --no-cov -p no:cacheprovider -v
-
-e2e-oauth:  ## MCP OAuth sign-in on dev as Claude's connector does it (free checks; makes one dev pass): UNFRET_E2E_OAUTH_URL
-	uv run pytest -m e2e_oauth tests/e2e_oauth --no-cov -p no:cacheprovider -v
 
 corpus:  ## Build the eval corpus from public datasets (into UNFRET_CORPUS_DIR)
 	uv run python -m evals.sources.beyondphish

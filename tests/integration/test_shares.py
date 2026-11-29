@@ -76,7 +76,7 @@ def warned(graph: FakeGraph) -> FakeGraph:
 
 
 async def analysed(client: httpx.AsyncClient, wallet: Wallet, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    _, headers = await wallet(10 * PRICE)
+    _, headers = await wallet(0)
     response = await client.post("/v1/analyze", json=body or PAGE, headers=headers)
     assert response.status_code == 200, response.text
     result: dict[str, Any] = response.json()
@@ -98,7 +98,7 @@ async def test_preview_share_and_view_without_anything_about_the_shopper(
     client: httpx.AsyncClient, pool: asyncpg.Pool, warned: FakeGraph, wallet: Wallet
 ) -> None:
     result = await analysed(client, wallet)
-    assert result["share_token"] and result["report_token"]
+    assert result["share_token"] and "report_token" not in result  # a deep check is a free one, tied to no one
 
     preview = await client.post("/v1/shares/preview", json=share_body(result))
     assert preview.status_code == 200, preview.text
@@ -140,7 +140,7 @@ async def test_preview_share_and_view_without_anything_about_the_shopper(
     assert row["expires_at"].time().isoformat() == "00:00:00"  # a day boundary: no time of the share
     assert row["delete_hash"] == shares.code_hash(created["delete_code"])
     everything = json.dumps(row, default=str)
-    assert created["delete_code"] not in everything and result["report_token"] not in everything
+    assert created["delete_code"] not in everything and result["share_token"] not in everything
     assert "utm_source" not in everything and "#reviews" not in everything
 
 
@@ -167,7 +167,7 @@ async def test_the_table_has_no_column_that_could_name_who_checked(pool: asyncpg
 async def test_a_streamed_result_can_be_shared(
     client: httpx.AsyncClient, pool: asyncpg.Pool, graph: FakeGraph, wallet: Wallet
 ) -> None:
-    _, headers = await wallet(10 * PRICE)
+    _, headers = await wallet(0)
     async with client.stream("POST", "/v1/analyze/stream", json=PAGE, headers=headers) as response:
         events = [line async for line in response.aiter_lines() if line.startswith("data: ")]
     result = json.loads(events[-1].removeprefix("data: "))
@@ -180,7 +180,7 @@ async def test_a_streamed_result_can_be_shared(
 async def test_a_share_is_sent_without_any_account(
     client: httpx.AsyncClient, pool: asyncpg.Pool, warned: FakeGraph, wallet: Wallet
 ) -> None:
-    _, headers = await wallet(10 * PRICE)
+    _, headers = await wallet(0)
     result = (await client.post("/v1/analyze", json=PAGE, headers=headers)).json()
 
     for path in ("/v1/shares", "/v1/shares/preview"):

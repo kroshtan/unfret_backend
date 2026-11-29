@@ -1,30 +1,8 @@
-from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal, Self
+from typing import Any, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from solders.pubkey import Pubkey
-
-from unfret.x402.evm import parse_address
-
-
-def _bonus_tiers_valid(value: str) -> bool:
-    """
-    Whether ``topup_bonus`` reads like ``50=10,100=15`` (from amount = percent).
-
-    :param value: The setting.
-    :return: True if it does.
-    """
-    for part in filter(None, (p.strip() for p in value.split(","))):
-        start, sep, pct = part.partition("=")
-        try:
-            Decimal(start.strip())
-        except ArithmeticError:
-            return False
-        if not sep or not pct.strip().isdigit():
-            return False
-    return True
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -106,10 +84,6 @@ class Settings(BaseSettings):
     # Pages the server fetches per account per minute for requests that send only a URL (the web link checker);
     # a page it can't read is free, so this bounds the free fetches.
     analyze_fetch_per_minute: int = Field(default=10, ge=1)
-    # Analyses per account per hour that end without a charge although the analysis ran: refunded because the client
-    # hung up, or because the page couldn't be assessed (score -1). Each still costs LLM calls; past this, the
-    # account's next analyses answer 429 until the hour has passed.
-    analyze_free_outcomes_per_hour: int = Field(default=30, ge=1)
     # Attempts (including the first) for graph nodes that call the LLM or fetch outside data, when they fail with a
     # transient error (dropped connection, provider 5xx, rate limit): LangGraph's RetryPolicy. 1 turns retries off.
     graph_retry_attempts: int = Field(default=2, ge=1, le=5)
@@ -228,8 +202,9 @@ class Settings(BaseSettings):
     # Database
     postgres_uri: str = "postgresql://unfret:unfret@localhost:5432/unfret"
 
-    # Credits door: wallets sign in with SIWS and spend a balance of micro-dollars (POST /v1/analyze). Sign-in is
-    # off (503) until the session secret is set; buying credits also needs the x402 hot wallet, which receives them.
+    # Signs the engine's tokens (deep-check challenges, report, label and share tokens) and checks the B2B service's
+    # wallet sessions sent by older store clients (unfret.auth): the same secret as the B2B service's. Free deep checks
+    # and reports are off (503) while it is empty.
     session_secret: SecretStr = SecretStr("")
     # Bearer token for the operator endpoints (/v1/admin/…) and the detailed readiness report; off while empty.
     admin_token: SecretStr = SecretStr("")
@@ -240,28 +215,9 @@ class Settings(BaseSettings):
     # waits up to internal_check_wait_s for a slot, then gets 503 ENGINE_BUSY.
     internal_max_concurrent_checks: int = 4
     internal_check_wait_s: float = 10.0
-    siws_domain: str = "unfret.net"
-    session_ttl_s: int = 30 * 24 * 3600
-    nonce_ttl_s: int = 300
-    pairing_ttl_s: int = 300  # phone sign-in pairings (in memory)
-    pairing_per_ip: int = 10  # pairings a visitor may start per 10 minutes
-    # Prices are canonical in US dollars. ONE setting sets them all: the price of a check, which is what an
-    # analysis costs in credits, what an x402 deep check costs, and what a top-up buys (unfret.credits.topup).
-    # Balances and amounts are integer micro-dollars (1 USD = 1_000_000 = USDC's base unit). USDC is charged exactly;
-    # SOL (wSOL) is converted at quote and payment time from Pyth's SOL/USD price, read on chain through our RPC, and
-    # refused while that price is stale or uncertain.
+    # The price of a deep check over x402, as a quick result's suggestion of a deep check says it (the B2B service's
+    # price list is the reference; integer micro-dollars).
     price_per_check_usd: Decimal = Field(default=Decimal("0.10"), gt=0, decimal_places=6)
-    # Top-ups (unfret.credits.topup): the buyer names an amount before VAT, at least topup_min_amount; it buys
-    # floor(amount / price per check) checks, euros at price_per_check_eur for visitors from the euro area (while
-    # card_eur_enabled), plus a bonus by amount (topup_bonus: "from=percent", +10% from 50, +15% from 100). VAT is
-    # added at checkout. Payment fees are absorbed.
-    price_per_check_eur: Decimal = Field(default=Decimal("0.10"), gt=0, decimal_places=6)
-    topup_min_amount: Decimal = Field(default=Decimal(10), gt=0, decimal_places=2)
-    topup_bonus: str = "50=10,100=15"
-    card_eur_enabled: bool = True
-    # Whether Polar's organisation-wide tax default is "inclusive": a price whose tax_behavior is null (the
-    # organisation's default) then counts as inclusive (Polar sets tax behaviour for the whole account).
-    polar_org_tax_inclusive: bool = True
     # Free checks for shoppers (unfret.routes.analyze, unfret.deep_pow, unfret.spend). Quick checks (rules only, no
     # LLM) and deep checks are free for everyone, with no pass and nothing that names the caller. A free deep check
     # costs the client a proof of work: deep_pow_bits leading zero bits of SHA-256 (each bit doubles the work), a
@@ -294,68 +250,12 @@ class Settings(BaseSettings):
     # Where "Support Unfret" goes: /donate redirects here (a payment link that may be replaced, so clients only ever
     # link to /donate). Empty: /donate says donations aren't open. Donations buy nothing: no checks, no perks.
     donate_url: str = ""
-    # Developer passes ("developer": true on POST /v1/keys, for building against /v1/check, the MCP server or the
-    # clients): developer_free_checks free deep checks instead (they count on /v1/check only), for at most
-    # developer_passes_per_ip_per_day per visitor network (in memory, salted hashes). Their free checks come out of
-    # their own budget a UTC day, developer_free_daily_budget_eur over free_check_cost_eur (200 checks by default: ten
-    # full developer passes), and pause with the shoppers' at the spend ceiling. Their proof of work is
-    # developer_pow_extra_bits harder than an ordinary pass's (16 times the work at 4).
-    developer_free_checks: int = Field(default=20, ge=0)
-    developer_passes_per_ip_per_day: int = Field(default=1, ge=0)
-    developer_free_daily_budget_eur: Decimal = Field(default=Decimal("1.00"), ge=0, decimal_places=2)
-    developer_pow_extra_bits: int = Field(default=4, ge=0, le=8)
+    # The estimated cost of a free deep check, until enough have run to measure it (unfret.spend).
     free_check_cost_eur: Decimal = Field(default=Decimal("0.005"), gt=0, decimal_places=6)
     # The cost of a free deep check as said in public: /v1/pricing's free.deep_checks_left_today (and /live) is the
     # euros the pool and the day's limit still allow ÷ this (€3 → 100), never the measured average.
     public_cost_per_check_eur: Decimal = Field(default=Decimal("0.03"), gt=0, decimal_places=4)
     quick_checks_per_minute: int = Field(default=10, ge=1)
-    # VAT on crypto purchases (unfret.credits.vat). "nl_under_threshold": below the EU's €10,000 threshold for
-    # cross-border sales, every EU buyer pays Dutch VAT and everyone else none; "per_country": each EU buyer pays
-    # their own country's rate (vendored from the EU's TEDB). Card purchases: the Merchant of Record handles VAT.
-    vat_mode: Literal["nl_under_threshold", "per_country"] = "nl_under_threshold"
-    vat_quote_ttl_s: int = 24 * 3600  # a priced purchase (country, VAT) stays payable this long
-    vat_records_retention_days: int = 3653  # sales records for the bookkeeping: ten years
-    pyth_sol_usd_account: str = "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"  # sponsored push feed, shard 0
-    # Where the oracle is read: empty means our own RPC on mainnet and mainnet's public RPC on devnet (Pyth's devnet
-    # copy of the feed updates too rarely to pass the staleness check; the price is the same real SOL/USD price).
-    pyth_rpc_url: str = ""
-    pyth_max_age_s: float = 60.0
-    pyth_max_conf_bps: int = 100  # confidence interval at most 1% of the price
-    # How far an x402 wSOL payment may differ from the current quote (SOL moves between 402 and payment). USDC
-    # amounts are exact.
-    quote_tolerance_bps: int = 200
-    # USDC mint; empty picks Circle's mint for the configured network.
-    usdc_mint: str = ""
-
-    # USDC received by the hot wallet is swept to the cold address's USDC account as USDC (the product never swaps;
-    # converting it is the operator's business), on mainnet and devnet alike.
-    usdc_sweep_threshold_units: int = 5_000_000  # sweep once the hot wallet holds this much USDC ($5)
-    usdc_sweep_dust_units: int = 500_000  # …or at least this much and nothing was swept for usdc_sweep_max_interval_s
-    usdc_sweep_max_interval_s: float = 24 * 3600.0
-    credits_scan_interval_s: float = 20.0
-    # API keys (they start empty, like wallets). Creating one takes a small proof of work in the browser (a few
-    # seconds at 18 bits) and is limited per visitor network (IPv6 /64), as are recovery attempts. Past
-    # key_create_daily_cap new keys in a UTC day, each doubling of the day's count adds a bit of work (at most 6).
-    key_pow_bits: int = 18
-    key_pow_ttl_s: int = 600
-    key_create_per_ip_per_day: int = 5
-    key_create_daily_cap: int = 500
-    key_recover_per_ip_per_day: int = 10
-    # Price quotes (POST /v1/credits/purchase-tx, the Solana Pay QR) per visitor network per minute: each is stored
-    # for a day and asks the RPC for a blockhash.
-    quotes_per_ip_per_minute: int = Field(default=20, ge=1)
-    # Fiat top-ups for API keys through a Merchant of Record (Polar). Prices in USD; webhooks are Standard Webhooks,
-    # signed with this whsec_ secret and refused outside the replay window.
-    fiat_webhook_secret: SecretStr = SecretStr("")
-    # Polar (unfret.credits.polar): on only when the access token, the top-up product and the webhook secret are all
-    # set. polar_topup_product is a product with a custom ("pay what you want") price in USD and in EUR, tax added at
-    # checkout (tax behaviour exclusive): each checkout sets the amount the buyer named.
-    polar_access_token: SecretStr = SecretStr("")
-    polar_environment: Literal["sandbox", "production"] = "sandbox"
-    polar_topup_product: str = ""
-    polar_timeout_s: float = 15.0
-    fiat_webhook_tolerance_s: int = 300
-    fiat_retention_days: int = 180
 
     # Reports of wrong results ("this is wrong", POST /v1/reports). A report can be made within report_window_s of
     # the check, reports_per_month per pass, wallet or API key. Reports pay nothing. A labelled page counts as a
@@ -432,28 +332,6 @@ class Settings(BaseSettings):
     # /terms shows a visible "draft" note at the top, for a new version of the terms that isn't approved yet.
     terms_draft: bool = False
 
-    # OAuth for the remote MCP server (unfret.oauth, /oauth/*, the /.well-known/oauth-* documents): hosted clients
-    # such as Claude's connectors sign in and pick an Unfret pass instead of sending one in a header. Off: /mcp takes
-    # passes only, as before. Codes go only to mcp_oauth_redirect_uris (exactly) and, with
-    # mcp_oauth_loopback_redirects, to loopback addresses on any port (Claude Code and other local clients). Access
-    # tokens live mcp_oauth_access_ttl_s; refresh tokens rotate on use and lapse after mcp_oauth_refresh_ttl_s unused.
-    # Dynamic client registrations: at most mcp_oauth_registrations_per_minute per network (Claude registers from
-    # Anthropic's servers, so this is generous) and mcp_oauth_registrations_daily_cap a UTC day in all; a registered
-    # client with no grant left is deleted after mcp_oauth_client_idle_days.
-    mcp_oauth_enabled: bool = False
-    mcp_oauth_redirect_uris: list[str] = [
-        "https://claude.ai/api/mcp/auth_callback",
-        "https://claude.com/api/mcp/auth_callback",
-    ]
-    mcp_oauth_loopback_redirects: bool = True
-    mcp_oauth_access_ttl_s: int = Field(default=3600, ge=60)
-    mcp_oauth_refresh_ttl_s: int = Field(default=30 * 24 * 3600, ge=3600)
-    mcp_oauth_code_ttl_s: int = Field(default=300, ge=30, le=600)
-    mcp_oauth_registrations_per_minute: int = Field(default=60, ge=1)
-    mcp_oauth_registrations_daily_cap: int = Field(default=20_000, ge=1)
-    mcp_oauth_client_idle_days: int = Field(default=30, ge=1)
-
-    # x402 pay-per-check (POST /v1/check). Off (503) until both the hot wallet key and the cold address are set.
     public_base_url: str = "https://unfret.net"
     # /android also offers Unfret Dev, the Android app's test build of main (unfret.android_dev). On in dev only
     # (config/deploy.dev.yml); production never shows it.
@@ -468,239 +346,32 @@ class Settings(BaseSettings):
     # Where the home page and /extension send people to install the extension.
     chrome_store_url: str = "https://chromewebstore.google.com/detail/unfret/giiengbpechhnphignbicmlcbklmcpjo"
     firefox_store_url: str = "https://addons.mozilla.org/en-US/firefox/addon/unfret/"
-    solana_network: Literal["solana-devnet", "solana-mainnet"] = "solana-devnet"
-    solana_rpc_url: str = "https://api.devnet.solana.com"
-    # Mainnet stays refused until this is set deliberately.
-    x402_allow_mainnet: bool = False
-    # The payment background work: the x402 sweeps to cold and outflow audits (Solana and Base) and the credit
-    # scanner. Off while the B2B service (unfret_b2b) runs the same hot wallets, so only one process sweeps and scans;
-    # payments settled in a request still work.
-    payment_workers_enabled: bool = True
-    # The hot wallet receives payments (its wSOL account) and pays their fees; base58 secret or a Solana CLI JSON
-    # byte array. The only transfers it ever originates are sweeps to the cold address.
-    hot_wallet_key: SecretStr = SecretStr("")
-    # The cold wallet (e.g. a Ledger): sweep destination only. The server never holds its key.
-    cold_address: str = ""
-    # Earlier cold addresses (comma-separated), after the cold address changed: the outflow audit accepts sweeps to
-    # them (SOL, and USDC into their USDC accounts) made before former_cold_until (and before this process started),
-    # so a restart that reads the hot wallet's history doesn't flag the old sweeps. Anything later to them alarms.
-    # former_cold_until (ISO 8601, e.g. 2026-11-16T06:00:00Z: when sweeps to them stopped) is required with them.
-    former_cold_addresses: Annotated[list[str], NoDecode] = []
-    former_cold_until: datetime | None = None
-    # Sweep to cold once the hot wallet holds more than this (SOL + wSOL), keeping the reserve for fees.
-    sweep_threshold_lamports: int = 100_000_000
-    sweep_reserve_lamports: int = 10_000_000
-    sweep_interval_s: float = 60.0
-    # Payments are refused (503) while the hot wallet's SOL (for fees) is below this. Kept under the reserve, and
-    # a sweep refills it from received wSOL, so normal operation never trips it.
-    x402_min_fee_lamports: int = 2_000_000
-    x402_price_quick_usd_micros: int = 10_000  # $0.01; the deep tier costs price_per_check_usd
-    x402_max_compute_units: int = 400_000
-    x402_max_compute_unit_price_microlamports: int = 50_000
-    x402_confirm_timeout_s: float = 30.0
-    x402_analysis_timeout_s: float = 60.0  # agents wait synchronously: a paid check answers within a minute
-    x402_check_per_minute: int = 30  # requests to /v1/check per visitor network (IPv6 /64)
-    # The priority fee a payment may make the hot wallet pay, at most this share of the tier's price (wSOL quote);
-    # the fallback applies while SOL can't be priced.
-    x402_max_priority_fee_bps: int = 500
-    x402_priority_fee_fallback_lamports: int = 5_000
-    # Programs a payment may run besides the built-in wallet programs (base58), e.g. another smart-wallet program
-    # once it is known not to depend on the slot.
-    x402_extra_programs: list[str] = []
-    # Failed settlements (the hot wallet paid a fee and received nothing) per rolling hour before /v1/check refuses
-    # payments with 503: per paying wallet, per visitor address and in total.
-    x402_breaker_per_payer: int = 3
-    x402_breaker_per_ip: int = 5
-    x402_breaker_global: int = 20
-
-    # x402 on Base: USDC with the `exact` scheme (EIP-3009), settled by a facilitator that pays the gas, offered
-    # next to Solana. Off until x402_base_enabled is set and both the Base hot key and the Base cold address are; Base
-    # Sepolia is the default, and Base mainnet needs x402_base_allow_mainnet as well.
-    x402_base_enabled: bool = False
-    base_network: Literal["base-sepolia", "base-mainnet"] = "base-sepolia"
-    x402_base_allow_mainnet: bool = False
-    base_rpc_url: str = ""  # empty: the network's public RPC (rate-limited; set a provider's for production)
-    # The Base hot wallet's private key (0x and 64 hex digits): its address is payTo, and the only transactions it
-    # ever signs are USDC sweeps to the cold address, paying their gas from its own small ETH balance.
-    x402_base_hot_key: SecretStr = SecretStr("")
-    # Optional: the hot wallet's address, as a check that the right key is deployed (a mismatch leaves Base off,
-    # misconfigured). payTo is always the key's own address.
-    base_pay_to: str = ""
-    # The Base cold wallet: sweep destination only, the server never holds its key. A plain public address, not tied
-    # to the hot key: swapping it (software wallet now, hardware wallet later) needs only this setting, plus the old
-    # one in base_former_cold_addresses.
-    base_cold_address: str = ""
-    # Earlier Base cold addresses (comma-separated), after base_cold_address changed: the outflow audit accepts USDC
-    # sweeps to them made before base_former_cold_until (and before this process started), as Solana's does.
-    base_former_cold_addresses: Annotated[list[str], NoDecode] = []
-    base_former_cold_until: datetime | None = None
-    # Sweep the hot wallet's USDC to cold once it holds this much ($5), or at least the dust amount ($0.50) when
-    # nothing was swept for base_usdc_sweep_max_interval_s.
-    base_usdc_sweep_threshold_units: int = Field(default=5_000_000, gt=0)
-    base_usdc_sweep_dust_units: int = Field(default=500_000, gt=0)
-    base_usdc_sweep_max_interval_s: float = Field(default=24 * 3600.0, gt=0)
-    # Gas: alert (fee_reserve_low) while the hot wallet holds less ETH than this (0.00001 ETH: several sweeps on
-    # Base); a sweep waits for gas above base_max_fee_per_gas_wei (1 gwei) and never sets a gas limit above
-    # base_sweep_max_gas.
-    base_min_gas_wei: int = Field(default=10_000_000_000_000, ge=0)
-    base_max_fee_per_gas_wei: int = Field(default=1_000_000_000, gt=0)
-    base_sweep_max_gas: int = Field(default=120_000, ge=21_000)
-    base_usdc_address: str = ""  # override Circle's USDC contract for the network (tests)
-    # Coinbase's facilitator (CDP) needs an API key (cdp_api_key_id and an Ed25519 cdp_api_key_secret); another
-    # facilitator URL (https://x402.org/facilitator: testnet only, no key) needs none.
-    base_facilitator_url: str = "https://api.cdp.coinbase.com/platform/v2/x402"
-    cdp_api_key_id: str = ""
-    cdp_api_key_secret: SecretStr = SecretStr("")
-    # The outflow audit reads the hot wallet's USDC logs up to this many blocks behind the head (reorg margin).
-    base_audit_confirmations: int = 5
-
     log_json: bool = True  # one JSON object per line (False: human-readable, for local development)
     # The commit the image was built from (the Dockerfile's GIT_SHA build argument), reported by /v1/health so a
     # deploy can tell which build is serving. Empty outside a built image.
     git_sha: str = ""
 
-    @field_validator("polar_environment", mode="before")
-    @classmethod
-    def _polar_environment(cls, value: Any) -> Any:
-        """
-        Read an empty ``UNFRET_POLAR_ENVIRONMENT`` (an unset deploy secret) as the default, sandbox.
-
-        :param value: The raw value.
-        :return: The value, or ``"sandbox"`` if empty.
-        """
-        return value or "sandbox"
-
-    @field_validator("former_cold_addresses", mode="before")
-    @classmethod
-    def _former_cold_addresses(cls, value: Any) -> Any:
-        """
-        Read ``UNFRET_FORMER_COLD_ADDRESSES`` as a comma-separated list, and refuse anything but public keys.
-
-        :param value: The raw value: a string from the environment, or a list.
-        :return: The addresses, stripped, without empty entries or duplicates.
-        :raises ValueError: If an entry isn't a base58 public key.
-        """
-        items = value.split(",") if isinstance(value, str) else list(value or [])
-        addresses: list[str] = []
-        for item in (str(i).strip() for i in items):
-            if not item:
-                continue
-            try:
-                Pubkey.from_string(item)
-            except ValueError:
-                raise ValueError(f"former_cold_addresses: {item[:60]!r} is not a Solana address") from None
-            if item not in addresses:
-                addresses.append(item)
-        return addresses
-
-    @field_validator("base_former_cold_addresses", mode="before")
-    @classmethod
-    def _base_former_cold_addresses(cls, value: Any) -> Any:
-        """
-        Read ``UNFRET_BASE_FORMER_COLD_ADDRESSES`` as a comma-separated list, and refuse anything but EVM addresses.
-
-        :param value: The raw value: a string from the environment, or a list.
-        :return: The addresses, checksummed, without empty entries or duplicates.
-        :raises ValueError: If an entry isn't an EVM address (or its checksum is wrong).
-        """
-        items = value.split(",") if isinstance(value, str) else list(value or [])
-        addresses: list[str] = []
-        for item in (str(i).strip() for i in items):
-            if not item:
-                continue
-            try:
-                address = parse_address(item)
-            except ValueError:
-                raise ValueError(f"base_former_cold_addresses: {item[:60]!r} is not an EVM address") from None
-            if address not in addresses:
-                addresses.append(address)
-        return addresses
-
-    @field_validator("former_cold_until", "base_former_cold_until", mode="before")
-    @classmethod
-    def _former_cold_until_empty(cls, value: Any) -> Any:
-        """
-        Read an empty ``UNFRET_FORMER_COLD_UNTIL`` as unset.
-
-        :param value: The raw value.
-        :return: The value, or ``None`` if empty.
-        """
-        return value or None
-
-    @field_validator("former_cold_until", "base_former_cold_until", mode="after")
-    @classmethod
-    def _former_cold_until(cls, value: datetime | None) -> datetime | None:
-        """
-        Refuse a cut-off without a time zone: it is compared with block times, which are UTC.
-
-        :param value: The parsed cut-off.
-        :return: The cut-off, in UTC.
-        :raises ValueError: If it has no time zone.
-        """
-        if value is not None and value.tzinfo is None:
-            raise ValueError("former_cold_until needs a time zone, e.g. 2026-11-16T06:00:00Z")
-        return None if value is None else value.astimezone(UTC)
-
     @model_validator(mode="after")
     def _consistent(self) -> Self:
         """
-        Refuse settings that contradict each other, at start-up rather than at the first payment.
+        Refuse settings that contradict each other, at start-up.
 
         :return: The settings.
         :raises ValueError: Listing every contradiction found.
         """
-        problems = []
-        prices = (self.analysis_price_usd_micros, self.x402_price_quick_usd_micros, self.x402_price_deep_usd_micros)
-        if min(prices) <= 0:
-            problems.append("prices must be positive")
-        if not _bonus_tiers_valid(self.topup_bonus):
-            problems.append("topup_bonus must read like 50=10,100=15")
-        if not 0 <= self.quote_tolerance_bps <= 1_000:
-            problems.append("quote_tolerance_bps must be 0-1000 (at most 10%)")
-        if not 0 < self.x402_max_priority_fee_bps <= 5_000:
-            problems.append("x402_max_priority_fee_bps must be 1-5000")
-        if not self.x402_min_fee_lamports <= self.sweep_reserve_lamports < self.sweep_threshold_lamports:
-            problems.append("need x402_min_fee_lamports <= sweep_reserve_lamports < sweep_threshold_lamports")
-        if self.x402_analysis_timeout_s <= 0 or self.x402_confirm_timeout_s <= 0:
-            problems.append("timeouts must be positive")
-        if self.former_cold_addresses and self.former_cold_until is None:
-            problems.append("former_cold_addresses needs former_cold_until (when sweeps to them stopped)")
-        if self.cold_address in self.former_cold_addresses:
-            problems.append("the cold address can't also be a former cold address")
-        if problems:
-            raise ValueError("inconsistent settings: " + "; ".join(problems))
-        return self
-
-    @model_validator(mode="after")
-    def _base_consistent(self) -> Self:
-        """
-        Refuse contradictory settings for x402 on Base.
-
-        :return: The settings.
-        :raises ValueError: Listing every contradiction found.
-        """
-        problems = []
-        if self.base_former_cold_addresses and self.base_former_cold_until is None:
-            problems.append("base_former_cold_addresses needs base_former_cold_until (when sweeps to them stopped)")
-        if self.base_cold_address.strip().lower() in {a.lower() for a in self.base_former_cold_addresses}:
-            problems.append("the Base cold address can't also be a former cold address")
-        if self.base_usdc_sweep_dust_units > self.base_usdc_sweep_threshold_units:
-            problems.append("need base_usdc_sweep_dust_units <= base_usdc_sweep_threshold_units")
-        if problems:
-            raise ValueError("inconsistent settings: " + "; ".join(problems))
+        if self.analysis_price_usd_micros <= 0:
+            raise ValueError("inconsistent settings: prices must be positive")
         return self
 
     @model_validator(mode="after")
     def _accounts_consistent(self) -> Self:
         """
-        Refuse contradictory API key and report settings.
+        Refuse contradictory report, price and donation settings.
 
         :return: The settings.
         :raises ValueError: Listing every contradiction found.
         """
         problems = []
-        if not 0 < self.key_pow_bits <= 32:
-            problems.append("key_pow_bits must be 1-32")
         if self.report_training_gap <= 0:
             problems.append("need 0 < report_training_gap")
         for name in ("llm_prices_eur_per_mtok", "llm_price_unlisted_eur_per_mtok"):
@@ -729,48 +400,12 @@ class Settings(BaseSettings):
         :return: A flat dict.
         """
         return {
-            "network": self.solana_network,
-            "x402": bool(self.hot_wallet_key.get_secret_value() and self.cold_address),
-            "mainnet_allowed": self.x402_allow_mainnet,
-            "x402_base": self.base_network if self.base_configured else "off",
-            "base_mainnet_allowed": self.x402_base_allow_mainnet,
             "sign_in": bool(self.session_secret.get_secret_value()),
             "admin_token": bool(self.admin_token.get_secret_value()),
-            "fiat": self.polar_environment if self.polar_configured else "off",
-            "mcp_oauth": self.mcp_oauth_enabled,
+            "internal_api": bool(self.internal_token.get_secret_value()),
             "usage_events": self.usage_events_enabled,
-            "prices_usd_micros": {
-                "analysis": self.analysis_price_usd_micros,
-                "quick": self.x402_price_quick_usd_micros,
-                "deep": self.x402_price_deep_usd_micros,
-            },
-            "quote_tolerance_bps": self.quote_tolerance_bps,
-            "pyth_account": self.pyth_sol_usd_account,
+            "prices_usd_micros": {"deep": self.x402_price_deep_usd_micros},
         }
-
-    @property
-    def base_configured(self) -> bool:
-        """
-        Whether x402 on Base is switched on with its hot key and cold address (it may still refuse to run).
-
-        :return: ``True`` if all three are set.
-        """
-        return bool(
-            self.x402_base_enabled and self.x402_base_hot_key.get_secret_value().strip() and self.base_cold_address
-        )
-
-    @property
-    def polar_configured(self) -> bool:
-        """
-        Whether card payments through Polar are on: the token, the webhook secret and the top-up product.
-
-        :return: True when all are set.
-        """
-        return bool(
-            self.polar_access_token.get_secret_value()
-            and self.fiat_webhook_secret.get_secret_value()
-            and self.polar_topup_product.strip()
-        )
 
     @property
     def analysis_price_usd_micros(self) -> int:
@@ -785,26 +420,6 @@ class Settings(BaseSettings):
     def x402_price_deep_usd_micros(self) -> int:
         """
         The x402 deep tier's price: one check (from :attr:`price_per_check_usd`).
-
-        :return: Micro-dollars.
-        """
-        return self.analysis_price_usd_micros
-
-    @property
-    def developer_free_daily_checks_cap(self) -> int:
-        """
-        How many developer passes' free deep checks fit in a UTC day (from :attr:`developer_free_daily_budget_eur`).
-
-        :return: That budget over the estimated cost of one deep check, rounded down.
-        """
-        return int(self.developer_free_daily_budget_eur // self.free_check_cost_eur)
-
-    @property
-    def analysis_price_lamports(self) -> int:
-        """
-        Deprecated alias of :attr:`analysis_price_usd_micros`: the analysis price in balance units (micro-dollars).
-
-        Kept so code that still says "lamports" for the balance keeps debiting the right amount until it's renamed.
 
         :return: Micro-dollars.
         """

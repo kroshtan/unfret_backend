@@ -233,7 +233,7 @@
      "verdict": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/unfret__shopper__Verdict"
+        "$ref": "#/components/schemas/Verdict"
        },
        {
         "type": "null"
@@ -303,6 +303,49 @@
     "title": "CatalogueFinding",
     "type": "object"
    },
+   "ChallengeResponse": {
+    "description": "A proof-of-work challenge for a free deep check (``GET /v1/analyze/challenge``).",
+    "properties": {
+     "bits": {
+      "description": "Find a solution with SHA-256(challenge + ':' + solution) starting with this many zero bits (solution: at most 32 characters, e.g. a decimal counter).",
+      "title": "Bits",
+      "type": "integer"
+     },
+     "challenge": {
+      "title": "Challenge",
+      "type": "string"
+     },
+     "expires_at": {
+      "description": "Unix seconds; the challenge works once, until then.",
+      "title": "Expires At",
+      "type": "number"
+     },
+     "pause": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FreePause"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "While paused: why, until when, and what to show."
+     },
+     "paused": {
+      "default": false,
+      "description": "Free deep checks are paused (the free LLM budget, for today): don't solve this, show pause.",
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "challenge",
+     "bits",
+     "expires_at"
+    ],
+    "title": "ChallengeResponse",
+    "type": "object"
+   },
    "CheckItem": {
     "description": "One line of the result card's \"What we checked\": an area, and whether it was checked.",
     "properties": {
@@ -352,53 +395,6 @@
      "status"
     ],
     "title": "CheckItem",
-    "type": "object"
-   },
-   "CheckRequest": {
-    "description": "What to check, how deeply, and how cautious the caller wants the action to be.",
-    "properties": {
-     "page_content": {
-      "anyOf": [
-       {
-        "maxLength": 2097152,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The page's HTML, if the agent has it (required for marketplaces that block server fetches).",
-      "title": "Page Content"
-     },
-     "policy": {
-      "default": "balanced",
-      "enum": [
-       "strict",
-       "balanced",
-       "lenient"
-      ],
-      "title": "Policy",
-      "type": "string"
-     },
-     "tier": {
-      "default": "quick",
-      "enum": [
-       "quick",
-       "deep"
-      ],
-      "title": "Tier",
-      "type": "string"
-     },
-     "url": {
-      "description": "URL of the store or product page.",
-      "title": "Url",
-      "type": "string"
-     }
-    },
-    "required": [
-     "url"
-    ],
-    "title": "CheckRequest",
     "type": "object"
    },
    "Checkbox": {
@@ -550,58 +546,6 @@
     "title": "ContributorRequest",
     "type": "object"
    },
-   "CreateKeyRequest": {
-    "description": "A solved challenge.",
-    "properties": {
-     "challenge": {
-      "maxLength": 200,
-      "title": "Challenge",
-      "type": "string"
-     },
-     "developer": {
-      "default": false,
-      "description": "Ask for a developer pass: more free deep checks (developer_free_checks, 20), for building and testing an agent against /v1/check, the MCP server or the clients. Its free checks count on POST /v1/check only, never on /v1/analyze (the website, the extension, the phone app); bought checks on it work everywhere. It needs a challenge from GET /v1/keys/challenge?developer=true (a harder proof of work). For trying Unfret out: one a day per network; past that the pass is made empty. Takes the place of free.",
-      "title": "Developer",
-      "type": "boolean"
-     },
-     "free": {
-      "default": false,
-      "description": "Deprecated and ignored: a shopper needs no pass (quick and deep checks are free without one), so only a developer pass comes with free checks.",
-      "title": "Free",
-      "type": "boolean"
-     },
-     "solution": {
-      "maxLength": 32,
-      "minLength": 1,
-      "title": "Solution",
-      "type": "string"
-     },
-     "source": {
-      "anyOf": [
-       {
-        "enum": [
-         "extension",
-         "website",
-         "android",
-         "api"
-        ],
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Which client makes the pass (extension, website, android or api), for Unfret's anonymous usage counts only: never stored with the pass. Left out, it is guessed from the request's Origin.",
-      "title": "Source"
-     }
-    },
-    "required": [
-     "challenge",
-     "solution"
-    ],
-    "title": "CreateKeyRequest",
-    "type": "object"
-   },
    "CreatedShare": {
     "description": "A new share. The delete code is shown this once and stored only as a hash: keep it to delete the share.",
     "properties": {
@@ -632,57 +576,6 @@
      "expires_at"
     ],
     "title": "CreatedShare",
-    "type": "object"
-   },
-   "CreditsResponse": {
-    "description": "An account's balance.",
-    "properties": {
-     "address": {
-      "description": "The account: the wallet's address, or key:<id> for an API key.",
-      "title": "Address",
-      "type": "string"
-     },
-     "api_free_checks_remaining": {
-      "default": 0,
-      "description": "A developer pass's free deep checks: they count on POST /v1/check only (the API, the MCP server, the clients), not on /v1/analyze (the website, the extension, the phone app), so they aren't in checks_remaining. 0 for any other pass and for a wallet.",
-      "title": "Api Free Checks Remaining",
-      "type": "integer"
-     },
-     "balance_lamports": {
-      "description": "Deprecated: the same micro-dollar balance under its old name, kept for older clients.",
-      "title": "Balance Lamports",
-      "type": "integer"
-     },
-     "balance_usd_micros": {
-      "description": "The balance in micro-dollars (1 USD = 1,000,000).",
-      "title": "Balance Usd Micros",
-      "type": "integer"
-     },
-     "checks_remaining": {
-      "description": "Checks left: the balance in checks, plus free_checks_remaining (a developer pass's free checks are api_free_checks_remaining).",
-      "title": "Checks Remaining",
-      "type": "integer"
-     },
-     "free_checks_paused": {
-      "default": false,
-      "description": "Free deep checks are paused: the free pool, or the day's limit on it, is used up for today, or for a developer pass's (api_free_checks_remaining) today's budget (back at 00:00 UTC either way). Bought checks and quick checks work.",
-      "title": "Free Checks Paused",
-      "type": "boolean"
-     },
-     "free_checks_remaining": {
-      "default": 0,
-      "description": "For older store clients that check with a pass: the free deep checks this pass may still run this hour (included in checks_remaining), while it has no bought checks. New clients need no pass (GET /v1/pricing \u2192 free). 0 for a developer pass.",
-      "title": "Free Checks Remaining",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "address",
-     "balance_usd_micros",
-     "checks_remaining",
-     "balance_lamports"
-    ],
-    "title": "CreditsResponse",
     "type": "object"
    },
    "DeepCheck": {
@@ -825,155 +718,6 @@
     "title": "Email",
     "type": "object"
    },
-   "FiatCheckoutRequest": {
-    "description": "Which key to top up with how much.",
-    "properties": {
-     "amount": {
-      "anyOf": [
-       {
-        "exclusiveMinimum": 0.0,
-        "type": "number"
-       },
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The top-up before VAT, in the checkout's currency, at least /v1/pricing's topup.min_amount: floor(amount / price per check) checks plus the bonus tier's. The provider adds VAT/sales tax at checkout.",
-      "title": "Amount"
-     },
-     "checks": {
-      "anyOf": [
-       {
-        "exclusiveMinimum": 0.0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Deprecated (fixed packs are gone): the checks to buy, priced as checks \u00d7 the price of a check.",
-      "title": "Checks"
-     },
-     "currency": {
-      "anyOf": [
-       {
-        "enum": [
-         "usd",
-         "eur"
-        ],
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "usd or eur (Polar then offers iDEAL | Wero to Dutch buyers once they choose the Netherlands as billing country). Default: /v1/pricing's card_currency for this visitor (eur from the euro area), or the payment method's currency.",
-      "title": "Currency"
-     },
-     "key_id": {
-      "description": "The API key's id (or the key itself: only the id is used).",
-      "maxLength": 120,
-      "title": "Key Id",
-      "type": "string"
-     },
-     "payment_method": {
-      "default": "card",
-      "description": "card (default: the buyer picks their country on the provider's page), or a local method's id from /v1/pricing's local_payment_methods for the buyer's chosen country (e.g. wero: iDEAL | Wero, a EUR checkout with the Netherlands prefilled as billing country). A local method is charged in its own currency.",
-      "maxLength": 32,
-      "title": "Payment Method",
-      "type": "string"
-     }
-    },
-    "required": [
-     "key_id"
-    ],
-    "title": "FiatCheckoutRequest",
-    "type": "object"
-   },
-   "FiatCheckoutResponse": {
-    "description": "Where to send the buyer, and how to see the order paid when they come back.",
-    "properties": {
-     "checkout_id": {
-      "description": "Poll GET /v1/credits/fiat-checkouts/{checkout_id} (with the claim) for it.",
-      "title": "Checkout Id",
-      "type": "string"
-     },
-     "checkout_url": {
-      "title": "Checkout Url",
-      "type": "string"
-     },
-     "claim": {
-      "description": "Send as X-Unfret-Claim with that poll. Keep it in the buyer's browser (e.g. localStorage) across the provider's checkout; only its hash is stored, and it is never sent to the provider.",
-      "title": "Claim",
-      "type": "string"
-     },
-     "currency": {
-      "description": "The checkout's currency: usd or eur.",
-      "enum": [
-       "usd",
-       "eur"
-      ],
-      "title": "Currency",
-      "type": "string"
-     },
-     "payment_method": {
-      "description": "The checkout's method: the one asked for, or card if the provider refused it and the dollar card checkout was made instead.",
-      "title": "Payment Method",
-      "type": "string"
-     },
-     "provider": {
-      "title": "Provider",
-      "type": "string"
-     }
-    },
-    "required": [
-     "checkout_url",
-     "provider",
-     "currency",
-     "payment_method",
-     "checkout_id",
-     "claim"
-    ],
-    "title": "FiatCheckoutResponse",
-    "type": "object"
-   },
-   "FiatCheckoutStatusResponse": {
-    "description": "Whether a card checkout has been paid.",
-    "properties": {
-     "checks": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The checks the checkout buys.",
-      "title": "Checks"
-     },
-     "paid": {
-      "description": "True once the provider's webhook confirmed the payment and the key was credited.",
-      "title": "Paid",
-      "type": "boolean"
-     },
-     "reissued": {
-      "default": false,
-      "description": "True when the purchase was picked up in another browser (POST /v1/credits/fiat-checkouts/{checkout_id}/pass): the key this browser made for it was replaced and no longer works.",
-      "title": "Reissued",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "paid",
-     "checks"
-    ],
-    "title": "FiatCheckoutStatusResponse",
-    "type": "object"
-   },
    "FindingsCatalogue": {
     "description": "Every finding type a shopper can mark as missing in a \"Wrong result?\" report.",
     "properties": {
@@ -989,56 +733,6 @@
      "findings"
     ],
     "title": "FindingsCatalogue",
-    "type": "object"
-   },
-   "Flag": {
-    "description": "One factual signal and how much it contributed.",
-    "properties": {
-     "evidence": {
-      "title": "Evidence",
-      "type": "string"
-     },
-     "label": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A short human label for the signal.",
-      "title": "Label"
-     },
-     "severity": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "high, medium or low.",
-      "title": "Severity"
-     },
-     "type": {
-      "title": "Type",
-      "type": "string"
-     },
-     "weight": {
-      "description": "How much this signal matters (larger = more; high 1.0, medium 0.6, low 0.3).",
-      "minimum": 0.0,
-      "title": "Weight",
-      "type": "number"
-     }
-    },
-    "required": [
-     "type",
-     "evidence",
-     "weight"
-    ],
-    "title": "Flag",
     "type": "object"
    },
    "FreePause": {
@@ -1108,30 +802,6 @@
    "Healthy": {
     "description": "Response schema for the health check endpoint.",
     "properties": {
-     "base_hot_eth_wei": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "ETH on the Base hot wallet, for the sweeps' gas (with the operator token only)",
-      "title": "Base Hot Eth Wei"
-     },
-     "base_hot_usdc_units": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "USDC on the Base hot wallet, not yet swept to cold (with the operator token only)",
-      "title": "Base Hot Usdc Units"
-     },
      "commit": {
       "anyOf": [
        {
@@ -1144,7 +814,7 @@
       "description": "The git commit the running image was built from",
       "title": "Commit"
      },
-     "credits": {
+     "internal_api": {
       "anyOf": [
        {
         "type": "string"
@@ -1153,56 +823,8 @@
         "type": "null"
        }
       ],
-      "description": "Credits door: off, sign_in, ok (purchases on)",
-      "title": "Credits"
-     },
-     "fiat": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Card top-ups: off, or the provider (polar:production, \u2026)",
-      "title": "Fiat"
-     },
-     "hot_sol_lamports": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The x402 hot wallet's SOL (fee reserve)",
-      "title": "Hot Sol Lamports"
-     },
-     "hot_usdc_units": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Received USDC not yet swept to the cold wallet",
-      "title": "Hot Usdc Units"
-     },
-     "hot_wsol_lamports": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Received payments not yet swept to cold",
-      "title": "Hot Wsol Lamports"
+      "description": "The internal API for the B2B service: on, or off (no internal token)",
+      "title": "Internal Api"
      },
      "model_version": {
       "anyOf": [
@@ -1225,7 +847,7 @@
         "type": "null"
        }
       ],
-      "description": "The scorer the x402 quick tier runs",
+      "description": "The scorer the quick tier runs",
       "title": "Quick Model Version"
      },
      "status": {
@@ -1239,58 +861,6 @@
       "description": "The version of the API",
       "title": "Version",
       "type": "string"
-     },
-     "x402": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Pay-per-check status: ok, off, low_balance, \u2026",
-      "title": "X402"
-     },
-     "x402_alert_count": {
-      "default": 0,
-      "description": "How many x402 alerts are raised",
-      "title": "X402 Alert Count",
-      "type": "integer"
-     },
-     "x402_alerts": {
-      "description": "sweep_failing, fee_reserve_low, \u2026 (with the operator token only)",
-      "items": {
-       "type": "string"
-      },
-      "title": "X402 Alerts",
-      "type": "array"
-     },
-     "x402_base": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Pay-per-check on Base: ok, off, mainnet_refused, \u2026",
-      "title": "X402 Base"
-     },
-     "x402_base_alert_count": {
-      "default": 0,
-      "description": "How many x402-on-Base alerts are raised",
-      "title": "X402 Base Alert Count",
-      "type": "integer"
-     },
-     "x402_base_alerts": {
-      "description": "fee_reserve_low, outflow_to_non_cold, \u2026 (with the operator token only)",
-      "items": {
-       "type": "string"
-      },
-      "title": "X402 Base Alerts",
-      "type": "array"
      }
     },
     "title": "Healthy",
@@ -1318,56 +888,6 @@
      "text"
     ],
     "title": "Incomplete",
-    "type": "object"
-   },
-   "KeyResponse": {
-    "description": "A key and its recovery code: shown this once, stored only as hashes. Save both.",
-    "properties": {
-     "account": {
-      "description": "The ledger account, key:<id>.",
-      "title": "Account",
-      "type": "string"
-     },
-     "balance_usd_micros": {
-      "title": "Balance Usd Micros",
-      "type": "integer"
-     },
-     "developer": {
-      "default": false,
-      "description": "A developer pass: its free_checks count on POST /v1/check only (the API, the MCP server, the clients), not on /v1/analyze (the website, the extension, the phone app).",
-      "title": "Developer",
-      "type": "boolean"
-     },
-     "free_checks": {
-      "default": 0,
-      "description": "Free deep checks on this pass (spent before its balance).",
-      "title": "Free Checks",
-      "type": "integer"
-     },
-     "key": {
-      "description": "Send as Authorization: Bearer <key>.",
-      "title": "Key",
-      "type": "string"
-     },
-     "key_id": {
-      "description": "The public id: name it to top up the key (memos, checkout).",
-      "title": "Key Id",
-      "type": "string"
-     },
-     "recovery_code": {
-      "description": "Gets a new key (and a new code) with the same balance if the key is lost.",
-      "title": "Recovery Code",
-      "type": "string"
-     }
-    },
-    "required": [
-     "key_id",
-     "key",
-     "recovery_code",
-     "account",
-     "balance_usd_micros"
-    ],
-    "title": "KeyResponse",
     "type": "object"
    },
    "LabelRequest": {
@@ -1442,7 +962,7 @@
      "verdict": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/Verdict-Input"
+        "$ref": "#/components/schemas/Verdict"
        },
        {
         "type": "null"
@@ -1768,37 +1288,6 @@
     "title": "ListingDetails",
     "type": "object"
    },
-   "MoveFreeChecksRequest": {
-    "description": "Where to put this pass's free checks.",
-    "properties": {
-     "to_key_id": {
-      "description": "The id of the pass to move them to (or the whole pass).",
-      "maxLength": 100,
-      "title": "To Key Id",
-      "type": "string"
-     }
-    },
-    "required": [
-     "to_key_id"
-    ],
-    "title": "MoveFreeChecksRequest",
-    "type": "object"
-   },
-   "MoveFreeChecksResponse": {
-    "description": "What moved.",
-    "properties": {
-     "moved": {
-      "description": "Free checks moved (0 when there were none, no such pass, or either is a developer pass).",
-      "title": "Moved",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "moved"
-    ],
-    "title": "MoveFreeChecksResponse",
-    "type": "object"
-   },
    "NextStep": {
     "description": "The one thing the card suggests doing next.",
     "properties": {
@@ -1817,50 +1306,6 @@
      "text"
     ],
     "title": "NextStep",
-    "type": "object"
-   },
-   "NonceResponse": {
-    "description": "The fields a wallet signs (Wallet Standard ``solana:signIn`` input).",
-    "properties": {
-     "domain": {
-      "title": "Domain",
-      "type": "string"
-     },
-     "expiration_time": {
-      "title": "Expiration Time",
-      "type": "string"
-     },
-     "issued_at": {
-      "title": "Issued At",
-      "type": "string"
-     },
-     "nonce": {
-      "title": "Nonce",
-      "type": "string"
-     },
-     "statement": {
-      "title": "Statement",
-      "type": "string"
-     },
-     "uri": {
-      "title": "Uri",
-      "type": "string"
-     },
-     "version": {
-      "title": "Version",
-      "type": "string"
-     }
-    },
-    "required": [
-     "domain",
-     "uri",
-     "statement",
-     "nonce",
-     "issued_at",
-     "expiration_time",
-     "version"
-    ],
-    "title": "NonceResponse",
     "type": "object"
    },
    "Objection": {
@@ -2419,54 +1864,6 @@
     "title": "PageFacts",
     "type": "object"
    },
-   "PairInfoResponse": {
-    "description": "What the phone page shows: the code to compare and when the pairing expires.",
-    "properties": {
-     "confirm_code": {
-      "title": "Confirm Code",
-      "type": "string"
-     },
-     "expires_at": {
-      "title": "Expires At",
-      "type": "string"
-     }
-    },
-    "required": [
-     "confirm_code",
-     "expires_at"
-    ],
-    "title": "PairInfoResponse",
-    "type": "object"
-   },
-   "PairResponse": {
-    "description": "A new phone pairing, for the extension to show as a QR code.",
-    "properties": {
-     "confirm_code": {
-      "title": "Confirm Code",
-      "type": "string"
-     },
-     "connect_url": {
-      "title": "Connect Url",
-      "type": "string"
-     },
-     "expires_at": {
-      "title": "Expires At",
-      "type": "string"
-     },
-     "pair_id": {
-      "title": "Pair Id",
-      "type": "string"
-     }
-    },
-    "required": [
-     "pair_id",
-     "confirm_code",
-     "connect_url",
-     "expires_at"
-    ],
-    "title": "PairResponse",
-    "type": "object"
-   },
    "Phone": {
     "description": "A phone number the business publishes (``tel:`` links, contact areas, structured data).",
     "properties": {
@@ -2562,194 +1959,6 @@
     "title": "ProofOfWork",
     "type": "object"
    },
-   "PurchaseRequest": {
-    "description": "How much, for whom, paid how, from where.",
-    "properties": {
-     "address": {
-      "description": "The paying wallet (base58), which signs and sends the transfer.",
-      "maxLength": 64,
-      "title": "Address",
-      "type": "string"
-     },
-     "amount": {
-      "anyOf": [
-       {
-        "exclusiveMinimum": 0.0,
-        "type": "number"
-       },
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The top-up in US dollars before VAT, at least /v1/pricing's topup.min_amount: it buys floor(amount / price per check) checks plus the bonus tier's; VAT for the country is added on top.",
-      "title": "Amount"
-     },
-     "beneficiary": {
-      "anyOf": [
-       {
-        "maxLength": 64,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The wallet that gets the credits (defaults to address), e.g. a member key when a smart-wallet vault pays.",
-      "title": "Beneficiary"
-     },
-     "checks": {
-      "anyOf": [
-       {
-        "exclusiveMinimum": 0.0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Deprecated (fixed packs are gone): the checks to buy, priced as checks \u00d7 the price of a check.",
-      "title": "Checks"
-     },
-     "country": {
-      "description": "The buyer's country (ISO 3166 alpha-2), for VAT. The checkout prefills it from where the request comes from; the buyer can change it.",
-      "maxLength": 2,
-      "minLength": 2,
-      "title": "Country",
-      "type": "string"
-     },
-     "currency": {
-      "default": "SOL",
-      "description": "Pay in SOL or USDC.",
-      "enum": [
-       "SOL",
-       "USDC"
-      ],
-      "title": "Currency",
-      "type": "string"
-     },
-     "key_id": {
-      "anyOf": [
-       {
-        "maxLength": 120,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Top up this API key instead (its id, or the key itself: only the id is used).",
-      "title": "Key Id"
-     }
-    },
-    "required": [
-     "address",
-     "country"
-    ],
-    "title": "PurchaseRequest",
-    "type": "object"
-   },
-   "PurchaseResponse": {
-    "description": "The unsigned transfer for the buyer's wallet, and the same request as a Solana Pay link.",
-    "properties": {
-     "amount": {
-      "description": "The amount in the currency's base units (VAT included).",
-      "title": "Amount",
-      "type": "integer"
-     },
-     "checks": {
-      "title": "Checks",
-      "type": "integer"
-     },
-     "currency": {
-      "enum": [
-       "SOL",
-       "USDC"
-      ],
-      "title": "Currency",
-      "type": "string"
-     },
-     "hot_wallet": {
-      "title": "Hot Wallet",
-      "type": "string"
-     },
-     "lamports": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The amount for SOL purchases (backward compatible).",
-      "title": "Lamports"
-     },
-     "mint": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The token mint for USDC purchases.",
-      "title": "Mint"
-     },
-     "price": {
-      "$ref": "#/components/schemas/VatBreakdown"
-     },
-     "quote_id": {
-      "description": "The purchase's quote: poll GET /v1/credits/quotes/{quote_id} to see it paid.",
-      "title": "Quote Id",
-      "type": "string"
-     },
-     "solana_pay_url": {
-      "title": "Solana Pay Url",
-      "type": "string"
-     },
-     "transaction": {
-      "title": "Transaction",
-      "type": "string"
-     }
-    },
-    "required": [
-     "transaction",
-     "currency",
-     "amount",
-     "hot_wallet",
-     "solana_pay_url",
-     "checks",
-     "price",
-     "quote_id"
-    ],
-    "title": "PurchaseResponse",
-    "type": "object"
-   },
-   "QuoteStatusResponse": {
-    "description": "Whether a purchase's payment has been credited.",
-    "properties": {
-     "checks": {
-      "description": "The checks the quote buys (with its bonus).",
-      "title": "Checks",
-      "type": "integer"
-     },
-     "paid": {
-      "description": "True once a payment naming this quote has been credited.",
-      "title": "Paid",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "paid",
-     "checks"
-    ],
-    "title": "QuoteStatusResponse",
-    "type": "object"
-   },
    "Reason": {
     "description": "Something that lowered the score, for a shopper.",
     "properties": {
@@ -2826,73 +2035,6 @@
     "title": "Reason",
     "type": "object"
    },
-   "RecoverRequest": {
-    "description": "A recovery code.",
-    "properties": {
-     "recovery_code": {
-      "maxLength": 100,
-      "title": "Recovery Code",
-      "type": "string"
-     }
-    },
-    "required": [
-     "recovery_code"
-    ],
-    "title": "RecoverRequest",
-    "type": "object"
-   },
-   "ReissuedPassResponse": {
-    "description": "A card purchase picked up in another browser: a fresh pass (API key) for it, shown this once.",
-    "properties": {
-     "account": {
-      "description": "The ledger account, key:<id>.",
-      "title": "Account",
-      "type": "string"
-     },
-     "checks": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The pack size the checkout paid for.",
-      "title": "Checks"
-     },
-     "checks_remaining": {
-      "description": "The key's balance in checks.",
-      "title": "Checks Remaining",
-      "type": "integer"
-     },
-     "key": {
-      "description": "The new key (the pass). Send as Authorization: Bearer <key>.",
-      "title": "Key",
-      "type": "string"
-     },
-     "key_id": {
-      "description": "The key's public id (unchanged).",
-      "title": "Key Id",
-      "type": "string"
-     },
-     "recovery_code": {
-      "description": "The new recovery code (the backup code).",
-      "title": "Recovery Code",
-      "type": "string"
-     }
-    },
-    "required": [
-     "key_id",
-     "key",
-     "recovery_code",
-     "account",
-     "checks",
-     "checks_remaining"
-    ],
-    "title": "ReissuedPassResponse",
-    "type": "object"
-   },
    "ReportRequest": {
     "description": "A wrong result, sent back with the check it came from (the older form of ``POST /v1/labels``).",
     "properties": {
@@ -2938,7 +2080,7 @@
      "verdict": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/Verdict-Input"
+        "$ref": "#/components/schemas/Verdict"
        },
        {
         "type": "null"
@@ -3413,30 +2555,6 @@
     "title": "SellerProfile",
     "type": "object"
    },
-   "SessionResponse": {
-    "description": "A session for a wallet.",
-    "properties": {
-     "address": {
-      "title": "Address",
-      "type": "string"
-     },
-     "expires_at": {
-      "title": "Expires At",
-      "type": "string"
-     },
-     "token": {
-      "title": "Token",
-      "type": "string"
-     }
-    },
-    "required": [
-     "token",
-     "address",
-     "expires_at"
-    ],
-    "title": "SessionResponse",
-    "type": "object"
-   },
    "SharePreview": {
     "description": "Exactly what a share makes public.",
     "properties": {
@@ -3575,7 +2693,7 @@
      "verdict": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/Verdict-Input"
+        "$ref": "#/components/schemas/Verdict"
        },
        {
         "type": "null"
@@ -3730,100 +2848,6 @@
      }
     },
     "title": "Testimonial",
-    "type": "object"
-   },
-   "TopupQuote": {
-    "description": "What an amount buys, and what it costs with VAT, for the checkout to show before anyone pays.",
-    "properties": {
-     "amount": {
-      "description": "Before VAT, in the currency.",
-      "title": "Amount",
-      "type": "string"
-     },
-     "base_checks": {
-      "title": "Base Checks",
-      "type": "integer"
-     },
-     "bonus_checks": {
-      "title": "Bonus Checks",
-      "type": "integer"
-     },
-     "bonus_pct": {
-      "title": "Bonus Pct",
-      "type": "integer"
-     },
-     "checks": {
-      "description": "All the checks it buys: floor(amount / price per check) plus the bonus.",
-      "title": "Checks",
-      "type": "integer"
-     },
-     "currency": {
-      "enum": [
-       "usd",
-       "eur"
-      ],
-      "title": "Currency",
-      "type": "string"
-     },
-     "label": {
-      "description": "E.g. \"\u20ac100.00 \u2192 1,150 checks (incl. 150 bonus) \u00b7 \u20ac121.00 incl. 21% VAT (NL)\".",
-      "title": "Label",
-      "type": "string"
-     },
-     "min_amount": {
-      "title": "Min Amount",
-      "type": "string"
-     },
-     "total": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Amount plus VAT, in the currency (null while the VAT isn't known).",
-      "title": "Total"
-     },
-     "vat": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Vat"
-     },
-     "vat_pct": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The VAT added at checkout for this country (null: unknown country, or outside the EU for a card, where the provider may add sales tax).",
-      "title": "Vat Pct"
-     }
-    },
-    "required": [
-     "currency",
-     "amount",
-     "checks",
-     "base_checks",
-     "bonus_checks",
-     "bonus_pct",
-     "vat_pct",
-     "vat",
-     "total",
-     "label",
-     "min_amount"
-    ],
-    "title": "TopupQuote",
     "type": "object"
    },
    "ValidationError": {
@@ -4025,49 +3049,7 @@
     "title": "Variants",
     "type": "object"
    },
-   "VatBreakdown": {
-    "description": "What the buyer pays, in dollars, and why.",
-    "properties": {
-     "country": {
-      "title": "Country",
-      "type": "string"
-     },
-     "net_usd_micros": {
-      "description": "The price less its VAT (the VAT is worked out of the price).",
-      "title": "Net Usd Micros",
-      "type": "integer"
-     },
-     "total_usd": {
-      "title": "Total Usd",
-      "type": "string"
-     },
-     "total_usd_micros": {
-      "description": "What is charged: the amount before VAT plus the VAT for the country.",
-      "title": "Total Usd Micros",
-      "type": "integer"
-     },
-     "vat_rate_pct": {
-      "title": "Vat Rate Pct",
-      "type": "string"
-     },
-     "vat_usd_micros": {
-      "description": "The VAT included in the price (zero outside the EU).",
-      "title": "Vat Usd Micros",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "country",
-     "vat_rate_pct",
-     "net_usd_micros",
-     "vat_usd_micros",
-     "total_usd_micros",
-     "total_usd"
-    ],
-    "title": "VatBreakdown",
-    "type": "object"
-   },
-   "Verdict-Input": {
+   "Verdict": {
     "description": "The shopper-facing result of an analysis.",
     "properties": {
      "band": {
@@ -4194,420 +3176,6 @@
      "band",
      "label",
      "headline"
-    ],
-    "title": "Verdict",
-    "type": "object"
-   },
-   "VerifyRequest": {
-    "description": "A signed sign-in message.",
-    "properties": {
-     "address": {
-      "description": "The wallet's public key (base58).",
-      "maxLength": 64,
-      "title": "Address",
-      "type": "string"
-     },
-     "pair_id": {
-      "anyOf": [
-       {
-        "maxLength": 64,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Attach the session to this phone pairing (sign-in on a phone).",
-      "title": "Pair Id"
-     },
-     "signature": {
-      "description": "The ed25519 signature (base64).",
-      "maxLength": 128,
-      "title": "Signature",
-      "type": "string"
-     },
-     "signed_message": {
-      "description": "The exact bytes the wallet signed (base64).",
-      "maxLength": 4096,
-      "title": "Signed Message",
-      "type": "string"
-     }
-    },
-    "required": [
-     "address",
-     "signed_message",
-     "signature"
-    ],
-    "title": "VerifyRequest",
-    "type": "object"
-   },
-   "unfret__routes__keys__ChallengeResponse": {
-    "description": "A proof-of-work challenge for creating a key.",
-    "properties": {
-     "bits": {
-      "description": "Find a solution with SHA-256(challenge + ':' + solution) starting with this many zero bits (solution: at most 32 characters, e.g. a decimal counter).",
-      "title": "Bits",
-      "type": "integer"
-     },
-     "challenge": {
-      "title": "Challenge",
-      "type": "string"
-     },
-     "developer": {
-      "default": false,
-      "description": "A challenge for a developer pass (asked with ?developer=true): harder, and the only kind POST /v1/keys with \"developer\": true accepts.",
-      "title": "Developer",
-      "type": "boolean"
-     },
-     "expires_at": {
-      "title": "Expires At",
-      "type": "number"
-     }
-    },
-    "required": [
-     "challenge",
-     "bits",
-     "expires_at"
-    ],
-    "title": "ChallengeResponse",
-    "type": "object"
-   },
-   "unfret__schemas__responses__ChallengeResponse": {
-    "description": "A proof-of-work challenge for a free deep check (``GET /v1/analyze/challenge``).",
-    "properties": {
-     "bits": {
-      "description": "Find a solution with SHA-256(challenge + ':' + solution) starting with this many zero bits (solution: at most 32 characters, e.g. a decimal counter).",
-      "title": "Bits",
-      "type": "integer"
-     },
-     "challenge": {
-      "title": "Challenge",
-      "type": "string"
-     },
-     "expires_at": {
-      "description": "Unix seconds; the challenge works once, until then.",
-      "title": "Expires At",
-      "type": "number"
-     },
-     "pause": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/FreePause"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "While paused: why, until when, and what to show."
-     },
-     "paused": {
-      "default": false,
-      "description": "Free deep checks are paused (the free LLM budget, for today): don't solve this, show pause.",
-      "title": "Paused",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "challenge",
-     "bits",
-     "expires_at"
-    ],
-    "title": "ChallengeResponse",
-    "type": "object"
-   },
-   "unfret__shopper__Verdict": {
-    "description": "The shopper-facing result of an analysis.",
-    "properties": {
-     "band": {
-      "description": "Deprecated in favour of risk.level (kept until every client reads the level): reliable, concerns, careful or junk_or_scam.",
-      "enum": [
-       "reliable",
-       "concerns",
-       "careful",
-       "junk_or_scam"
-      ],
-      "title": "Band",
-      "type": "string"
-     },
-     "checklist": {
-      "description": "What was checked, area by area (the result card's checklist).",
-      "items": {
-       "$ref": "#/components/schemas/CheckItem"
-      },
-      "title": "Checklist",
-      "type": "array"
-     },
-     "checks_run": {
-      "anyOf": [
-       {
-        "minimum": 0.0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How many separate checks ran on this page and had something to check.",
-      "title": "Checks Run"
-     },
-     "deep_check": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/DeepCheck"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Quick results only: whether a deep check of this page is worth it and what it would add."
-     },
-     "headline": {
-      "description": "One plain sentence explaining the verdict.",
-      "title": "Headline",
-      "type": "string"
-     },
-     "incomplete": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Incomplete"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Part of the check didn't finish, so the verdict may be milder than it should be (the result's assessment is degraded)."
-     },
-     "label": {
-      "description": "The band in words.",
-      "title": "Label",
-      "type": "string"
-     },
-     "language": {
-      "default": "en",
-      "description": "Always en (kept for clients that read it).",
-      "title": "Language",
-      "type": "string"
-     },
-     "next_step": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/NextStep"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "One suggested next step."
-     },
-     "positives": {
-      "items": {
-       "$ref": "#/components/schemas/Positive"
-      },
-      "maxItems": 3,
-      "title": "Positives",
-      "type": "array"
-     },
-     "reasons": {
-      "items": {
-       "$ref": "#/components/schemas/Reason"
-      },
-      "maxItems": 3,
-      "title": "Reasons",
-      "type": "array"
-     },
-     "risk": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Risk"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The overall risk level (0 none, then 1 \u2026 4: higher is worse) and why: the findings behind it, ordered by level, and the combining or protection step when one applied."
-     },
-     "same_product": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/SameProduct"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A likely same product on another shop, shown first (with both photos)."
-     }
-    },
-    "required": [
-     "band",
-     "label",
-     "headline"
-    ],
-    "title": "Verdict",
-    "type": "object"
-   },
-   "unfret__verdict__Verdict": {
-    "description": "The response of ``POST /v1/check``.",
-    "properties": {
-     "action": {
-      "description": "\"warn\" means: ask your human before buying.",
-      "enum": [
-       "allow",
-       "warn",
-       "block"
-      ],
-      "title": "Action",
-      "type": "string"
-     },
-     "assessed": {
-      "default": true,
-      "description": "False when the page couldn't be assessed (not a product page): risk_score is null.",
-      "title": "Assessed",
-      "type": "boolean"
-     },
-     "band": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "reliable, concerns, careful or junk_or_scam: the same verdict a shopper sees, in words \"Looks fine\", \"Worth a look\", \"Think twice\" or \"Serious concerns\".",
-      "title": "Band"
-     },
-     "cached": {
-      "default": false,
-      "title": "Cached",
-      "type": "boolean"
-     },
-     "checked_at": {
-      "format": "date-time",
-      "title": "Checked At",
-      "type": "string"
-     },
-     "confidence": {
-      "maximum": 1.0,
-      "minimum": 0.0,
-      "title": "Confidence",
-      "type": "number"
-     },
-     "deep_check": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/DeepCheck"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Quick answers only: whether a deep check of this page is worth its price (suggested), what it would add here (adds) and why (reason). Not suggested at Serious concerns, on a big marketplace's own listing that looks fine, or when a deep check would add nothing for this page."
-     },
-     "flags": {
-      "items": {
-       "$ref": "#/components/schemas/Flag"
-      },
-      "title": "Flags",
-      "type": "array"
-     },
-     "model_version": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The scorer model that set risk_score, if any.",
-      "title": "Model Version"
-     },
-     "page_type": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "aggregate_listing (marketplace), storefront, article or non_product; while the expansion classes are on, also p2p_listing (a private seller's ad), service_listing or service_site (service providers).",
-      "title": "Page Type"
-     },
-     "policy_applied": {
-      "enum": [
-       "strict",
-       "balanced",
-       "lenient"
-      ],
-      "title": "Policy Applied",
-      "type": "string"
-     },
-     "risk": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Risk"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The overall risk level, higher is worse: 0 (no concerns found), 1 (pressure and tricks), 2 (may cost more than it's worth), 3 (may not work as described), 4 (may not arrive, or may not be safe), with the findings behind it and the combining or protection step. Replaces band once clients read it."
-     },
-     "risk_score": {
-      "anyOf": [
-       {
-        "maximum": 1.0,
-        "minimum": 0.0,
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "0 = no concerns, 1 = clear risk; null if not assessed.",
-      "title": "Risk Score"
-     },
-     "source": {
-      "default": "analysis",
-      "description": "\"fingerprint\": the answer of a full analysis of this listing in the last day, served again because the shop hasn't changed since.",
-      "enum": [
-       "analysis",
-       "fingerprint"
-      ],
-      "title": "Source",
-      "type": "string"
-     },
-     "summary": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "One plain sentence for the human you're buying for.",
-      "title": "Summary"
-     },
-     "tier": {
-      "enum": [
-       "quick",
-       "deep"
-      ],
-      "title": "Tier",
-      "type": "string"
-     }
-    },
-    "required": [
-     "action",
-     "risk_score",
-     "confidence",
-     "flags",
-     "policy_applied",
-     "tier",
-     "checked_at"
     ],
     "title": "Verdict",
     "type": "object"
@@ -4618,7 +3186,7 @@
   "contact": {
    "email": "hello@unfret.net"
   },
-  "description": "Scam, dropshipping and dark-pattern signals for a web shop, a marketplace listing, a second-hand ad or a service provider's site. Three ways in, all in the [developer guide](/developers): the MCP server (`/mcp`, or `uvx unfret-mcp`); `POST /v1/check` with an Unfret pass as `Authorization: Bearer ufk_\u2026` (a developer pass from `GET /v1/keys/challenge?developer=true` and `POST /v1/keys`); or `POST /v1/check` paid per call over x402, with no account (`/.well-known/x402`). For agents: `/llms.txt`.",
+  "description": "Scam, dropshipping and dark-pattern signals for a web shop, a marketplace listing, a second-hand ad or a service provider's site, free for shoppers: `POST /v1/analyze` (a deep check with a proof of work from `GET /v1/analyze/challenge`). For developers and agents (passes, x402, MCP): the [developer guide](/developers).",
   "title": "Unfret API",
   "version": "<version>"
  },
@@ -4626,7 +3194,7 @@
  "paths": {
   "/v1/analyze": {
    "post": {
-    "description": "Analyse a product web page: free for shoppers, or paid from a pass's bought checks.\n\nPasses the page (client-supplied facts and/or HTML or cleaned text) through the graph, which extracts the\nfacts, runs the cheap skills in parallel, lets the triage decide on expensive ones, then synthesises a\nreliability score, an explanation and the shopper verdict (in English).\n\n**Free (shoppers: the extension, the app, the link checker).** Send no ``Authorization``. ``\"tier\": \"quick\"``\n(rules only) needs nothing else, a few a minute. A deep check (the default tier) needs a solved challenge from\n``GET /v1/analyze/challenge`` as ``proof_of_work`` (428 ``PROOF_OF_WORK_REQUIRED`` without one, 400\n``BAD_CHALLENGE`` for a bad one), at most ``free_deep_checks_per_ip_per_hour`` per network (429\n``TOO_MANY_REQUESTS``). Once the free pool (or the day's limit on it) is used up, free deep checks are refused\nwith 429 ``FREE_CHECKS_PAUSED`` (``metadata``: ``reason`` ``spend_ceiling``, ``scope`` ``day``, ``retry_after_s``,\n``quick_checks``, ``message_key`` ``free_checks_run_on_donations``, ``donate_url``) until 00:00 UTC. Nothing ties a\nfree check to anyone: it carries no ``report_token``.\n\n**Paid (a pass or wallet with bought checks).** ``Authorization: Bearer ufk_\u2026`` (or a wallet's session): a deep\ncheck uses one bought check, taken up front and given back when the page can't be analysed (score -1) or the\nanalysis fails. A pass without bought checks is not used: its deep check is a free one (needs ``proof_of_work``).\nThe same input analysed again within the hour costs a paying account a check like a fresh analysis, except for\nthe account that already paid for that page within the hour.\n\nNothing about the page or the result is stored; the ``report_token`` (a paying account's or a quick check's with\nan account) lets the caller report a wrong result later (``POST /v1/reports``); the ``share_token`` lets anyone\nwho has the result make it public as a link (``POST /v1/shares``, without any account).\n\nA request with only a ``url`` has the server fetch the page first (the web link checker). A page it can't check\nthat way is answered with a free 422: ``PAGE_UNAVAILABLE`` (couldn't be fetched), ``PAGE_BLOCKED`` (the shop\nrefuses automatic visitors, or answered with a bot check), ``PAGE_TOO_THIN`` (an empty shell that needs a\nbrowser) or ``INVALID_URL``.\n\n:param body: The request body containing the page content and flags.\n:param request: The FastAPI request (used to access the compiled graph).\n:param account: The account (injected by optional_account), or ``None`` without ``Authorization`` (only a quick\n    check may do without one).\n:return: Reliability score (0\u2013100), explanation, verdict, the scorer's assessment, the balance left, a report\n    token and a share token.\n:raises InternalServerError: If the graph fails.\n:raises GatewayTimeoutError: If the analysis takes longer than ``analysis_timeout_s``.\n:raises asyncio.CancelledError: If the client hung up (after the refund).",
+    "description": "Analyse a product web page, free for shoppers.\n\nPasses the page (client-supplied facts and/or HTML or cleaned text) through the graph, which extracts the\nfacts, runs the cheap skills in parallel, lets the triage decide on expensive ones, then synthesises a\nreliability score, an explanation and the shopper verdict (in English).\n\n**Free (shoppers: the extension, the app, the link checker).** Send no ``Authorization``. ``\"tier\": \"quick\"``\n(rules only) needs nothing else, a few a minute. A deep check (the default tier) needs a solved challenge from\n``GET /v1/analyze/challenge`` as ``proof_of_work`` (428 ``PROOF_OF_WORK_REQUIRED`` without one, 400\n``BAD_CHALLENGE`` for a bad one), at most ``free_deep_checks_per_ip_per_hour`` per network (429\n``TOO_MANY_REQUESTS``). Once the free pool (or the day's limit on it) is used up, free deep checks are refused\nwith 429 ``FREE_CHECKS_PAUSED`` (``metadata``: ``reason`` ``spend_ceiling``, ``scope`` ``day``, ``retry_after_s``,\n``quick_checks``, ``message_key`` ``free_checks_run_on_donations``, ``donate_url``) until 00:00 UTC. Nothing ties a\nfree check to anyone: it carries no ``report_token``.\n\n**Older store clients** send a pass (``Authorization: Bearer ufk_\u2026``) instead of a proof of work: a few deep checks\nan hour per pass (429 ``TOO_MANY_REQUESTS`` past them), free like any other. A pass is never charged here: bought\nchecks are for ``POST /v1/check`` (the B2B service).\n\nNothing about the page or the result is stored; the ``report_token`` (a quick check's sent with\nan account) lets the caller report a wrong result later (``POST /v1/reports``); the ``share_token`` lets anyone\nwho has the result make it public as a link (``POST /v1/shares``, without any account).\n\nA request with only a ``url`` has the server fetch the page first (the web link checker). A page it can't check\nthat way is answered with a free 422: ``PAGE_UNAVAILABLE`` (couldn't be fetched), ``PAGE_BLOCKED`` (the shop\nrefuses automatic visitors, or answered with a bot check), ``PAGE_TOO_THIN`` (an empty shell that needs a\nbrowser) or ``INVALID_URL``.\n\n:param body: The request body containing the page content and flags.\n:param request: The FastAPI request (used to access the compiled graph).\n:param account: The account (injected by optional_account), or ``None`` without ``Authorization`` (only a quick\n    check may do without one).\n:return: Reliability score (0\u2013100), explanation, verdict, the scorer's assessment, the balance left, a report\n    token and a share token.\n:raises InternalServerError: If the graph fails.\n:raises GatewayTimeoutError: If the analysis takes longer than ``analysis_timeout_s``.\n:raises asyncio.CancelledError: If the client hung up (after the refund).",
     "operationId": "analyze_page_v1_analyze_post",
     "requestBody": {
      "content": {
@@ -4675,7 +3243,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/unfret__schemas__responses__ChallengeResponse"
+         "$ref": "#/components/schemas/ChallengeResponse"
         }
        }
       },
@@ -4723,210 +3291,6 @@
     ]
    }
   },
-  "/v1/auth/nonce": {
-   "get": {
-    "description": "Start a sign-in: a fresh, short-lived nonce and the message fields to sign.\n\nWith ``pair`` (a phone pairing), the statement names the pairing's confirmation code, and ``/verify`` only\naccepts that exact statement for that pairing.\n\n:param request: The incoming request.\n:param pair: The phone pairing id, when signing in on a phone for a desktop extension.\n:return: The sign-in input.",
-    "operationId": "nonce_v1_auth_nonce_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "pair",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "maxLength": 64,
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Pair"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/NonceResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Nonce",
-    "tags": [
-     "Sign-in"
-    ]
-   }
-  },
-  "/v1/auth/pair": {
-   "post": {
-    "description": "Start a phone sign-in for the extension: a pairing id, its confirmation code and the URL to open on the phone.\n\nThe pairing lives five minutes in memory. The extension shows ``connect_url`` as a QR code and the code next to\nit, then polls ``GET /v1/auth/pair/{pair_id}``.\n\n:param request: The incoming request.\n:return: The pairing.\n:raises TooManyRequestsError: If this visitor started too many pairings (or the server holds too many).",
-    "operationId": "start_pairing_v1_auth_pair_post",
-    "responses": {
-     "201": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/PairResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Start Pairing",
-    "tags": [
-     "Sign-in"
-    ]
-   }
-  },
-  "/v1/auth/pair/{pair_id}": {
-   "get": {
-    "description": "The extension's poll: the session once the phone has signed in (handed over exactly once).\n\n:param pair_id: The pairing id.\n:param request: The incoming request.\n:return: 200 with the session (then the pairing is gone), or 202 while waiting.\n:raises GoneError: If the pairing expired before anyone signed in.\n:raises NotFoundError: If the pairing is unknown (or its session was already collected).",
-    "operationId": "collect_pairing_v1_auth_pair__pair_id__get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "pair_id",
-      "required": true,
-      "schema": {
-       "title": "Pair Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SessionResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "202": {
-      "description": "Not signed in yet"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Collect Pairing",
-    "tags": [
-     "Sign-in"
-    ]
-   }
-  },
-  "/v1/auth/pair/{pair_id}/info": {
-   "get": {
-    "description": "What the phone shows before signing: the confirmation code to compare with the computer's screen.\n\n:param pair_id: The pairing id from the connect URL.\n:param request: The incoming request.\n:return: The code and the pairing's expiry.",
-    "operationId": "pairing_info_v1_auth_pair__pair_id__info_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "pair_id",
-      "required": true,
-      "schema": {
-       "title": "Pair Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/PairInfoResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Pairing Info",
-    "tags": [
-     "Sign-in"
-    ]
-   }
-  },
-  "/v1/auth/verify": {
-   "post": {
-    "description": "Finish a sign-in: check the signed message and return a session token.\n\nThe signature only proves control of the wallet; it grants no spending rights. A new wallet starts at\nzero checks.\n\n:param body: The signed message.\n:param request: The incoming request.\n:return: The session.\n:raises UnauthorizedError: If the message or signature is not acceptable.",
-    "operationId": "verify_v1_auth_verify_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/VerifyRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/SessionResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Verify",
-    "tags": [
-     "Sign-in"
-    ]
-   }
-  },
   "/v1/catalogue/findings": {
    "get": {
     "description": "The finding types a shopper can mark as missing in \"Wrong result?\", with a title and a default level.\n\nPublic and cacheable (a day): it changes only with a server release. Ordered by level, worst first.\n\n:param response: The response (for its caching header).\n:return: The catalogue.",
@@ -4947,69 +3311,6 @@
     "tags": [
      "Labels"
     ]
-   }
-  },
-  "/v1/check": {
-   "post": {
-    "description": "Check a store or product page for scam, dropshipping and dark-pattern signals, with an Unfret pass or x402.\n\n**With a pass** (``Authorization: Bearer ufk_\u2026``; a developer pass from ``GET /v1/keys/challenge?developer=true``\nand ``POST /v1/keys``): a deep check uses one of the pass's checks, free ones first; a quick check is free. The\nverdict adds ``charged``, ``free_check``, ``balance_usd_micros`` and ``free_checks_left``. **With x402** (no\naccount): without a payment or a pass the answer is 402 with the options in ``PAYMENT-REQUIRED`` (USDC and wSOL on\nSolana, and USDC on Base where it is on: ``/.well-known/x402`` lists them); pay one and send the request again\nwith ``PAYMENT-SIGNATURE``. Retrying with the same payment returns the same answer (for 15 minutes) and is never\ncharged twice. The 402 comes whatever the body; the body is validated (422) only with a payment or a pass. Every\nerror is JSON with ``detail`` and ``error_code`` (``/llms.txt`` lists them, and whether each was charged).\n\n:param body: URL, optional page HTML, tier and policy.\n:param request: The incoming request (payment header or pass, app state).\n:return: The verdict, or an x402 payment-required / error response.",
-    "operationId": "check_v1_check_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CheckRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/unfret__verdict__Verdict"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "description": "Not a valid Unfret pass (only with Authorization): INVALID_API_KEY"
-     },
-     "402": {
-      "description": "Payment required (x402: the options are in the PAYMENT-REQUIRED header), a refused payment, or the pass has no checks left (INSUFFICIENT_CREDITS)"
-     },
-     "422": {
-      "description": "An invalid body, or a page Unfret couldn't fetch (PAGE_UNAVAILABLE, PAGE_BLOCKED)"
-     },
-     "429": {
-      "description": "Over a rate limit (RATE_LIMITED, TOO_MANY_REQUESTS)"
-     },
-     "503": {
-      "description": "Payments or the analysis are off for a moment: retry after Retry-After"
-     },
-     "504": {
-      "description": "The analysis timed out: not charged (x402 on Solana: credited to the paying wallet)"
-     }
-    },
-    "summary": "Check",
-    "tags": [
-     "Check (x402 or a pass)"
-    ],
-    "x-payment-info": {
-     "price": {
-      "currency": "USD",
-      "max": "0.1",
-      "min": "0.01",
-      "mode": "dynamic"
-     },
-     "protocols": [
-      {
-       "x402": {}
-      }
-     ]
-    }
    }
   },
   "/v1/contributors": {
@@ -5148,381 +3449,6 @@
     ]
    }
   },
-  "/v1/credits": {
-   "get": {
-    "description": "The balance of the signed-in wallet or the API key.\n\n:param request: The incoming request.\n:param address: The account (injected by require_account).\n:return: The balance and how many analyses it covers (a developer pass's free checks apart: they are for the\n    API).",
-    "operationId": "get_balance_v1_credits_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/CreditsResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Get Balance",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/fiat-checkout": {
-   "post": {
-    "description": "Start a card (or other fiat) payment that tops up an API key by an amount, at the provider's hosted checkout.\n\nThe provider is the seller: it handles the buyer's details, invoice and sales tax/VAT; this service only learns\nthat the key was paid for. Credited the checks the amount buys (with its bonus) when the provider's webhook\nconfirms the payment.\n\nIn euros for ``currency: \"eur\"`` (by default for visitors from the euro area), in dollars otherwise. A local\npayment method (``payment_method``, e.g. ``wero``) is a checkout in its currency with its billing country\nprefilled, which is what makes the provider show it. Should the provider refuse a euro checkout (e.g. a product\nwithout its euro price yet), the buyer gets the dollar card checkout instead of none; ``currency`` and\n``payment_method`` in the response say which it is.\n\n:param body: The key, the amount, the currency and the payment method.\n:param request: The incoming request.\n:return: The checkout URL.\n:raises ServiceUnavailableError: While no fiat provider is configured, or it can't start a checkout.\n:raises BadRequestError: For euros while euro prices are off, or a method in another currency than asked for.",
-    "operationId": "fiat_checkout_v1_credits_fiat_checkout_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/FiatCheckoutRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/FiatCheckoutResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Fiat Checkout",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/fiat-checkouts/{checkout_id}": {
-   "get": {
-    "description": "Whether a card checkout has been paid: for the checkout page on the way back.\n\nNeeds the checkout's claim token (``X-Unfret-Claim``, from ``fiat-checkout``): the provider knows the checkout's\nid, but never the token. 404 for an unknown checkout, a wrong or missing token, or one older than a month.\n\n:param request: The incoming request.\n:param response: The response (marked uncacheable: it changes once paid).\n:param checkout_id: The checkout's id (from ``fiat-checkout``).\n:param x_unfret_claim: The checkout's claim token.\n:return: Paid or not, and the checks the quote buys.\n:raises ServiceUnavailableError: While card payments are off.\n:raises UnknownCheckoutError: For an unknown checkout or a wrong or missing claim token.",
-    "operationId": "fiat_checkout_status_v1_credits_fiat_checkouts__checkout_id__get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "checkout_id",
-      "required": true,
-      "schema": {
-       "title": "Checkout Id",
-       "type": "string"
-      }
-     },
-     {
-      "in": "header",
-      "name": "x-unfret-claim",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "maxLength": 100,
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Unfret-Claim"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/FiatCheckoutStatusResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Fiat Checkout Status",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/fiat-checkouts/{checkout_id}/pass": {
-   "post": {
-    "description": "Pick up a card purchase in another browser: a fresh pass (API key) for the key it paid for.\n\nFor a buyer whose bank app or phone brought them back to a browser without the pass that was made for the\npurchase. The provider's return link names the checkout (``/checkout?paid=1&checkout=<id>``). Allowed once,\nwithin 24 hours of the payment, and only while the browser that paid hasn't picked the purchase up itself (a\nstatus poll with its claim token after payment); the key is rotated: a new key and recovery code, the same id\nand balance, and the old key stops working. Only for a pass made for the purchase: a top-up of a pass that had\nchecks before (or got some since, from another card order) is never rotated from here.\n\nRefusals: 404 ``UNKNOWN_CHECKOUT``; 409 ``CHECKOUT_NOT_PAID`` (not confirmed yet: retry after a few seconds);\n409 ``CHECKOUT_TOPPED_UP`` (the checks went to a pass in use: nothing to collect here); 409\n``CHECKOUT_COLLECTED`` (picked up already); 410 ``CHECKOUT_EXPIRED``; 429 (too many attempts from here).\n\n:param request: The incoming request.\n:param response: The response (marked uncacheable).\n:param checkout_id: The checkout's id, from the return link.\n:return: The new pass, shown this once.\n:raises ServiceUnavailableError: While card payments are off.\n:raises TooManyRequestsError: If this network tried too many times today.\n:raises UnknownCheckoutError: For an unknown checkout.\n:raises CheckoutNotPaidError: While the payment isn't confirmed.\n:raises CheckoutToppedUpError: When the purchase topped up a pass in use.\n:raises CheckoutCollectedError: When the purchase was picked up already.\n:raises CheckoutExpiredError: After the window.",
-    "operationId": "fiat_checkout_pass_v1_credits_fiat_checkouts__checkout_id__pass_post",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "checkout_id",
-      "required": true,
-      "schema": {
-       "title": "Checkout Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ReissuedPassResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Fiat Checkout Pass",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/purchase-tx": {
-   "post": {
-    "description": "Build the unsigned SOL or USDC transfer that tops up an account; the buyer's wallet signs and sends it.\n\nThe buyer names an amount before VAT; the VAT for their country (see ``vat`` in ``/v1/pricing``) is added and\nhow much of it is VAT. The transaction's memo names the stored quote. Credits arrive once the transfer is finalized\n(about 15\u201330 seconds): everything that arrived, credited to the paying wallet unless ``beneficiary`` or ``key_id``\nsays otherwise.\nNo sign-in needed: anyone may fund any wallet or API key.\n\n:param body: How much, for whom, paid how, from where.\n:param request: The incoming request.\n:return: The transaction (base64), a Solana Pay link for phone wallets, and the price breakdown.",
-    "operationId": "purchase_tx_v1_credits_purchase_tx_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/PurchaseRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/PurchaseResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Purchase Tx",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/quotes/{quote_id}": {
-   "get": {
-    "description": "Whether a purchase has been paid: for the checkout to show when the checks have arrived.\n\nNo sign-in: the quote's id (from ``purchase-tx`` or the QR code's ``X-Unfret-Quote`` header) is random, so only\nwhoever started the purchase knows it until the payment's memo puts it on chain, which shows as much already.\nSays nothing about who pays or who gets the checks. Quotes are deleted a day after they expire (404 then).\n\n:param request: The incoming request.\n:param response: The response (marked uncacheable: it changes once paid).\n:param quote_id: The quote's id.\n:return: Paid or not, and the checks the quote buys.\n:raises ServiceUnavailableError: Without a database.\n:raises UnknownQuoteError: For an unknown, expired or malformed id.",
-    "operationId": "quote_status_v1_credits_quotes__quote_id__get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "quote_id",
-      "required": true,
-      "schema": {
-       "title": "Quote Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/QuoteStatusResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Quote Status",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/credits/solana-pay.svg": {
-   "get": {
-    "description": "The Solana Pay request for a top-up as a QR code, for paying from a phone wallet.\n\nThe total (VAT added) and its breakdown are in the ``X-Unfret-Total-Usd`` and ``X-Unfret-Vat-Rate``\nheaders; the quote's id, to poll ``/v1/credits/quotes/{quote_id}`` with, in ``X-Unfret-Quote``; the Solana Pay\nlink itself (to open a wallet app on the same phone) in ``X-Unfret-Pay-Url``.\n\n:param request: The incoming request.\n:param amount: The top-up in US dollars before VAT.\n:param checks: Deprecated: checks to buy (priced at the check's price).\n:param country: The buyer's country (ISO 3166 alpha-2), for VAT.\n:param currency: ``SOL`` or ``USDC``.\n:param beneficiary: The wallet to credit; without it the paying wallet is credited.\n:param key_id: The API key to credit instead.\n:return: An SVG image.",
-    "operationId": "solana_pay_qr_v1_credits_solana_pay_svg_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "amount",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Amount"
-      }
-     },
-     {
-      "in": "query",
-      "name": "checks",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0,
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Checks"
-      }
-     },
-     {
-      "in": "query",
-      "name": "country",
-      "required": true,
-      "schema": {
-       "maxLength": 2,
-       "minLength": 2,
-       "title": "Country",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "currency",
-      "required": false,
-      "schema": {
-       "default": "SOL",
-       "enum": [
-        "SOL",
-        "USDC"
-       ],
-       "title": "Currency",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "beneficiary",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "maxLength": 64,
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Beneficiary"
-      }
-     },
-     {
-      "in": "query",
-      "name": "key_id",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "maxLength": 120,
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Key Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Solana Pay Qr",
-    "tags": [
-     "Credits"
-    ]
-   }
-  },
   "/v1/health": {
    "get": {
     "description": "Liveness probe. Always returns 200 while the process is serving requests.\n\n:return: Healthy response with the running version, the commit it was built from and the scorers' versions.",
@@ -5547,7 +3473,7 @@
   },
   "/v1/health/ready": {
    "get": {
-    "description": "Readiness probe. Returns 200 only while the database answers, so a deploy can wait for it.\n\nAlso reports whether x402 payments and card top-ups are available and how many alerts are raised; with the\noperator token (``Authorization: Bearer``), the hot wallet's balances and the alerts themselves. A low balance or\na compromise signal pauses payments (``/v1/check`` answers 503) but never fails readiness: the rest of the API\nkeeps serving.\n\n:param request: The FastAPI request (used to access the DB pool).\n:return: Healthy response with the running version and commit.\n:raises ServiceUnavailableError: If the database pool is missing or the query fails.",
+    "description": "Readiness probe. Returns 200 only while the database answers, so a deploy can wait for it.\n\nAlso reports the scorers it runs and whether the internal API for the B2B service is on. Payments (x402, card\ntop-ups, the hot wallets) are the B2B service's: its own readiness reports them.\n\n:param request: The FastAPI request (used to access the DB pool).\n:return: Healthy response with the running version and commit.\n:raises ServiceUnavailableError: If the database pool is missing or the query fails.",
     "operationId": "ready_v1_health_ready_get",
     "responses": {
      "200": {
@@ -5604,194 +3530,6 @@
     "summary": "Thumbnail",
     "tags": [
      "Images"
-    ]
-   }
-  },
-  "/v1/keys": {
-   "post": {
-    "description": "Create an empty API key with a solved challenge; a few per visitor network per day.\n\n400 ``BAD_CHALLENGE`` if the challenge is invalid, expired, used or unsolved; 429 if this network created too many\nkeys today.\n\n:param body: The solved challenge.\n:param request: The incoming request.\n:return: The key and recovery code, shown this once.",
-    "operationId": "create_key_v1_keys_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CreateKeyRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "201": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/KeyResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Create Key",
-    "tags": [
-     "API keys"
-    ]
-   }
-  },
-  "/v1/keys/challenge": {
-   "get": {
-    "description": "A proof-of-work challenge for ``POST /v1/keys``: a few seconds of hashing in a browser, used once.\n\nWith ``?developer=true``, the challenge a developer pass needs: ``developer_pow_extra_bits`` harder (16 times the\nwork at the default 4). A developer pass is for trying Unfret out: one per network a day.\n\n:param request: The incoming request.\n:param developer: Ask for a developer pass's challenge.\n:return: The challenge.",
-    "operationId": "challenge_v1_keys_challenge_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "developer",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Developer",
-       "type": "boolean"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/unfret__routes__keys__ChallengeResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Challenge",
-    "tags": [
-     "API keys"
-    ]
-   }
-  },
-  "/v1/keys/move-free-checks": {
-   "post": {
-    "description": "Deprecated: always moves nothing.\n\nA shopper's pass no longer has free checks (deep checks are free without a pass), and a developer pass's never\nmoved. Kept so older extensions get an answer.\n\n:param body: The other pass.\n:param request: The incoming request.\n:param account: The account (injected by require_account).\n:return: How many moved.\n:raises BadRequestError: For a wallet's session, or a malformed pass id.",
-    "operationId": "move_free_checks_v1_keys_move_free_checks_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/MoveFreeChecksRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/MoveFreeChecksResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Move Free Checks",
-    "tags": [
-     "API keys"
-    ]
-   }
-  },
-  "/v1/keys/phone-qr": {
-   "get": {
-    "description": "A QR code that puts this key on a phone: in the Unfret app when it's installed, else in the link checker.\n\nFor a shopper who bought checks in one browser and wants them on their phone. The code holds\n``<site>/pass#pass=<key>``: the key is in the fragment, which a browser never sends anywhere. On Android with the\napp installed the link opens the app (a verified App Link, :mod:`unfret.android_app_links`); anywhere else\n``/pass`` forwards to ``/check`` with the fragment, which asks before it keeps the key like a pasted one and clears\nthe address bar. Only for an API key (send it as ``Authorization: Bearer``); anyone who scans the code can use the\nkey's checks, so pages show it only on request.\n\n:param request: The incoming request (its ``Authorization`` header is the key).\n:param account: The account (injected by require_account).\n:return: The SVG, never cached.\n:raises BadRequestError: For a wallet's session: a wallet signs in on the phone itself.",
-    "operationId": "phone_qr_v1_keys_phone_qr_get",
-    "responses": {
-     "200": {
-      "content": {
-       "image/svg+xml": {}
-      },
-      "description": "The QR code."
-     }
-    },
-    "summary": "Phone Qr",
-    "tags": [
-     "API keys"
-    ]
-   }
-  },
-  "/v1/keys/recover": {
-   "post": {
-    "description": "Replace a lost key: a new key and a new recovery code, the same id and balance. The old key and code stop working.\n\n:param body: The recovery code.\n:param request: The incoming request.\n:return: The new key and recovery code, shown this once.\n:raises TooManyRequestsError: If this network tried too many recoveries today.\n:raises UnauthorizedError: If the code is not (any longer) valid.",
-    "operationId": "recover_key_v1_keys_recover_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/RecoverRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/KeyResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Recover Key",
-    "tags": [
-     "API keys"
     ]
    }
   },
@@ -5881,7 +3619,7 @@
   },
   "/v1/pricing": {
    "get": {
-    "description": "The price of a check and everything derived from it.\n\nThe x402 tiers, how top-ups are priced (any amount from the minimum, VAT added), which countries pay by card\nin euros and which have a local payment method, the suggested country and its card currency, the VAT rules for\ncrypto, exact USDC amounts and a live SOL quote.\n\n:param request: The incoming request.\n:param response: The response (marked uncacheable: it carries the visitor's likely country).\n:return: The price list.",
+    "description": "The free tier: whether free deep checks run now, how many are left today, and the proof of work they need.\n\n:param request: The incoming request.\n:param response: The response (uncacheable: the pool changes all day).\n:return: ``free`` and ``reports``.",
     "operationId": "get_pricing_v1_pricing_get",
     "responses": {
      "200": {
@@ -5899,102 +3637,7 @@
     },
     "summary": "Get Pricing",
     "tags": [
-     "Credits"
-    ]
-   }
-  },
-  "/v1/pricing/topup": {
-   "get": {
-    "description": "What a top-up of ``amount`` (before VAT) buys, and its total with the VAT for ``country``.\n\nFor a card the provider adds the country's standard VAT rate in the EU; for crypto the rate is ours\n(``/v1/pricing`` \u2192 ``vat``). Nothing is stored. An amount below the minimum still answers (``checks`` as computed),\nso a page can show it while the buyer types; buying it is refused (``AMOUNT_TOO_SMALL``).\n\n:param amount: The amount before VAT.\n:param currency: ``usd`` or ``eur`` (crypto is always ``usd``).\n:param country: The buyer's country (ISO 3166 alpha-2), once known.\n:param method: ``card`` or ``crypto``.\n:return: The checks, the VAT and the total.",
-    "operationId": "topup_quote_v1_pricing_topup_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "amount",
-      "required": true,
-      "schema": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0.0,
-         "maximum": 1000000.0,
-         "type": "number"
-        },
-        {
-         "type": "string"
-        }
-       ],
-       "title": "Amount"
-      }
-     },
-     {
-      "in": "query",
-      "name": "currency",
-      "required": false,
-      "schema": {
-       "default": "usd",
-       "enum": [
-        "usd",
-        "eur"
-       ],
-       "title": "Currency",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "country",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "maxLength": 2,
-         "minLength": 2,
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Country"
-      }
-     },
-     {
-      "in": "query",
-      "name": "method",
-      "required": false,
-      "schema": {
-       "default": "card",
-       "pattern": "^(card|crypto)$",
-       "title": "Method",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/TopupQuote"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Topup Quote",
-    "tags": [
-     "Credits"
+     "Pricing"
     ]
    }
   },
@@ -6060,7 +3703,7 @@
     },
     "summary": "Page Facts Schema",
     "tags": [
-     "Credits"
+     "Pricing"
     ]
    }
   },
@@ -6301,8 +3944,5 @@
     ]
    }
   }
- },
- "x-agentcash-guidance": {
-  "llmsTxtUrl": "https://unfret.net/llms.txt"
  }
 }

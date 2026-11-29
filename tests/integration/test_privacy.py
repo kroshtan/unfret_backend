@@ -17,20 +17,10 @@ import httpx
 import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.runnables import RunnableLambda
-from pydantic import BaseModel
-from solders.keypair import Keypair
+from pydantic import BaseModel, SecretStr
 from structlog.testing import capture_logs
 
 from tests.conftest import page_fetcher
-from tests.unit.x402_helpers import (
-    FakeRpc,
-    configured,
-    expected,
-    make_x402,
-    payment_header,
-    payment_instructions,
-    sign_payment,
-)
 from unfret import llm, scoring, shop_store
 from unfret.config import settings
 from unfret.graph import SKILLS, build_graph, nodes, triage
@@ -155,7 +145,7 @@ async def test_an_analysis_keeps_nothing_that_names_the_page(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(app, "graph", build_graph(SKILLS))
-    _, headers = await wallet(settings.analysis_price_usd_micros)
+    _, headers = await wallet()
     caplog.set_level(logging.DEBUG)
 
     with capture_logs() as logs:
@@ -163,15 +153,16 @@ async def test_an_analysis_keeps_nothing_that_names_the_page(
         await assert_nothing_names_the_page(stores, logs, caplog.records)
 
     assert response.status_code == 200
-    assert response.json()["charged"] is True
     assert 0 <= response.json()["score"] <= 100  # assessed, so every store had its chance to write
 
 
+INTERNAL_TOKEN = "privacy-internal-token"
+
+
 @pytest.fixture
-async def x402_client(stores: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
-    hot = Keypair()
-    rpc = FakeRpc()
-    monkeypatch.setattr(app, "x402", make_x402(configured(hot, Keypair().pubkey()), rpc))
+async def internal_client(stores: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+    """The engine as the B2B service calls it for a paid check (/internal/v1/check)."""
+    monkeypatch.setattr(settings, "internal_token", SecretStr(INTERNAL_TOKEN))
     monkeypatch.setattr(app, "db_pool", stores)
     monkeypatch.setattr(app, "graph", build_graph(SKILLS))
     monkeypatch.setattr(
@@ -179,37 +170,30 @@ async def x402_client(stores: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch) -> 
         "quick_graph",
         build_graph(skills_for("quick", SKILLS), model_path=scoring.MODEL_QUICK_PATH, llm=False),
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
-        c.hot = hot  # type: ignore[attr-defined]
-        c.rpc = rpc  # type: ignore[attr-defined]
+    headers = {"Authorization": f"Bearer {INTERNAL_TOKEN}"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=headers) as c:
         yield c
 
 
-@pytest.mark.parametrize(("tier", "lamports"), [("quick", 100_000), ("deep", 1_500_000)])
+@pytest.mark.parametrize("tier", ["quick", "deep"])
 async def test_a_paid_check_keeps_nothing_that_names_the_page(
     *,
-    x402_client: httpx.AsyncClient,
+    internal_client: httpx.AsyncClient,
     stores: asyncpg.Pool,
     outside: list[str],
     caplog: pytest.LogCaptureFixture,
     tier: str,
-    lamports: int,
 ) -> None:
-    hot: Keypair = x402_client.hot  # type: ignore[attr-defined]
-    x402_client.rpc.sim_delta = lamports  # type: ignore[attr-defined]
-    payer = Keypair()
-    tx = sign_payment(payment_instructions(payer.pubkey(), hot.pubkey(), lamports), hot.pubkey(), [payer])
-    header = payment_header(tx, expected(hot.pubkey(), lamports))
     caplog.set_level(logging.DEBUG)
 
     with capture_logs() as logs:
-        # URL only: the server fetches the page, and the verdict is kept for the listing (by a key, not the URL).
-        response = await x402_client.post(
-            "/v1/check", json={"url": URL, "tier": tier}, headers={"PAYMENT-SIGNATURE": header}
+        # URL only: the engine fetches the page, and the verdict is kept for the listing (by a key, not the URL).
+        response = await internal_client.post(
+            "/internal/v1/check", json={"url": URL, "tier": tier, "funding": "paid", "caller": "key:abcdefghij"}
         )
         await assert_nothing_names_the_page(stores, logs, caplog.records)
 
     assert response.status_code == 200, response.text
-    assert response.json()["tier"] == tier
+    assert response.json()["verdict"]["tier"] == tier
     assert outside[0] == URL
     assert await stores.fetchval("SELECT COUNT(*) FROM listing_verdicts") == 1  # it was kept, without the URL

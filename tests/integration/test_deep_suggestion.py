@@ -2,20 +2,17 @@
 
 from typing import Any
 
-import asyncpg
 import httpx
 import pytest
 
 from tests.integration.conftest import FakeGraph
-from tests.integration.test_keys import PAGE, PRICE, bearer, solve
+from tests.integration.helpers import PAGE, bearer
 from tests.unit.test_card import state, verdict
 from unfret import card
-from unfret.config import settings
-from unfret.credits import ledger
 from unfret.facts import PageFacts
 from unfret.graph import SKILLS
 from unfret.main import app
-from unfret.routes import analyze, check
+from unfret.routes import analyze
 from unfret.verdict import skills_for
 
 QUICK = {**PAGE, "tier": "quick"}
@@ -24,9 +21,7 @@ FACTS = PageFacts(title="Sweater", price=29.0, image_urls=["https://shop.test/s.
 
 @pytest.fixture(autouse=True)
 def easy_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "key_pow_bits", 4)
     monkeypatch.setattr(analyze, "_quick_rate", analyze.RateLimit(1000))
-    monkeypatch.setattr(check, "_rate", check.RateLimit(1000))
 
 
 def quick_result(band: str) -> dict[str, Any]:
@@ -46,16 +41,6 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> FakeGraph:
     return graph
 
 
-async def new_pass(client: httpx.AsyncClient, *, developer: bool = False) -> dict[str, Any]:
-    query = {"developer": "true"} if developer else {}
-    challenge = (await client.get("/v1/keys/challenge", params=query)).json()
-    body = {"challenge": challenge["challenge"], "solution": solve(challenge["challenge"], challenge["bits"])}
-    response = await client.post("/v1/keys", json={**body, "developer": developer})
-    assert response.status_code == 201
-    issued: dict[str, Any] = response.json()
-    return issued
-
-
 def offer(response: httpx.Response) -> dict[str, Any]:
     assert response.status_code == 200, response.text
     found: dict[str, Any] = response.json()["verdict"]["deep_check"]
@@ -63,7 +48,7 @@ def offer(response: httpx.Response) -> dict[str, Any]:
 
 
 async def test_the_suggestion_says_what_a_deep_check_costs_each_caller(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, quick: FakeGraph
+    client: httpx.AsyncClient, make_pass: Any, quick: FakeGraph
 ) -> None:
     anonymous = offer(await client.post("/v1/analyze", json=QUICK))
     assert anonymous["suggested"] and anonymous["reason"] == "on_the_fence"
@@ -72,13 +57,9 @@ async def test_the_suggestion_says_what_a_deep_check_costs_each_caller(
         "Deep checks are free.", "run_deep", "Run a deep check"
     )  # fmt: skip
 
-    bought = await new_pass(client)
-    await ledger.credit(pool, bought["account"], 12 * PRICE)
-    bought_offer = offer(await client.post("/v1/analyze", json=QUICK, headers=bearer(bought["key"])))
-    assert bought_offer["cost"] == "Uses 1 check (you have 12)."
-
-    empty = await new_pass(client)  # a pass without bought checks: a shopper's free check
-    assert offer(await client.post("/v1/analyze", json=QUICK, headers=bearer(empty["key"])))["action"] == "run_deep"
+    token, _ = await make_pass()  # an older store client's pass: its deep check is a shopper's free one too
+    with_pass = offer(await client.post("/v1/analyze", json=QUICK, headers=bearer(token)))
+    assert (with_pass["cost"], with_pass["action"]) == ("Deep checks are free.", "run_deep")
     assert len(quick.calls) == 1  # one analysis, from the cache after that, each priced for its own caller
 
 
@@ -86,14 +67,3 @@ async def test_no_price_and_no_button_without_a_suggestion(client: httpx.AsyncCl
     quick.result = quick_result("junk_or_scam")
     serious = offer(await client.post("/v1/analyze", json=QUICK))
     assert serious == card.DeepCheck(suggested=False, reason="serious_concerns").model_dump(exclude_none=True)
-
-
-async def test_a_quick_check_on_v1_check_with_a_pass_is_priced_for_the_pass(
-    client: httpx.AsyncClient, quick: FakeGraph
-) -> None:
-    issued = await new_pass(client, developer=True)
-    response = await client.post("/v1/check", json=QUICK, headers=bearer(issued["key"]))
-    assert response.status_code == 200, response.text
-    found = response.json()["deep_check"]
-    assert found["suggested"] and found["cost"] == "Uses 1 of your 20 free deep checks."
-    assert found["adds"][0] == {"key": "shop_age", "area": "who", "label": "how old this shop is"}

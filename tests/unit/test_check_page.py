@@ -65,7 +65,7 @@ async def test_a_shared_link_is_never_put_into_the_page_by_the_server(client: ht
 
 
 # Pages a visitor sees, none of which may offer /check (or anything) as an app to install.
-SITE_PAGES = ("/", "/nl", "/check", "/extension", "/my-checks", "/checkout", "/welcome", "/about", "/privacy")
+SITE_PAGES = ("/", "/nl", "/check", "/extension", "/about", "/privacy")
 
 
 @pytest.mark.parametrize("path", SITE_PAGES)
@@ -419,8 +419,6 @@ def test_the_page_drops_an_ended_pass_before_treating_a_401_as_an_expired_sign_i
     assert "forgetNewPass(" in retired and "signedOut(false)" in retired and "ended = true" in retired
     assert "passEndedHint(fresh ? freePerPass() : 0)" in script
     assert 'await run(link, "deep", abort, null, work)' in script  # checks go on, free and without the pass
-    mine = (STATIC_DIR / "my-checks.js").read_text()
-    assert "Unfret has a new free start: the pass that was on this device has ended." in mine
 
 
 _READABLE = (

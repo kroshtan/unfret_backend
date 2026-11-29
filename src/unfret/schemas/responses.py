@@ -16,28 +16,10 @@ class Healthy(BaseModel):
         default=None,
         description="The scorer analyses and deep checks run (the open model in the code, or a private one)",
     )
-    quick_model_version: str | None = Field(default=None, description="The scorer the x402 quick tier runs")
-    x402: str | None = Field(default=None, description="Pay-per-check status: ok, off, low_balance, …")
-    hot_sol_lamports: int | None = Field(default=None, description="The x402 hot wallet's SOL (fee reserve)")
-    hot_wsol_lamports: int | None = Field(default=None, description="Received payments not yet swept to cold")
-    hot_usdc_units: int | None = Field(default=None, description="Received USDC not yet swept to the cold wallet")
-    x402_alerts: list[str] = Field(
-        default_factory=list, description="sweep_failing, fee_reserve_low, … (with the operator token only)"
+    quick_model_version: str | None = Field(default=None, description="The scorer the quick tier runs")
+    internal_api: str | None = Field(
+        default=None, description="The internal API for the B2B service: on, or off (no internal token)"
     )
-    x402_alert_count: int = Field(default=0, description="How many x402 alerts are raised")
-    x402_base: str | None = Field(default=None, description="Pay-per-check on Base: ok, off, mainnet_refused, …")
-    x402_base_alert_count: int = Field(default=0, description="How many x402-on-Base alerts are raised")
-    x402_base_alerts: list[str] = Field(
-        default_factory=list, description="fee_reserve_low, outflow_to_non_cold, … (with the operator token only)"
-    )
-    base_hot_usdc_units: int | None = Field(
-        default=None, description="USDC on the Base hot wallet, not yet swept to cold (with the operator token only)"
-    )
-    base_hot_eth_wei: int | None = Field(
-        default=None, description="ETH on the Base hot wallet, for the sweeps' gas (with the operator token only)"
-    )
-    credits: str | None = Field(default=None, description="Credits door: off, sign_in, ok (purchases on)")
-    fiat: str | None = Field(default=None, description="Card top-ups: off, or the provider (polar:production, …)")
 
 
 class FreePause(BaseModel):

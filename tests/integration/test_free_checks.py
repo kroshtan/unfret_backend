@@ -11,18 +11,17 @@ import pytest
 from pydantic import SecretStr
 
 from tests.integration.conftest import DROP_ALL, FakeGraph
-from tests.integration.test_keys import PAGE, PRICE, balance, bearer, solve
+from tests.integration.helpers import PAGE, bearer, solve
 from unfret import spend
 from unfret.config import settings
-from unfret.credits import keys, ledger
 from unfret.main import app
 from unfret.migrations import MIGRATIONS, migrate
+from unfret.pow import pow_ok
 from unfret.routes import analyze
 
 
 @pytest.fixture(autouse=True)
 def easy_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "key_pow_bits", 4)
     monkeypatch.setattr(settings, "deep_pow_bits", 4)
     monkeypatch.setattr(settings, "public_base_url", "https://unfret.test")
     monkeypatch.setattr(analyze, "_quick_rate", analyze.RateLimit(1000))
@@ -58,15 +57,6 @@ async def at_ceiling(pool: asyncpg.Pool) -> None:
     )
 
 
-async def a_pass(client: httpx.AsyncClient) -> dict[str, Any]:
-    challenge = (await client.get("/v1/keys/challenge")).json()
-    body = {"challenge": challenge["challenge"], "solution": solve(challenge["challenge"], challenge["bits"])}
-    response = await client.post("/v1/keys", json={**body, "free": True})
-    assert response.status_code == 201
-    issued: dict[str, Any] = response.json()
-    return issued
-
-
 async def test_a_deep_check_is_free_without_a_pass_with_a_solved_challenge(
     client: httpx.AsyncClient, graph: FakeGraph
 ) -> None:
@@ -89,7 +79,7 @@ async def test_a_free_deep_check_needs_a_solved_unused_challenge(client: httpx.A
     challenge = (await client.get("/v1/analyze/challenge")).json()
     assert challenge["bits"] == 4 and challenge["paused"] is False and "pause" not in challenge
     unsolved = {"challenge": challenge["challenge"], "solution": "x"}
-    if not keys.pow_ok(challenge["challenge"], "x", 4):
+    if not pow_ok(challenge["challenge"], "x", 4):
         bad = await client.post("/v1/analyze", json={**PAGE, "proof_of_work": unsolved})
         assert (bad.status_code, bad.json()["error_code"]) == (400, "BAD_CHALLENGE")
     good = {"challenge": challenge["challenge"], "solution": solve(challenge["challenge"], 4)}
@@ -110,55 +100,48 @@ async def test_a_harder_setting_refuses_easier_challenges(
     assert refused.status_code == 400
 
 
-async def test_a_pass_without_bought_checks_is_not_used_for_a_free_check(
-    client: httpx.AsyncClient, pool: asyncpg.Pool
-) -> None:
-    issued = await a_pass(client)
-    assert issued["free_checks"] == 0  # "free": true gives nothing now: no pass is needed
+async def test_a_pass_is_not_used_for_a_free_check(client: httpx.AsyncClient, make_pass: Any) -> None:
+    token, _ = await make_pass()
 
-    response = await free_deep(client, headers=bearer(issued["key"]))
+    response = await free_deep(client, headers=bearer(token))
 
     assert response.status_code == 200
     body = response.json()
     assert body["free_check"] is True and body["charged"] is False and "report_token" not in body
-    assert await balance(pool, issued["account"]) is None  # the pass was never touched
 
 
 async def test_an_older_store_client_checks_free_with_its_pass_and_no_work(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, graph: FakeGraph, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient, pool: asyncpg.Pool, make_pass: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The extension and the Android app in the stores send their pass and solve no challenge.
+    # The extension and the Android app in the stores send their pass (the B2B service's, read through
+    # b2b.legacy_pass_hashes) and solve no challenge.
     monkeypatch.setattr(analyze, "_legacy_pass_rate", analyze.RateLimit(2, window_s=3600))
-    issued = await a_pass(client)
-    credits = (await client.get("/v1/credits", headers=bearer(issued["key"]))).json()
-    assert (credits["checks_remaining"], credits["free_checks_remaining"], credits["free_checks_paused"]) == (
-        2,
-        2,
-        False,
-    )
+    token, _ = await make_pass()
 
-    first = await client.post("/v1/analyze", json=PAGE, headers=bearer(issued["key"]))
+    first = await client.post("/v1/analyze", json=PAGE, headers=bearer(token))
     second = await client.post(
-        "/v1/analyze/stream", json={**PAGE, "url": "https://shop.test/2"}, headers=bearer(issued["key"])
+        "/v1/analyze/stream", json={**PAGE, "url": "https://shop.test/2"}, headers=bearer(token)
     )
-    third = await client.post(
-        "/v1/analyze", json={**PAGE, "url": "https://shop.test/3"}, headers=bearer(issued["key"])
-    )
+    third = await client.post("/v1/analyze", json={**PAGE, "url": "https://shop.test/3"}, headers=bearer(token))
 
     assert first.status_code == 200 and first.json()["free_check"] is True and "report_token" not in first.json()
     assert second.status_code == 200 and '"free_check": true' in second.text
     assert (third.status_code, third.json()["error_code"]) == (429, "TOO_MANY_REQUESTS")  # a few an hour per pass
-    assert (await client.get("/v1/credits", headers=bearer(issued["key"]))).json()["checks_remaining"] == 0
-    assert await balance(pool, issued["account"]) is None
     # At the ceiling it says so, as the older clients understand: paused free checks, quick checks only.
     monkeypatch.setattr(analyze, "_legacy_pass_rate", analyze.RateLimit(2, window_s=3600))
     await at_ceiling(pool)
-    paused = (await client.get("/v1/credits", headers=bearer(issued["key"]))).json()
-    assert paused["free_checks_paused"] is True and paused["free_checks_remaining"] == paused["checks_remaining"]
-    refused = await client.post(
-        "/v1/analyze", json={**PAGE, "url": "https://shop.test/4"}, headers=bearer(issued["key"])
-    )
+    refused = await client.post("/v1/analyze", json={**PAGE, "url": "https://shop.test/4"}, headers=bearer(token))
     assert refused.json()["error_code"] == "FREE_CHECKS_PAUSED"
+
+
+async def test_an_unknown_or_rotated_pass_is_refused(
+    client: httpx.AsyncClient, pool: asyncpg.Pool, make_pass: Any
+) -> None:
+    token, account = await make_pass()
+    await pool.execute("UPDATE api_keys SET key_hash = $2 WHERE id = $1", account[4:], b"\x00" * 32)  # rotated
+    for sent in (token, "ufk_" + "a" * 10 + "_" + "b" * 52):
+        refused = await client.post("/v1/analyze", json=PAGE, headers=bearer(sent))
+        assert (refused.status_code, refused.json()["error_code"]) == (401, "INVALID_API_KEY")
 
 
 async def test_a_client_that_may_not_link_to_donations_gets_none(
@@ -176,20 +159,8 @@ async def test_a_client_that_may_not_link_to_donations_gets_none(
     assert "donation" not in paused.json()["detail"]
     assert challenge["pause"]["message_key"] == "free_checks_paused" and "donate_url" not in challenge["pause"]
     assert "donate_url" not in pricing and "donate_url" not in pricing["pause"]
-    cost = await analyze.deep_cost(_request(pool, off), None, None)
+    cost = await analyze.deep_cost(_request(pool, off))
     assert cost[1] is None and "donation" not in cost[0]
-
-
-async def test_bought_checks_pay_without_any_work(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
-    issued = await a_pass(client)
-    await ledger.credit(pool, issued["account"], PRICE)
-
-    response = await client.post("/v1/analyze", json=PAGE, headers=bearer(issued["key"]))
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["charged"] is True and "free_check" not in body and body["report_token"]
-    assert await balance(pool, issued["account"]) == 0
 
 
 async def test_the_spend_ceiling_pauses_free_deep_checks_only(
@@ -214,12 +185,9 @@ async def test_the_spend_ceiling_pauses_free_deep_checks_only(
     }
     pricing = (await client.get("/v1/pricing")).json()["free"]
     assert pricing["paused"] is True and pricing["pause"]["message_key"] == "free_checks_run_on_donations"
-    # Quick checks and bought checks go on.
+    # Quick checks go on (bought checks are the B2B service's, through /internal/v1/check).
     assert (await client.post("/v1/analyze", json={**PAGE, "tier": "quick"})).status_code == 200
-    issued = await a_pass(client)
-    await ledger.credit(pool, issued["account"], PRICE)
-    assert (await client.post("/v1/analyze", json=PAGE, headers=bearer(issued["key"]))).status_code == 200
-    assert len(graph.calls) == 1  # the free one never ran
+    assert graph.calls == []  # the free one never ran
 
 
 async def test_the_spend_counts_from_the_meter_and_draws_from_the_pool(pool: asyncpg.Pool) -> None:
@@ -283,10 +251,10 @@ async def test_a_quick_result_suggests_a_free_deep_check_or_says_why_not(
     client: httpx.AsyncClient, pool: asyncpg.Pool, quick: FakeGraph
 ) -> None:
     quick.result = {**quick.result, "verdict": None}
-    offer = await analyze.deep_cost(_request(pool), None, None)
+    offer = await analyze.deep_cost(_request(pool))
     assert offer == ("Deep checks are free.", "run_deep")
     await at_ceiling(pool)
-    paused = await analyze.deep_cost(_request(pool), None, None)
+    paused = await analyze.deep_cost(_request(pool))
     assert paused[1] == "donate" and "donations" in paused[0]
 
 
@@ -315,7 +283,7 @@ async def test_pricing_describes_the_free_tier(client: httpx.AsyncClient) -> Non
     assert free_doc["quick_checks"] is True and free_doc["deep_checks"] is True and free_doc["paused"] is False
     assert free_doc["proof_of_work"] == {"challenge_url": "/v1/analyze/challenge", "bits": 4}
     assert free_doc["donate_url"] == "https://unfret.test/donate"
-    assert free_doc["developer_checks_per_pass"] == 20 and free_doc["checks_per_pass"] == 0
+    assert free_doc["checks_per_pass"] == 0
 
 
 async def test_shoppers_free_checks_leave_their_passes(pool: asyncpg.Pool) -> None:
@@ -518,7 +486,7 @@ async def test_paid_spend_never_counts_towards_the_free_budget(pool: asyncpg.Poo
     assert (row["free_micro_eur"], row["paid_micro_eur"]) == (150_000, 150_000)
 
 
-async def test_a_bought_checks_llm_calls_count_as_paid(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
+async def test_paid_llm_calls_count_as_paid(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
     import contextvars  # noqa: PLC0415
 
     def in_task(paid: bool) -> None:

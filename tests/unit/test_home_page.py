@@ -76,7 +76,7 @@ async def test_the_page_names_its_assets_under_the_build(client: httpx.AsyncClie
     assert f'<script type="module" src="/static/{tag}/{script}"></script>' in page
     assert f'href="/static/{tag}/site.css"' in page
     assert '"/static/site.css"' not in page and f'"/static/{script}"' not in page
-    for name in (script, "start-check.js", "check-core.js", "prices.js"):
+    for name in (script, "start-check.js", "check-core.js"):
         assert (await client.get(f"/static/{tag}/{name}")).status_code == 200, name
 
 
@@ -387,51 +387,8 @@ def test_the_footer_has_the_contact_address_and_the_scope_the_hero_has(name: str
 
 
 async def test_the_scope_is_the_same_wherever_it_is_listed(client: httpx.AsyncClient) -> None:
-    for path in ("/", "/check", "/checkout", "/welcome", "/welcome?free=5", "/press", "/about", "/why"):
+    for path in ("/", "/check", "/press", "/about", "/why"):
         page = _flat((await client.get(path)).text)
         assert "company's website" not in page and "companies' websites" not in page, path
         assert "local service" in page, path
     assert "companies' websites" not in (STATIC_DIR / "check.js").read_text()
-
-
-@pytest.mark.usefixtures("node")
-def test_a_top_up_shows_its_checks_and_the_vat_on_top(tmp_path: Path) -> None:
-    module = tmp_path / "prices.mjs"
-    module.write_text((STATIC_DIR / "prices.js").read_text())
-    pricing = {
-        "topup": {
-            "price_per_check": {"usd": "0.10", "eur": "0.10"},
-            "bonus": [{"from_amount": "50", "pct": 10}, {"from_amount": "100", "pct": 15}],
-        },
-        "card_tax_inclusive": {"usd": False, "eur": False},
-        "vat": {"card_rates_pct": {"NL": "21", "SE": "25"}, "eu_rates_pct": {"NL": "21", "SE": "21"}},
-    }
-    script = (
-        f"import {{ taxNote, topupFor, topupLine }} from {json.dumps(module.as_uri())};"
-        f"const pricing = {json.dumps(pricing)};"
-        "const line = (amount, currency, country, crypto) =>"
-        " topupLine(pricing, topupFor(pricing, amount, currency), currency, country, { crypto });"
-        "process.stdout.write(JSON.stringify(["
-        "[10, 49.99, 50, 99.99, 100, '0.3', 0].map((a) => topupFor(pricing, a, 'usd')?.checks ?? null),"
-        "line(100, 'eur', 'NL'), line(10, 'usd', 'SE'), line(10, 'usd', 'US'), line(10, 'usd', ''),"
-        "line(10, 'usd', 'SE', true), line(10, 'usd', 'US', true),"
-        "taxNote(pricing, 'NL', 'eur'), taxNote(pricing, '', 'eur'), taxNote(pricing, 'US', 'usd')]));"
-    )
-    out = json.loads(
-        subprocess.run(
-            ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True
-        ).stdout
-    )
-    assert out == [
-        [100, 499, 550, 1098, 1150, 3, None],  # floor(amount / price), +10% from 50, +15% from 100
-        "€100.00 → 1,150 checks (incl. 150 bonus) · €121.00 incl. 21% VAT (NL)",
-        "$10.00 → 100 checks · $12.50 incl. 25% VAT (SE)",  # by card: the buyer's country's rate
-        "$10.00 → 100 checks · sales tax or VAT added at checkout where it applies",
-        "$10.00 → 100 checks · plus VAT",  # no country yet
-        "$10.00 → 100 checks · $12.10 incl. 21% VAT (SE)",  # crypto: Unfret's own rate (Dutch, under the threshold)
-        "$10.00 → 100 checks · no VAT outside the EU",
-        "Card prices include 21% VAT for the Netherlands.",
-        "Choose your country to see the price with VAT.",
-        "Sales tax or VAT is added at checkout where it applies.",
-    ]
-    assert "taxNote(pricing, payCountry, cardCurrency())" in (STATIC_DIR / "checkout.js").read_text()

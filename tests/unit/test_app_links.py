@@ -7,8 +7,6 @@ the app, because ``/.well-known/assetlinks.json`` names the app's package and re
 the pass.
 """
 
-import json
-import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -58,7 +56,6 @@ async def test_assetlinks_is_the_same_on_dev(client: httpx.AsyncClient, monkeypa
 
     production = (await client.get("/.well-known/assetlinks.json")).json()
     monkeypatch.setattr(settings, "public_base_url", "https://dev.example.test/")
-    monkeypatch.setattr(settings, "solana_network", "solana-devnet")
     assert (await client.get("/.well-known/assetlinks.json")).json() == production
 
 
@@ -71,64 +68,6 @@ def test_assetlinks_matches_the_app_repository() -> None:
 
 
 # ── /pass ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-async def test_the_pass_link_is_a_noindex_uncached_page_with_the_checkers_policy(client: httpx.AsyncClient) -> None:
-    response = await client.get(android_app_links.PHONE_LINK_PATH, follow_redirects=False)
-    check = await client.get("/check")
-
-    assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
-    assert "noindex" in response.headers["x-robots-tag"]
-    assert '<meta name="robots" content="noindex, nofollow">' in response.text
-    assert response.headers["cache-control"] == "no-store"
-    assert response.headers["referrer-policy"] == "no-referrer"
-    for header in ("content-security-policy", "x-content-type-options", "cross-origin-opener-policy"):
-        assert response.headers[header] == check.headers[header], header
-    # The forward is the page's own script (the policy allows no inline script) ...
-    assert f'<script src="/static/{asset_tag()}/pass-link.js"></script>' in response.text
-    assert "<script>" not in response.text
-    # ... and without one, the page says what the link is for and links to the checker.
-    noscript = response.text.split("<noscript>", 1)[1].split("</noscript>", 1)[0]
-    assert 'href="/check"' in noscript and "JavaScript" in noscript
-
-
-async def test_the_pass_link_script_is_served(client: httpx.AsyncClient) -> None:
-    response = await client.get(f"/static/{asset_tag()}/pass-link.js")
-    assert response.status_code == 200
-    assert response.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
-
-
-@pytest.mark.usefixtures("node")
-def test_the_pass_link_forwards_to_the_checker_keeping_the_fragment(tmp_path: Path) -> None:
-    runner = tmp_path / "run.cjs"
-    runner.write_text(
-        """
-        const vm = require("node:vm");
-        const fs = require("node:fs");
-        const code = fs.readFileSync(process.argv[2], "utf8");
-        const out = JSON.parse(process.argv[3]).map((hash) => {
-          const calls = [];
-          const location = { hash, assign: () => calls.push("assign"), replace: (to) => calls.push(to) };
-          vm.runInNewContext(code, { location });
-          return calls;
-        });
-        process.stdout.write(JSON.stringify(out));
-        """
-    )
-    hashes = [f"#pass={PASS}", "", "#url=https%3A%2F%2Fshop.example%2Fitem"]
-    out = subprocess.run(
-        ["node", str(runner), str(STATIC_DIR / "pass-link.js"), json.dumps(hashes)],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    ).stdout
-    # location.replace, so /pass stays out of the history; the fragment as it came, never sent to the server.
-    assert json.loads(out) == [
-        [f"/check#pass={PASS}"],
-        ["/check"],
-        ["/check#url=https%3A%2F%2Fshop.example%2Fitem"],
-    ]
 
 
 # ── /check#pass= still works (older QR codes, and where /pass forwards) ──────────────────────────────────────────

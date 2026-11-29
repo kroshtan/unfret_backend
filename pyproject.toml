@@ -28,16 +28,11 @@ dependencies = [
     "langchain-core~=1.7.6",
     "langchain-openai~=1.7.4",
     "langgraph~=1.2.20",
-    # The remote MCP server (/mcp, streamable HTTP): the same SDK as the stdio package in mcp/.
-    "mcp>=2.3",
     "pillow>=13.0",
     "pydantic>=2.14",
     "pydantic-settings>=2.12",
     "structlog>=26.1",
     "uvicorn>=0.54",
-    "solders>=0.29",
-    # Signs the Base hot wallet's USDC sweeps (EIP-1559 transactions); its only use outside the tests.
-    "eth-account>=0.13",
     "segno>=1.6",
     "onnxruntime>=1.31 ; python_full_version < '3.15'",
     "numpy>=2.5",
@@ -220,9 +215,7 @@ addopts = [
     "-m", "not e2e",
 ]
 markers = [
-    "e2e: the end-to-end sweep against a deployed dev (real devnet money, secrets; see README 'End-to-end sweep')",
-    "e2e_base: x402 on Base against Base Sepolia (`make e2e-base`; each test skips without its UNFRET_E2E_* setting)",
-    "e2e_oauth: the MCP OAuth sign-in on a deployed dev, as Claude's connector does it (`make e2e-oauth`; skips without UNFRET_E2E_OAUTH_URL)",
+    "e2e: the engine's end-to-end sweep against a deployed dev (free checks; see README 'End-to-end sweep')",
 ]
 env = [
     "UNFRET_LLM_API_KEY=test-key",

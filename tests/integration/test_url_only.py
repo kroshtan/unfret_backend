@@ -17,14 +17,13 @@ from structlog.testing import capture_logs
 
 from tests.conftest import page_fetcher
 from tests.integration.conftest import FakeGraph
-from tests.integration.test_free_checks import solved
+from tests.integration.helpers import solve
 from unfret import page_fetch, shares
 from unfret.config import settings
 from unfret.main import app
 from unfret.net import FetchedPage, RefusedError, UnsafeURLError
 from unfret.routes import analyze
 
-PRICE = settings.analysis_price_usd_micros
 URL = "https://secret-shop.test/products/wool-sweater?ref=share"
 PRODUCT_HTML = (
     "<html><head><title>Wool sweater</title></head><body><main><h1>Wool sweater</h1>"
@@ -34,14 +33,21 @@ PRODUCT_HTML = (
 Wallet = Callable[[int], Awaitable[tuple[str, dict[str, str]]]]
 
 
-async def balance(pool: asyncpg.Pool, address: str) -> int | None:
-    value = await pool.fetchval("SELECT balance_usd_micros FROM wallets WHERE pubkey = $1", address)
-    return None if value is None else int(value)
-
-
 def status_error(code: int) -> httpx.HTTPStatusError:
     request = httpx.Request("GET", URL)
     return httpx.HTTPStatusError("refused", request=request, response=httpx.Response(code, request=request))
+
+
+async def solved(client: httpx.AsyncClient) -> dict[str, str]:
+    challenge = (await client.get("/v1/analyze/challenge")).json()
+    return {"challenge": challenge["challenge"], "solution": solve(challenge["challenge"], challenge["bits"])}
+
+
+@pytest.fixture(autouse=True)
+def roomy_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An older client's free deep checks are counted per account an hour, in memory: each test starts afresh."""
+    monkeypatch.setattr(analyze, "_legacy_pass_rate", analyze.RateLimit(1000, window_s=3600))
+    monkeypatch.setattr(analyze, "_free_deep_rate", analyze.RateLimit(1000, window_s=3600))
 
 
 @pytest.fixture
@@ -61,40 +67,34 @@ def shop(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return answer
 
 
-async def test_a_url_alone_is_fetched_analysed_and_charged(
+async def test_a_url_alone_is_fetched_and_analysed(
     client: httpx.AsyncClient, graph: FakeGraph, pool: asyncpg.Pool, wallet: Wallet, shop: dict[str, Any]
 ) -> None:
-    address, headers = await wallet(2 * PRICE)
+    address, headers = await wallet(0)
 
     response = await client.post("/v1/analyze", json={"url": URL}, headers=headers)
 
     assert response.status_code == 200
     body = response.json()
-    assert body["charged"] is True and body["report_token"]
+    assert body["charged"] is False and body["free_check"] is True
     assert shop["calls"] == [URL]
     assert graph.calls[0]["page_content"] == PRODUCT_HTML and graph.calls[0]["url"] == URL
-    assert await balance(pool, address) == PRICE
 
-    again = await client.post("/v1/analyze", json={"url": URL}, headers=headers)  # cached: no fetch, no charge
+    again = await client.post("/v1/analyze", json={"url": URL}, headers=headers)  # cached: no fetch
     assert again.json()["charged"] is False
     assert len(shop["calls"]) == 1
-    assert await balance(pool, address) == PRICE
 
 
-async def test_a_url_checked_by_someone_else_costs_a_check_and_no_fetch(
-    client: httpx.AsyncClient, graph: FakeGraph, pool: asyncpg.Pool, wallet: Wallet, shop: dict[str, Any]
+async def test_a_url_checked_by_someone_else_needs_no_fetch(
+    client: httpx.AsyncClient, graph: FakeGraph, wallet: Wallet, shop: dict[str, Any]
 ) -> None:
-    _, first = await wallet(PRICE)
-    address, other = await wallet(PRICE)
-    _, empty = await wallet(0)
+    _, first = await wallet(0)
+    _, other = await wallet(0)
     await client.post("/v1/analyze", json={"url": URL}, headers=first)
 
     cached = await client.post("/v1/analyze", json={"url": URL}, headers=other)
-    refused = await client.post("/v1/analyze", json={"url": URL}, headers=empty)
 
-    assert cached.json()["charged"] is True
-    assert await balance(pool, address) == 0
-    assert refused.status_code == 200 and refused.json()["free_check"] is True  # a free check, from the cache
+    assert cached.status_code == 200 and cached.json()["free_check"] is True  # a free check, from the cache
     assert len(shop["calls"]) == 1 and len(graph.calls) == 1
 
 
@@ -135,7 +135,7 @@ async def test_a_page_that_cant_be_read_costs_nothing(  # noqa: PLR0917 - fixtur
     code: str,
     path: str,
 ) -> None:
-    address, headers = await wallet(PRICE)
+    address, headers = await wallet(0)
     shop.update(answer)
 
     with capture_logs() as logs:
@@ -146,7 +146,6 @@ async def test_a_page_that_cant_be_read_costs_nothing(  # noqa: PLR0917 - fixtur
     assert response.json()["error_code"] == code
     assert "No check was used." in response.json()["detail"]
     assert graph.calls == []
-    assert await balance(pool, address) == PRICE
     assert logs and "secret-shop" not in json.dumps(logs, default=str)
 
 
@@ -154,7 +153,7 @@ async def test_a_free_check_over_its_limit_is_refused_without_a_fetch(
     client: httpx.AsyncClient, wallet: Wallet, shop: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(analyze, "_legacy_pass_rate", analyze.RateLimit(1, window_s=3600))
-    _, headers = await wallet(PRICE - 1)
+    _, headers = await wallet(0)
     assert (await client.post("/v1/analyze", json={"url": URL}, headers=headers)).status_code == 200
 
     response = await client.post("/v1/analyze/stream", json={"url": URL + "&2"}, headers=headers)
@@ -169,7 +168,7 @@ async def test_fetches_are_rate_limited_per_account(
     # Unreadable pages are free, so the free fetches are bounded.
     monkeypatch.setattr(analyze, "_fetch_rate", analyze.RateLimit(2))
     shop["error"] = status_error(403)
-    _, headers = await wallet(PRICE)
+    _, headers = await wallet(0)
 
     codes = [(await client.post("/v1/analyze", json={"url": URL}, headers=headers)).status_code for _ in range(3)]
 
@@ -180,7 +179,7 @@ async def test_fetches_are_rate_limited_per_account(
 async def test_the_stream_of_a_url_only_check(
     client: httpx.AsyncClient, pool: asyncpg.Pool, wallet: Wallet, shop: dict[str, Any]
 ) -> None:
-    address, headers = await wallet(PRICE)
+    address, headers = await wallet(0)
 
     response = await client.post("/v1/analyze/stream", json={"url": URL}, headers=headers)
 
@@ -188,14 +187,13 @@ async def test_the_stream_of_a_url_only_check(
     events = [block for block in response.text.split("\n\n") if block]
     assert events[0].startswith("event: step") and events[-1].startswith("event: result")
     result = json.loads(events[-1].split("data: ", 1)[1])
-    assert result["charged"] is True and result["score"] == 80
-    assert await balance(pool, address) == 0
+    assert result["charged"] is False and result["score"] == 80
 
 
 async def test_the_checked_url_is_not_logged(
     client: httpx.AsyncClient, wallet: Wallet, shop: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
-    _, headers = await wallet(2 * PRICE)
+    _, headers = await wallet(0)
     caplog.set_level(logging.DEBUG)
 
     with capture_logs() as logs:
@@ -208,11 +206,17 @@ async def test_the_checked_url_is_not_logged(
     assert "secret-shop" not in caplog.text
 
 
-async def test_a_url_only_check_can_be_reported_with_the_page_fetched_again(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, wallet: Wallet, shop: dict[str, Any]
+async def test_a_url_only_check_can_be_reported_with_the_page_fetched_again(  # noqa: PLR0917 - fixtures
+    client: httpx.AsyncClient,
+    pool: asyncpg.Pool,
+    wallet: Wallet,
+    shop: dict[str, Any],
+    graph: FakeGraph,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _, headers = await wallet(2 * PRICE)
-    result = (await client.post("/v1/analyze", json={"url": URL}, headers=headers)).json()
+    monkeypatch.setattr(app, "quick_graph", graph)  # a report token comes with a quick check sent with an account
+    _, headers = await wallet(0)
+    result = (await client.post("/v1/analyze", json={"url": URL, "tier": "quick"}, headers=headers)).json()
 
     response = await client.post(
         "/v1/reports",
@@ -220,7 +224,7 @@ async def test_a_url_only_check_can_be_reported_with_the_page_fetched_again(
             "report_token": result["report_token"],
             "reason": "real_brand",
             "consent": True,
-            "request": {"url": URL},
+            "request": {"url": URL, "tier": "quick"},
             "explanation": result["explanation"],
         },
         headers=headers,
@@ -290,7 +294,7 @@ def short_link(monkeypatch: pytest.MonkeyPatch, shop: dict[str, Any]) -> dict[st
 async def test_a_short_link_is_checked_under_the_pages_own_address(
     client: httpx.AsyncClient, graph: FakeGraph, wallet: Wallet, short_link: dict[str, Any], path: str
 ) -> None:
-    _, headers = await wallet(2 * PRICE)
+    _, headers = await wallet(0)
 
     with capture_logs() as logs:
         response = await client.post(path, json={"url": SHORT}, headers=headers)
@@ -304,11 +308,18 @@ async def test_a_short_link_is_checked_under_the_pages_own_address(
     assert len(graph.calls) == 1
 
 
-async def test_a_short_links_share_token_names_the_page_and_its_report_token_the_link(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, wallet: Wallet, short_link: dict[str, Any]
+async def test_a_short_links_share_token_names_the_page_and_its_report_token_the_link(  # noqa: PLR0917 - fixtures
+    client: httpx.AsyncClient,
+    pool: asyncpg.Pool,
+    wallet: Wallet,
+    short_link: dict[str, Any],
+    graph: FakeGraph,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _, headers = await wallet(2 * PRICE)
+    monkeypatch.setattr(app, "quick_graph", graph)
+    _, headers = await wallet(0)
     result = (await client.post("/v1/analyze", json={"url": SHORT}, headers=headers)).json()
+    quick = (await client.post("/v1/analyze", json={"url": SHORT, "tier": "quick"}, headers=headers)).json()
 
     shown = {k: v for k, v in result.items() if k != "share_token"}
     secret = settings.session_secret.get_secret_value()
@@ -317,11 +328,11 @@ async def test_a_short_links_share_token_names_the_page_and_its_report_token_the
         shares.check_token(secret, result["share_token"], url=SHORT, response=shown, ttl_s=3600)
     # The caller reports with the request as they sent it: the short link.
     report = {
-        "report_token": result["report_token"],
+        "report_token": quick["report_token"],
         "reason": "real_brand",
         "consent": True,
-        "request": {"url": SHORT},
-        "explanation": result["explanation"],
+        "request": {"url": SHORT, "tier": "quick"},
+        "explanation": quick["explanation"],
     }
     response = await client.post("/v1/reports", json=report, headers=headers)
     assert response.status_code == 201, response.text
@@ -332,11 +343,10 @@ async def test_a_short_links_share_token_names_the_page_and_its_report_token_the
 async def test_a_page_checked_before_is_found_behind_a_short_link(
     client: httpx.AsyncClient, graph: FakeGraph, pool: asyncpg.Pool, wallet: Wallet, short_link: dict[str, Any]
 ) -> None:
-    address, headers = await wallet(2 * PRICE)
+    address, headers = await wallet(0)
     await client.post("/v1/analyze", json={"url": PAGE_ADDRESS}, headers=headers)
 
     again = await client.post("/v1/analyze", json={"url": SHORT}, headers=headers)
 
     assert again.status_code == 200 and again.json()["charged"] is False  # this account's own repeat
     assert len(graph.calls) == 1 and short_link["calls"] == [PAGE_ADDRESS, SHORT]
-    assert await balance(pool, address) == PRICE

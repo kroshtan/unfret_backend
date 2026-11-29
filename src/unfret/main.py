@@ -4,7 +4,6 @@ import os
 import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from os import PathLike
 
 import asyncpg
@@ -14,7 +13,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
-from starlette.routing import Route
 from starlette.types import Scope
 
 from unfret import (
@@ -25,8 +23,6 @@ from unfret import (
     image_store,
     log,
     market_prices,
-    mcp_remote,
-    oauth,
     objections,
     price_store,
     recording,
@@ -42,7 +38,6 @@ from unfret import (
 )
 from unfret.api import UnfretAPI
 from unfret.config import settings
-from unfret.credits import CreditsDoor, fiat, polar, vat
 from unfret.db import PostgresFactStore, create_pool, init_db
 from unfret.graph import SKILLS, build_graph
 from unfret.graph.skills import reverse_image
@@ -52,8 +47,6 @@ from unfret.routes import router
 from unfret.routes.pages import STATIC_DIR
 from unfret.schemas.errors import CustomAPIError, handle_http_error, handle_validation_error
 from unfret.verdict import skills_for
-from unfret.x402.base import BaseX402
-from unfret.x402.service import X402
 
 log.configure(json=settings.log_json)
 logger = structlog.get_logger("unfret")
@@ -61,9 +54,9 @@ logger = structlog.get_logger("unfret")
 
 async def housekeeping(pool: asyncpg.Pool, interval_s: float = 3600.0) -> None:
     """
-    Every hour until cancelled: expire old reports, fiat orders, VAT quotes, sales, shares, requests, OAuth, events.
+    Every hour until cancelled: expire old reports, shares, objections, usage events and crowd labels.
 
-    Unhandled reports go with their account links; sales records only after their ten-year retention.
+    Unhandled reports go with their account links. (Fiat orders, VAT quotes, sales and OAuth are the B2B service's.)
 
     :param pool: The database pool.
     :param interval_s: Seconds between rounds.
@@ -72,11 +65,8 @@ async def housekeeping(pool: asyncpg.Pool, interval_s: float = 3600.0) -> None:
         for name, job in (
             ("reports", reports.expire(pool, settings)),
             ("second_opinions", second_opinion.catch_up(pool, settings)),
-            ("fiat", fiat.purge(pool, settings.fiat_retention_days)),
-            ("vat", vat.purge(pool, settings)),
             ("shares", shares.purge(pool)),
             ("objections", objections.purge(pool, settings.objection_days)),
-            ("oauth", oauth.purge(pool)),
             ("usage", usage.purge(pool, settings.usage_events_retention_days)),
             ("crowd", crowd.purge(pool, settings)),
         ):
@@ -110,9 +100,6 @@ def use_postgres_stores(pool: asyncpg.Pool) -> None:
 async def lifespan(api: UnfretAPI) -> AsyncGenerator[None]:
     """Build the analysis graph and open the DB pool for the duration of the app's life."""
     logger.info("Unfret backend service starting", version=__version__, config=settings.summary())
-    rates_age = (datetime.now(UTC).date() - vat.rates_checked_on()).days
-    if rates_age > 45:  # `make vat-rates-check` compares the vendored table with the EU's TEDB
-        logger.warning("vat_rates_stale", checked_days_ago=rates_age)
     # A configured scorer (UNFRET_MODEL_PATH, UNFRET_MODEL_QUICK_PATH) that can't be loaded stops the start here.
     scorers = scoring.check_models({f"{s.name}.{f}" for s in SKILLS for f in s.features})
     logger.info(
@@ -127,29 +114,11 @@ async def lifespan(api: UnfretAPI) -> AsyncGenerator[None]:
     api.db_pool = await create_pool()
     await init_db(api.db_pool)
     use_postgres_stores(api.db_pool)
-    api.x402 = X402(settings)
-    await api.x402.attach(api.db_pool)  # the outflow audit's cursor and uncleared alerts survive restarts
-    api.x402_base = BaseX402(settings)  # off unless UNFRET_X402_BASE_ENABLED, its hot key and cold address are set
-    await api.x402_base.attach(api.db_pool)
-    # Credits are bought by paying the same hot wallet; the scanner turns finalized transfers into balance.
-    api.credits = CreditsDoor(settings, api.x402.rpc, api.x402.hot.pubkey if api.x402.hot else None, api.x402.prices)
-    api.credits.attach(api.db_pool)
-    # Card top-ups for API keys: on only when Polar is fully configured (token, webhook secret, the top-up product).
-    api.fiat = polar.from_settings(settings)
-    # Single instance: the sweep to cold is not coordinated across processes (the scanner is safe either way). While
-    # the B2B service (unfret_b2b) runs the same hot wallets, only it runs them: payment_workers off here.
-    workers = settings.payment_workers_enabled
-    tasks = [asyncio.create_task(api.x402.run_forever())] if workers and api.x402.configured else []
-    if workers and api.x402_base.configured:
-        tasks.append(asyncio.create_task(api.x402_base.run_forever()))
-    if workers and api.credits.scanner is not None:
-        tasks.append(asyncio.create_task(api.credits.run_forever()))
-    tasks.append(asyncio.create_task(housekeeping(api.db_pool)))
+    tasks = [asyncio.create_task(housekeeping(api.db_pool))]
     tasks.append(asyncio.create_task(spend.run_forever(api.db_pool)))  # the LLM spend into the free pool
     usage.start(api.db_pool)  # anonymous usage events, written in the background
     try:
-        async with mcp_remote.running(api):  # the remote MCP server at /mcp
-            yield
+        yield
     finally:
         for task in tasks:
             task.cancel()
@@ -163,10 +132,6 @@ async def lifespan(api: UnfretAPI) -> AsyncGenerator[None]:
         await usage.stop()  # what is queued, a few seconds at most
         await second_opinion.stop()  # an unfinished one leaves its item to a person
         await api.db_pool.close()
-        await api.x402.rpc.aclose()
-        await api.x402_base.aclose()
-        if api.fiat is not None:
-            await api.fiat.aclose()
     logger.info("Unfret backend service shutting down")
 
 
@@ -175,14 +140,11 @@ app = UnfretAPI(
     version=__version__,
     description=(
         "Scam, dropshipping and dark-pattern signals for a web shop, a marketplace listing, a second-hand ad or a "
-        "service provider's site. Three ways in, all in the [developer guide](/developers): the MCP server "
-        "(`/mcp`, or `uvx unfret-mcp`); `POST /v1/check` with an Unfret pass as `Authorization: Bearer ufk_…` (a "
-        "developer pass from `GET /v1/keys/challenge?developer=true` and `POST /v1/keys`); or `POST /v1/check` paid "
-        "per call over x402, with no account (`/.well-known/x402`). For agents: `/llms.txt`."
+        "service provider's site, free for shoppers: `POST /v1/analyze` (a deep check with a proof of work from "
+        "`GET /v1/analyze/challenge`). For developers and agents (passes, x402, MCP): the "
+        "[developer guide](/developers)."
     ),
     contact={"email": "hello@unfret.net"},
-    # x402scan (the agentcash discovery spec) points agents at the guide for language models.
-    openapi_extensions={"x-agentcash-guidance": {"llmsTxtUrl": f"{settings.public_base_url}/llms.txt"}},
     lifespan=lifespan,
 )
 
@@ -198,22 +160,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["GET", "POST", "DELETE"],
-    # Authorization: sessions and API keys; X-Delete-Code: deleting a shared result; X-Unfret-Claim: a card
-    # checkout's claim token (unfret.credits.claims); Mcp-*: the remote MCP server (/mcp) for browser-based MCP clients
-    allow_headers=[
-        "Content-Type",
-        "Authorization",
-        "PAYMENT-SIGNATURE",
-        "X-Delete-Code",
-        "X-Unfret-Claim",
-        "X-Unfret-Donate",
-        "Mcp-Protocol-Version",
-        "Mcp-Session-Id",
-        "Mcp-Method",
-        "Mcp-Name",
-        "Last-Event-ID",
-    ],
-    expose_headers=["PAYMENT-REQUIRED", "PAYMENT-RESPONSE", "Mcp-Session-Id", "WWW-Authenticate"],
+    # Authorization: an older store client's pass or session; X-Delete-Code: deleting a shared result;
+    # X-Unfret-Donate: a client that may not link to donations
+    allow_headers=["Content-Type", "Authorization", "X-Delete-Code", "X-Unfret-Donate", "Last-Event-ID"],
+    expose_headers=["WWW-Authenticate"],
 )
 
 
@@ -265,10 +215,8 @@ class RevalidatedStaticFiles(StaticFiles):
         return _BUILD_FOLDER_RE.sub("", super().get_path(scope), count=1)
 
 
-# Include API routes, and the scripts and styles of the /connect and /checkout pages
+# Include API routes, and the pages' scripts and styles
 app.include_router(router)
-# The remote MCP server (streamable HTTP; Unfret passes, or OAuth tokens for one): unfret.mcp_remote
-app.router.routes.append(Route(mcp_remote.PATH, mcp_remote.endpoint, methods=["GET", "POST", "DELETE"]))
 app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
 
 # Add custom exception handlers

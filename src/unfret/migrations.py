@@ -1204,6 +1204,17 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         GRANT USAGE, CREATE ON SCHEMA b2b TO unfret_b2b_access;
         """,
     ),
+    (
+        50,
+        "the legacy pass lookup for older store clients",
+        """
+        -- The engine no longer has the passes' code (the B2B service, unfret_b2b, owns them), but older store
+        -- clients still send a pass for their free deep checks and their reports. This view is all the engine
+        -- reads of them (unfret.legacy_passes): a pass's id and the SHA-256 of its key, nothing about balances,
+        -- purchases or anything else. It follows api_keys when that table moves into schema b2b.
+        CREATE VIEW b2b.legacy_pass_hashes AS SELECT id, key_hash FROM api_keys;
+        """,
+    ),
 ]
 
 

@@ -1,4 +1,10 @@
+import base64
+import hashlib
+import hmac
+import json
 import os
+import secrets
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -6,12 +12,10 @@ import asyncpg
 import httpx
 import pytest
 from pydantic import SecretStr
-from solders.keypair import Keypair
 
 from tests.conftest import unavailable
 from unfret import result_cache
 from unfret.config import settings
-from unfret.credits import siws
 from unfret.db import init_db
 from unfret.graph.state import Finding
 from unfret.main import app
@@ -89,31 +93,57 @@ def graph() -> FakeGraph:
 async def client(
     pool: asyncpg.Pool, graph: FakeGraph, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[httpx.AsyncClient]:
-    # Bypass the lifespan (which builds the real graph) and inject test doubles; sign-in on, purchases off. The
+    # Bypass the lifespan (which builds the real graph) and inject test doubles; sign-in on. The
     # app's attributes are put back after the test (tests/conftest.py, restore_app_state).
     monkeypatch.setattr(settings, "session_secret", SecretStr(SESSION_SECRET))
     app.db_pool = pool
     app.graph = graph  # type: ignore[assignment]
-    app.credits = None
-    app.x402 = None
     result_cache.clear()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client
 
 
+def session_token(secret: str, address: str, ttl_s: int = 3600) -> str:
+    """A wallet session as the B2B service issues it (its sign-in with Solana): what older clients send."""
+    body = base64.urlsafe_b64encode(json.dumps({"a": address, "e": int(time.time()) + ttl_s}).encode())
+    text = body.rstrip(b"=").decode()
+    return f"{text}.{hmac.new(secret.encode(), ('session:' + text).encode(), hashlib.sha256).hexdigest()}"
+
+
 def bearer(address: str) -> dict[str, str]:
-    token, _ = siws.issue_token(SESSION_SECRET, address, 3600)
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {session_token(SESSION_SECRET, address)}"}
+
+
+def new_pass() -> tuple[str, str]:
+    """A pass in the B2B service's format, and its id: ``ufk_<id>_<secret>``."""
+    alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+    key_id = "".join(secrets.choice(alphabet) for _ in range(10))
+    return f"ufk_{key_id}_" + "".join(secrets.choice(alphabet) for _ in range(52)), key_id
 
 
 @pytest.fixture
-def wallet(pool: asyncpg.Pool) -> Callable[[int], Awaitable[tuple[str, dict[str, str]]]]:
-    """A signed-in wallet with ``lamports`` of credits: its address and auth headers."""
+def make_pass(pool: asyncpg.Pool) -> Callable[[], Awaitable[tuple[str, str]]]:
+    """A pass the B2B service issued (a row in api_keys, as it writes it): the pass and its account."""
 
-    async def _create(lamports: int = 0) -> tuple[str, dict[str, str]]:
-        address = str(Keypair().pubkey())
-        if lamports:
-            await pool.execute("INSERT INTO wallets (pubkey, balance_usd_micros) VALUES ($1, $2)", address, lamports)
+    async def _create() -> tuple[str, str]:
+        token, key_id = new_pass()
+        await pool.execute(
+            "INSERT INTO api_keys (id, key_hash, recovery_hash) VALUES ($1, $2, $3)",
+            key_id,
+            hashlib.sha256(token.encode()).digest(),
+            hashlib.sha256(b"recovery-" + token.encode()).digest(),
+        )
+        return token, f"key:{key_id}"
+
+    return _create
+
+
+@pytest.fixture
+def wallet() -> Callable[[int], Awaitable[tuple[str, dict[str, str]]]]:
+    """A wallet signed in with the B2B service (its session token): its address and auth headers."""
+
+    async def _create(_lamports: int = 0) -> tuple[str, dict[str, str]]:
+        address = "W" + secrets.token_hex(16)
         return address, bearer(address)
 
     return _create

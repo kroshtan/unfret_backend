@@ -165,10 +165,16 @@ async def test_the_terms_cover_what_was_asked(client: httpx.AsyncClient) -> None
 
 async def test_money_is_paid_checks_and_nothing_else(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/money")).text.split())
+    no_paid_results = (
+        "<strong>Nobody can pay for a result.</strong> A shop can't pay for a better result, to be left out, or to "
+        "learn who checked it. Businesses that pay us buy checks, not outcomes: a paying marketplace's own listings "
+        "are judged like anyone else's."
+    )
     for phrase in ("No ads", "No affiliate links to shops; Unfret never earns from shops", "No selling data",
-                   "No money from shops"):  # fmt: skip
+                   no_paid_results):  # fmt: skip
         assert phrase in text, phrase
     assert "run on donations" in text and "x402" in text and 'href="/support"' in text
+    assert "No money from shops" not in text and "nobody can pay for a result." in text  # the description too
     assert "nothing in return (no checks, no perks)" in text
     # No affiliate program, gift codes or intro codes.
     assert 'href="/affiliates"' not in text

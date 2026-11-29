@@ -1,6 +1,5 @@
 """The /connect and /checkout pages: a strict CSP, their assets load, and the JS sign-in text matches ours."""
 
-import html
 import json
 import re
 import subprocess
@@ -12,7 +11,6 @@ import httpx
 import pytest
 
 from unfret.config import settings
-from unfret.credits import siws
 from unfret.main import app
 from unfret.routes.pages import STATIC_DIR, asset_tag
 
@@ -54,9 +52,7 @@ def test_pages_are_english_only() -> None:
         assert "Accept-Language" not in text and "navigator.language" not in text, script.name
 
 
-@pytest.mark.parametrize(
-    ("path", "script"), [("/connect", "/static/connect.js"), ("/checkout", "/static/checkout.js")]
-)
+@pytest.mark.parametrize(("path", "script"), [("/check", "/static/check.js"), ("/", "/static/home.js")])
 async def test_pages_are_served_with_a_strict_policy(client: httpx.AsyncClient, path: str, script: str) -> None:
     response = await client.get(path)
 
@@ -68,7 +64,7 @@ async def test_pages_are_served_with_a_strict_policy(client: httpx.AsyncClient, 
     assert "http://" not in response.text.replace("http://test", "")  # nothing loaded from elsewhere
 
 
-@pytest.mark.parametrize("asset", ["wallet.js", "connect.js", "checkout.js", "site.css", "home.js"])
+@pytest.mark.parametrize("asset", ["wallet.js", "check.js", "site.css", "home.js"])
 async def test_assets_are_served(client: httpx.AsyncClient, asset: str) -> None:
     response = await client.get(f"/static/{asset}")
     assert response.status_code == 200
@@ -95,48 +91,6 @@ def test_scripts_make_no_third_party_requests() -> None:
         for link in WALLET_UNIVERSAL_LINKS:
             text = text.replace(f"`{link}", "`")
         assert "https://" not in text and "http://" not in text, script.name
-
-
-def test_wallet_links_are_only_assigned_as_hrefs() -> None:
-    script = (STATIC_DIR / "connect.js").read_text()
-    for link in WALLET_UNIVERSAL_LINKS:
-        assert f".href =\n  `{link}" in script  # assigned to a link the user clicks, not fetched
-
-
-@pytest.mark.usefixtures("node")
-def test_js_sign_in_text_matches_the_server(tmp_path: Path) -> None:
-    fields = siws.nonce_response("s", domain="unfret.net", uri="https://unfret.net", ttl_s=300)
-    address = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin"
-    module = tmp_path / "wallet.mjs"
-    module.write_text((STATIC_DIR / "wallet.js").read_text())
-    (tmp_path / "pass.js").write_text((STATIC_DIR / "pass.js").read_text())  # it imports the Copy button
-    call = f"signInText({json.dumps(fields)}, {json.dumps(address)})"
-    script = f"import {{ signInText }} from {json.dumps(module.as_uri())}; process.stdout.write({call});"
-    js_text = subprocess.run(
-        ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True, timeout=30
-    ).stdout
-
-    python_text = siws.message_text(siws.SignInFields(address=address, **fields))
-    assert js_text == python_text
-
-
-def test_connect_page_has_a_phone_pairing_mode() -> None:
-    html = (STATIC_DIR / "connect.html").read_text()
-    script = (STATIC_DIR / "connect.js").read_text()
-    for element in ('id="pairing"', 'id="pair-code"', 'id="pair-error"', 'id="pair-done"'):
-        assert element in html
-    assert "Connect your wallet to the device showing" in html
-    assert "/v1/auth/pair/" in script and "pairId" in script
-    assert "pair_id: pairId" in (STATIC_DIR / "wallet.js").read_text()
-
-
-def test_sign_in_never_asks_the_wallet_for_a_chain_id() -> None:
-    # Phantom refuses the request when the chain ID doesn't match its selected network ("chain ID does not match").
-    script = (STATIC_DIR / "wallet.js").read_text()
-    assert "chainId:" not in script
-    assert "Chain ID" not in script
-    fields = siws.nonce_response("s", domain="d.test", uri="https://d.test", ttl_s=300)
-    assert "Chain ID" not in siws.message_text(siws.SignInFields(address="x", **fields))
 
 
 async def test_home_page_introduces_unfret_without_third_party_requests(client: httpx.AsyncClient) -> None:
@@ -176,7 +130,7 @@ def test_scripts_only_load_images_the_policy_allows() -> None:
 async def test_pages_name_their_assets_under_the_build(client: httpx.AsyncClient) -> None:
     # A deploy changes every asset address, so no cache can give a new page an old stylesheet or script.
     tag = asset_tag()
-    for path in ("/", "/checkout", "/check", "/connect", "/privacy", "/extension"):
+    for path in ("/", "/check", "/privacy", "/extension"):
         page = (await client.get(path)).text
         assert f'"/static/{tag}/site.css"' in page, path
         assert '"/static/site.css"' not in page, path
@@ -193,14 +147,9 @@ async def test_pages_name_their_assets_under_the_build(client: httpx.AsyncClient
 
 SITE_PAGES = {
     "/": None,
-    "/checkout": None,  # developer passes and old store clients: not in the menu
     "/check": "/check",
-    "/connect": None,  # the wallet sign-in: reached from My checks and the extension, not the menu
-    "/my-checks": None,  # developer passes: in the footer, not the menu
     "/privacy": None,  # in the footer, not the menu
     "/extension": "/extension",
-    "/welcome": None,
-    "/developers/http": None,  # under /developers, which the menu links to
 }
 
 
@@ -230,11 +179,6 @@ def test_no_page_carries_its_own_header_or_footer() -> None:
         text = page.read_text(encoding="utf-8")
         assert "{{header}}" in text and "{{footer}}" in text, page.name
         assert "<header" not in text and "<footer" not in text, page.name
-
-
-async def test_the_welcome_page_offers_a_check_rather_than_the_extension(client: httpx.AsyncClient) -> None:
-    nav = (await client.get("/welcome")).text.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
-    assert '<a class="cta" href="/check">Check a link</a>' in nav  # checks are free: nothing to buy
 
 
 async def test_the_typeface_is_served_from_here(client: httpx.AsyncClient) -> None:
@@ -271,7 +215,7 @@ async def test_the_install_page_offers_check_on_a_phone(client: httpx.AsyncClien
 
 # ── Plain words for shoppers: a pass, a backup code, My checks ───────────────────────────────────────────────
 
-SHOPPER_PAGES = ("index.html", "check.html", "my-checks.html", "welcome.html", "extension.html", "checkout.html")
+SHOPPER_PAGES = ("index.html", "check.html", "extension.html")
 
 
 @pytest.mark.parametrize("name", SHOPPER_PAGES)
@@ -286,28 +230,6 @@ def test_shopper_pages_speak_of_a_pass_not_an_api_key(name: str) -> None:
         assert "Solana" not in text and "SOL" not in text, name
 
 
-def test_shopper_scripts_speak_of_a_pass_not_an_api_key() -> None:
-    for name in ("check.js", "my-checks.js", "checkout.js", "wallet.js", "home.js"):
-        strings = re.findall(r'"[^"\n]*"|`[^`]*`', (STATIC_DIR / name).read_text(encoding="utf-8"))
-        shown = [s for s in strings if " " in s]  # words shown to people, not ids or paths
-        for phrase in ("API key", "recovery code", "Top up my key", "Use an API key"):
-            assert not any(phrase in s for s in shown), (name, phrase)
-
-
-async def test_my_checks_is_a_static_page_with_a_strict_policy(client: httpx.AsyncClient) -> None:
-    response = await client.get("/my-checks")
-    assert response.status_code == 200
-    csp = response.headers["content-security-policy"]
-    assert "default-src 'none'" in csp and "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
-    assert f'<script type="module" src="/static/{asset_tag()}/my-checks.js"></script>' in response.text
-    for element in ('id="mine-pass"', 'id="mine-none"', 'id="restore"', 'id="pass-phone"', 'id="save-backup"'):
-        assert element in response.text
-    script = (STATIC_DIR / "my-checks.js").read_text()
-    # It keeps what the link checker keeps (the sign-in) and the unsaved backup code from checkout; nothing else.
-    assert set(re.findall(r'"(unfret-[a-z-]+)"', script)) == {"unfret-account", "unfret-new-key"}
-    assert "/v1/keys/phone-qr" in script and "/v1/keys/recover" in script
-
-
 def test_the_menu_is_for_shoppers_and_the_developer_pass_is_in_the_footer() -> None:
     header = (STATIC_DIR / "partials" / "header.html").read_text()
     footer = (STATIC_DIR / "partials" / "footer.html").read_text()
@@ -316,114 +238,7 @@ def test_the_menu_is_for_shoppers_and_the_developer_pass_is_in_the_footer() -> N
     assert "/connect" not in header and "/connect" not in footer and "Sign in" not in header
 
 
-def test_an_old_link_with_checks_fills_in_their_amount() -> None:
-    checkout = (STATIC_DIR / "checkout.js").read_text()
-    assert 'params.get("amount")' in checkout and 'params.get("checks")' in checkout
-    assert 'id="topup-amount"' in (STATIC_DIR / "checkout.html").read_text()
-    assert "pricing.packs" not in checkout
-
-
-def test_the_pages_say_shoppers_check_free_and_developers_top_up() -> None:
-    home = (STATIC_DIR / "index.html").read_text()
-    assert 'id="prices"' not in home and "gift code" not in home and "$6.50" not in home
-    checkout = (STATIC_DIR / "checkout.html").read_text()
-    assert 'id="topup-amount"' in checkout and 'id="topup-line"' in checkout and 'id="packs"' not in checkout
-    money = " ".join((STATIC_DIR / "money.html").read_text().split())
-    assert "gift code" not in money and "$6.50" not in money and "top-ups of any amount from $10" in money
-    assert money.index("Donations") < money.index("Checks for developers")
-    my_checks = " ".join((STATIC_DIR / "my-checks.html").read_text().split())
-    assert "gift code" not in my_checks
-
-
-def test_buying_again_adds_to_the_pass_this_browser_uses() -> None:
-    script = (STATIC_DIR / "checkout.js").read_text()
-    assert "const existing = freshPass ? null : currentPassId();" in script
-    assert 'id="new-for"' in (STATIC_DIR / "checkout.html").read_text()
-
-
 # ── Developers and AI agents: easy to find, in the site's own look ─────────────────────────────────────────────
-
-
-async def test_the_developer_page_prices_come_from_the_settings(client: httpx.AsyncClient) -> None:
-    from unfret.prices import format_usd  # noqa: PLC0415 - only here
-
-    response = await client.get("/developers")
-    assert response.status_code == 200
-    assert "default-src 'none'" in response.headers["content-security-policy"]
-    page = response.text
-    assert "{{" not in page
-    assert format_usd(settings.x402_price_quick_usd_micros) in page
-    assert format_usd(settings.x402_price_deep_usd_micros) in page
-    assert f"{settings.public_base_url.rstrip('/')}/v1/check" in page
-    for link in ('href="/llms.txt"', 'href="/.well-known/x402"', 'href="/docs"', 'href="/openapi.json"'):
-        assert link in page, link
-    assert "uvx" in page and "unfret-mcp" in page and "UNFRET_MCP_KEYPAIR" in page
-    assert "Coming next" not in page and "coming next" not in page  # every way in is here, nothing announced
-
-
-async def test_the_developer_page_opens_with_three_ways_to_integrate(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/developers")).text
-    ways = page.split('id="ways"', 1)[1].split("</section>", 1)[0]
-    text = html.unescape(re.sub(r"<[^>]+>", "", ways))
-    assert re.findall(r"\d\. [^<\n]+", text)[:3] == ["1. MCP server", "2. API with a pass", "3. x402 pay-per-call"]
-    base = settings.public_base_url.rstrip("/")
-    assert f"claude mcp add --transport http unfret {base}/mcp" in text  # one working example each
-    assert f'curl {base}/v1/check -H "Authorization: Bearer $UNFRET_PASS"' in text
-    assert "402" in text and '-H "PAYMENT-SIGNATURE: $PAYMENT"' in text
-    assert page.index('id="ways"') < page.index('id="developer-pass"') < page.index('id="mcp"')  # the overview first
-
-
-async def test_the_oauth_sign_in_shows_only_while_it_is_on(client: httpx.AsyncClient) -> None:
-    from unfret.routes.pages import with_oauth  # noqa: PLC0415 - only here
-
-    off = (await client.get("/developers")).text  # mcp_oauth_enabled is off by default
-    assert "oauth-on" not in off and 'id="mcp-oauth"' not in off and "or by signing in" not in off
-    on = with_oauth((STATIC_DIR / "developers.html").read_text(), True)
-    assert "oauth-on" not in on and 'id="mcp-oauth"' in on and "or by signing in" in on
-    assert "call <code>get_pricing</code>; a check is what asks you to sign in" in " ".join(on.split())
-
-
-async def test_the_claude_page_exists_only_while_oauth_is_on(
-    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert (await client.get("/developers/claude")).status_code == 404  # mcp_oauth_enabled is off by default
-    monkeypatch.setattr(settings, "mcp_oauth_enabled", True)
-    response = await client.get("/developers/claude")
-    assert response.status_code == 200
-    text = " ".join(html.unescape(re.sub(r"<[^>]+>", "", response.text)).split())
-    base = settings.public_base_url.rstrip("/")
-    assert f"claude mcp add --transport http unfret {base}/mcp" in text and "{{" not in response.text
-    assert f"up to {settings.developer_free_checks} free deep checks" in text
-    for tool in ("check_store_quick", "check_store_deep", "get_checks_left", "get_pricing"):
-        assert tool in text, tool
-    for section in ("examples", "troubleshooting", "support"):
-        assert f'id="{section}"' in response.text, section
-    assert "hello@unfret.net" in text and 'href="/privacy"' in response.text and 'href="/terms"' in response.text
-    from unfret.routes.pages import with_oauth  # noqa: PLC0415 - only here
-
-    assert 'href="/developers/claude"' in with_oauth((STATIC_DIR / "developers.html").read_text(), True)
-
-
-async def test_developer_page_marks_balance_and_pauses_as_the_code_answers(client: httpx.AsyncClient) -> None:
-    text = " ".join(html.unescape(re.sub(r"<[^>]+>", "", (await client.get("/developers")).text)).split())
-    assert "402 INSUFFICIENT_CREDITS until it resets" in text and "x402 go on" in text
-
-
-async def test_the_developer_page_has_calls_a_real_response_speed_and_limits(client: httpx.AsyncClient) -> None:
-    from unfret.routes.pages import DEVELOPERS_MEASURED  # noqa: PLC0415 - only here
-
-    page = html.unescape(re.sub(r"<[^>]+>", "", (await client.get("/developers")).text))  # the text, no markup
-    base = settings.public_base_url.rstrip("/")
-    assert f'curl {base}/v1/check -H "Authorization: Bearer $UNFRET_PASS"' in page  # with a pass
-    assert '-H "PAYMENT-SIGNATURE: $PAYMENT"' in page  # with x402
-    measured = json.loads(DEVELOPERS_MEASURED.read_text())
-    assert measured["deep"]["runs"] >= 3 and measured["quick"]["runs"] >= 3  # measured, not made up
-    assert json.dumps(measured["sample"], indent=2, ensure_ascii=False) in page  # the whole sample response
-    assert f"{measured['deep']['median_s']:.1f} s" in page and measured["server"] in page
-    for limit in (settings.x402_check_per_minute, settings.quick_checks_per_minute, settings.developer_free_checks):
-        assert f"{limit}" in page
-    assert f"{base}/mcp" in page and "UNFRET_PASS" in page and "uvx" in page  # remote and local MCP
-    assert "Make a developer pass" in page  # a developer pass, from the page
 
 
 async def test_developers_are_one_click_away_from_every_page(client: httpx.AsyncClient) -> None:
@@ -437,16 +252,6 @@ async def test_developers_are_one_click_away_from_every_page(client: httpx.Async
     assert "/developers" in app.openapi()["info"]["description"]  # /docs points there too
 
 
-def test_small_words_match_across_checkout() -> None:
-    # "Paying from: the Netherlands", as the VAT line says it; invites get the same Copy button as the pass.
-    script = (STATIC_DIR / "checkout.js").read_text()
-    assert "countryPhrase(payCountry)" in script
-    assert 'import { copyButton } from "./pass.js";' in (STATIC_DIR / "wallet.js").read_text()
-    checkout = (STATIC_DIR / "checkout.html").read_text()
-    assert checkout.count("SOL (a little cheaper for the small pack)") == 0 and "a little less" not in checkout
-    assert "small discount" not in checkout  # crypto costs the same as a card: the amount plus VAT
-
-
 def test_the_home_page_leads_with_protection_and_keeps_ads_and_trades_lower() -> None:
     page = (STATIC_DIR / "index.html").read_text()
     hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
@@ -456,7 +261,7 @@ def test_the_home_page_leads_with_protection_and_keeps_ads_and_trades_lower() ->
     assert order == sorted(order)  # the shopper's questions first; ads and tradespeople a secondary section below
 
 
-@pytest.mark.parametrize("path", ["/check", "/checkout", "/connect", "/my-checks", "/"])
+@pytest.mark.parametrize("path", ["/check", "/"])
 async def test_pages_cannot_be_steered_by_the_window_that_opened_them(client: httpx.AsyncClient, path: str) -> None:
     # Another site that opens one of our pages must not keep a handle on it (navigating it on to a page that hands a
     # pass to the extension, say); popups our pages open themselves (wallets) keep theirs.
@@ -498,7 +303,8 @@ def test_the_privacy_statement_names_every_key_the_site_keeps_in_the_browser() -
     # Message types between the page and the extension, not storage.
     messages = {"unfret-key", "unfret-key-received", "unfret-session-status"}
     messages |= {"unfret-free-ask", "unfret-free-answer"}
-    assert keys - messages == {
+    # The engine's own pages; the B2B service's pages (checkout, developer pass) keep their own keys there.
+    assert keys - messages <= {
         "unfret-account",
         "unfret-new-key",
         "unfret-invite-claims",
@@ -552,15 +358,6 @@ def test_on_a_phone_or_narrow_screen_check_a_link_is_the_main_button(tmp_path: P
     assert desktop_firefox["store"] == "firefox" and desktop_firefox["also"] == "chrome"
     script = (STATIC_DIR / "install-button.js").read_text()
     assert '"(max-width: 40rem)", "(pointer: coarse)"' in script  # narrow or touch, the same rule on every page
-
-
-def test_the_card_buttons_say_who_handles_the_payment_and_why_the_email() -> None:
-    page = (STATIC_DIR / "checkout.html").read_text()
-    line = "Card payments are handled by Polar for Kroshtan, Unfret's maker; they ask for your email for the receipt."
-    notes = [" ".join(note.split()) for note in re.findall(r'<p class="pay-note">(.*?)</p>', page, re.DOTALL)]
-    assert notes == [line, line]  # under Buy checks' and Add to my pass's card button
-    for panel in ("new", "topup"):
-        assert page.index(f'id="{panel}-pay"') < page.index('class="pay-note"', page.index(f'id="{panel}-pay"'))
 
 
 @pytest.mark.usefixtures("node")
@@ -671,25 +468,6 @@ def test_the_checklist_heading_adds_up_and_the_charge_line_is_a_sentence(tmp_pat
         "You checked this page recently, so no new check was used.",
         "This page couldn't be assessed, so no check was used.",
     ]
-
-
-async def test_the_developer_page_says_the_terms_and_who_may_get_in_touch(client: httpx.AsyncClient) -> None:
-    text = " ".join(html.unescape(re.sub(r"<[^>]+>", "", (await client.get("/developers")).text)).split())
-    assert f"Developer pass: {settings.developer_free_checks} free deep checks, then top up by the amount." in text
-    assert "x402:" in text and "Solana" in text
-    assert "Organizations that protect consumers (consumer groups, regulators, researchers) are welcome" in text
-    assert "risk is the overall risk level, higher is worse" in text
-
-
-async def test_the_old_pass_pages_speak_to_developers(client: httpx.AsyncClient) -> None:
-    for path, line in (
-        ("/checkout", "Buy checks for a developer pass"),
-        ("/my-checks", "Your developer pass"),
-        ("/connect", "shoppers don't need one, checks are free"),
-    ):
-        text = " ".join(html.unescape(re.sub(r"<[^>]+>", "", (await client.get(path)).text)).split())
-        assert line in text, path
-        assert "gift code" not in text.lower() and "invite" not in text.lower(), path
 
 
 async def test_the_support_page_says_what_a_donation_keeps_free_in_the_visitors_currency(

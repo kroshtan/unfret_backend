@@ -48,12 +48,11 @@ async def test_not_ready_when_database_fails(client: httpx.AsyncClient, monkeypa
     assert response.json()["error_code"] == "SERVICE_UNAVAILABLE"
 
 
-async def test_ready_shows_balances_and_alerts_only_to_the_operator(
+async def test_ready_says_whether_the_internal_api_is_on(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "admin_token", SecretStr("operator-token"))
-    public = (await client.get("/v1/health/ready")).json()
-    assert public["hot_sol_lamports"] is None and public["x402_alerts"] == []
-    assert "x402_alert_count" in public
-    operator = await client.get("/v1/health/ready", headers={"Authorization": "Bearer operator-token"})
-    assert operator.json()["x402_alert_count"] == len(operator.json()["x402_alerts"])
+    assert (await client.get("/v1/health/ready")).json()["internal_api"] == "off"
+    monkeypatch.setattr(settings, "internal_token", SecretStr("internal"))
+    ready = (await client.get("/v1/health/ready")).json()
+    assert ready["internal_api"] == "on"
+    assert not {"x402", "credits", "fiat", "hot_sol_lamports"} & set(ready)  # payments are the B2B service's

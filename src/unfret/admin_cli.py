@@ -15,24 +15,23 @@ ledger, never who gave; several amounts are several donations, one ledger entry 
     retire-passes --before ISO [--keep KEY_ID]... [--keep-from FILE]... [--confirm]
                   [--include-wallet-balances] [--include-purchases]
 
-Retire every pass made before a moment, and every wallet account (:mod:`unfret.credits.retire`: what goes, what
-stays, and what a time of day on the cut-off day means). Without ``--confirm`` it is a dry run that changes nothing.
-Either way it prints counts only, never a key, a key id or a wallet. ``--keep`` names a pass to keep by its public key
-id; ``--keep-from`` reads the ``key_id`` field of a JSON file (the store reviewers' pass), never printing the rest.
-Usage: ``make retire-passes ARGS="--before 2026-11-20T09:30Z --keep-from reviewer.json"``.
+Retire every pass made before a moment, and every wallet account (the B2B service's ``/v1/admin/passes/retire``:
+what goes, what stays, and what a time of day on the cut-off day means). Without ``--confirm`` it is a dry run that
+changes nothing. Either way it prints counts only, never a key, a key id or a wallet. ``--keep`` names a pass to keep
+by its public key id; ``--keep-from`` reads the ``key_id`` field of a JSON file (the store reviewers' pass), never
+printing the rest. Usage: ``make retire-passes ARGS="--before 2026-11-20T09:30Z --keep-from reviewer.json"``.
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
-
-from unfret.credits import keys
 
 DEFAULT_URL = "https://unfret.net"
 
@@ -78,11 +77,15 @@ def _moment(value: str) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
+# A pass's public id, or the whole pass (ufk_<id>_<secret>): the B2B service's format.
+_KEY_ID_RE = re.compile(r"^(?:key:|ufk_)?([a-z2-7]{10})(?:_[a-z2-7]{52})?$")
+
+
 def _key_id(value: str) -> str:
-    try:
-        return keys.key_id_from(value)
-    except keys.ApiKeyError as exc:
-        raise argparse.ArgumentTypeError("not a key id") from exc
+    match = _KEY_ID_RE.fullmatch(value.strip())
+    if match is None:
+        raise argparse.ArgumentTypeError("not a key id")
+    return match.group(1)
 
 
 def _parser() -> argparse.ArgumentParser:

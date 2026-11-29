@@ -1,100 +1,30 @@
 """
 Operator endpoints, behind ``UNFRET_ADMIN_TOKEN``.
 
-Listing the transactions behind the sticky x402 alerts and clearing them after investigating them, removing shops or
-contact details from the fingerprint store on request, the queue of shop owners' requests (``/objection``), the review
-queue of reported results (``make reports``), a small grant of credit to an API key (support, and test credits for a
-store reviewer) and taking it back, the quarterly export of crypto sales records for the bookkeeping, the review of
-shared results a shop owner objected to, how the photo, price and review stores are fed (counts only), and retiring
-every pass made before a moment (``python -m unfret.admin_cli retire-passes``).
+Removing shops or contact details from the fingerprint store on request, the queue of shop owners' requests
+(``/objection``), the review queue of reported results (``make reports``), the free pool and its donations, the review
+of shared results a shop owner objected to, and how the photo, price and review stores are fed (counts only). The
+payment side (x402 alerts, grants to passes, sales exports, retiring passes) is the B2B service's own admin API.
 """
 
 import json
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from unfret import ad_store, crowd, objections, observations, recording, reports, shares, shop_store, spend
 from unfret.auth import require_admin
 from unfret.config import settings
-from unfret.credits import keys, ledger, retire, vat
 from unfret.fingerprint import contact_hash, normalise_address, normalise_email, normalise_phone
 from unfret.price_store import registrable_domain
-from unfret.routes.check import get_x402, get_x402_base
 from unfret.schemas.errors import BadRequestError
 
 logger = structlog.get_logger("unfret")
 
 router = APIRouter(prefix="/v1/admin", tags=["Admin"], dependencies=[Depends(require_admin)], include_in_schema=False)
-
-
-@router.post("/x402/clear-alerts")
-async def clear_alerts(request: Request, network: Literal["all", "solana", "base"] = "all") -> dict[str, Any]:
-    """
-    Clear a suspected compromise and post-settlement mismatches, so payments resume.
-
-    Only once the operator has checked the flagged transactions (``GET /v1/admin/x402/alerts``, or
-    ``x402_outflow_to_non_cold`` and ``x402_post_settlement_mismatch`` in the logs) and, for a real compromise,
-    rotated the hot wallet (Solana, or Base: a new ``UNFRET_X402_BASE_HOT_KEY``) first. Cleared in the database
-    too: they don't come back on a restart.
-
-    :param request: The incoming request.
-    :param network: Which network's alerts to clear (``?network=solana`` or ``base``; both by default).
-    :return: What was cleared, and each network's status now.
-    """
-    x402, base = get_x402(request), get_x402_base(request)
-    cleared = await x402.clear_alerts() if network in {"all", "solana"} else []
-    base_cleared = await base.clear_alerts() if network in {"all", "base"} else []
-    return {
-        "cleared": cleared,
-        "x402": (await x402.health()).status,
-        "base_cleared": base_cleared,
-        "x402_base": (await base.health()).status,
-    }
-
-
-@router.get("/x402/alerts")
-async def x402_alerts(request: Request) -> dict[str, Any]:
-    """
-    The x402 status, its alerts, and each transaction behind a sticky alert with the reason, to check before clearing.
-
-    ``flagged`` lists every unexpected outflow (and audit gap) and post-settlement mismatch not cleared yet:
-    ``signature`` (look it up on an explorer), ``reason`` (what moved where) and ``found_at``. Public readiness only
-    counts the alerts. ``base`` has the same for x402 on Base.
-
-    :param request: The incoming request.
-    :return: ``x402`` (status), ``alerts`` (names), ``flagged`` and ``base``.
-    """
-    x402, base = get_x402(request), get_x402_base(request)
-    health, base_health = await x402.health(), await base.health()
-    return {
-        "x402": health.status,
-        "alerts": list(health.alerts),
-        "flagged": [
-            {"signature": flag.signature, "reason": flag.reason, "found_at": flag.found_at.isoformat()}
-            for flag in x402.flagged()
-        ],
-        # Base: the hot wallet's outflows (``signature`` is the transaction hash, or the nonces or blocks a flag
-        # covers) and post-settlement mismatches.
-        "base": {
-            "status": base_health.status,
-            "network": base.network,
-            "pay_to": base.pay_to or None,
-            "cold": base.cold or None,
-            "usdc_units": base_health.usdc_units,
-            "eth_wei": base_health.eth_wei,
-            "alerts": list(base_health.alerts),
-            "flagged": [
-                {"signature": flag.signature, "reason": flag.reason, "found_at": flag.found_at.isoformat()}
-                for flag in base.flagged()
-            ],
-        },
-    }
 
 
 class ForgetContact(BaseModel):
@@ -422,119 +352,6 @@ async def add_donation(body: DonationRequest, request: Request) -> dict[str, Any
 
 
 # A grant is for support and store reviews, not a way to mint money: one grant is at most this much.
-MAX_GRANT_USD_MICROS = 10_000_000
-
-
-class GrantRequest(BaseModel):
-    """Credit to add to an API key, in micro-dollars."""
-
-    usd_micros: int = Field(gt=0, le=MAX_GRANT_USD_MICROS)
-
-
-@router.post("/keys/{key_id}/grant")
-async def grant_key(key_id: str, body: GrantRequest, request: Request) -> dict[str, Any]:
-    """
-    Add a small amount of credit to an existing API key (support, or test checks for a store reviewer).
-
-    :param key_id: The key's public id (the part after ``ufk_``).
-    :param body: How much, at most $10 per grant.
-    :param request: The incoming request.
-    :return: The key's new balance.
-    :raises HTTPException: 404 for an id that isn't an existing key.
-    """
-    pool = request.app.db_pool
-    if not keys.is_key_id(key_id) or not await keys.exists(pool, key_id):
-        raise HTTPException(404, "No such API key.")
-    balance = await ledger.credit(pool, keys.account_of(key_id), body.usd_micros)
-    logger.info("key_granted", usd_micros=body.usd_micros)
-    return {"key_id": key_id, "balance_usd_micros": balance}
-
-
-@router.post("/keys/{key_id}/debit")
-async def debit_key(key_id: str, body: GrantRequest, request: Request) -> dict[str, Any]:
-    """
-    Take a small amount of credit back from an API key (undo a grant; the e2e sweep nets its test key to zero).
-
-    Never below zero: a debit larger than the balance is refused and changes nothing.
-
-    :param key_id: The key's public id (the part after ``ufk_``).
-    :param body: How much, at most $10 per call.
-    :param request: The incoming request.
-    :return: The key's new balance.
-    :raises HTTPException: 404 for an id that isn't an existing key, 409 if the balance is smaller.
-    """
-    pool = request.app.db_pool
-    if not keys.is_key_id(key_id) or not await keys.exists(pool, key_id):
-        raise HTTPException(404, "No such API key.")
-    balance = await ledger.debit(pool, keys.account_of(key_id), body.usd_micros)
-    if balance is None:
-        raise HTTPException(409, "The key's balance is smaller than that.")
-    logger.info("key_debited", usd_micros=body.usd_micros)
-    return {"key_id": key_id, "balance_usd_micros": balance}
-
-
-@router.get("/sales/{quarter}", response_class=PlainTextResponse)
-async def sales_export(quarter: str, request: Request) -> PlainTextResponse:
-    """
-    A quarter's crypto credit sales as CSV, for the bookkeeping.
-
-    Date, country, net, VAT rate, VAT, asset, amount and
-    transaction signature per sale (card sales are the payment provider's).
-
-    :param quarter: ``YYYY-Qn``, e.g. ``2026-Q4``.
-    :param request: The incoming request.
-    :return: The CSV.
-    :raises HTTPException: For a malformed quarter (400) or without a database (503).
-    """
-    try:
-        vat.quarter_bounds(quarter)
-    except ValueError as exc:
-        raise HTTPException(400, "Give the quarter as YYYY-Qn.") from exc
-    if request.app.db_pool is None:
-        raise HTTPException(503, "Database not ready.")
-    name = f"unfret-crypto-sales-{quarter.upper()}.csv"
-    return PlainTextResponse(
-        await vat.sales_csv(request.app.db_pool, quarter),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
-
-
-class RetireRequest(BaseModel):
-    """Retire every pass made before a moment, and every wallet account (dry run unless ``confirm``)."""
-
-    before: datetime = Field(description="ISO date or time (UTC unless it says otherwise); not in the future.")
-    keep: list[str] = Field(default_factory=list, max_length=100, description="Key ids of passes to keep.")
-    confirm: bool = False
-    include_wallet_balances: bool = False
-    include_purchases: bool = False
-
-
-@router.post("/passes/retire")
-async def retire_passes(body: RetireRequest, request: Request) -> dict[str, Any]:
-    """
-    Count, and with ``confirm`` retire, the passes made before ``before`` (:mod:`unfret.credits.retire`).
-
-    :param body: The moment, the passes to keep and the switches.
-    :param request: The incoming request.
-    :return: Counts only (never a key, key id or wallet); ``retired`` once done, ``refused`` with the reasons.
-    :raises HTTPException: 422 for a moment in the future or a malformed key id.
-    """
-    try:
-        report = await retire.retire_passes(
-            _pool(request),
-            before=body.before,
-            keep=[k.strip() for k in body.keep],
-            confirm=body.confirm,
-            settings=settings,
-            include_wallet_balances=body.include_wallet_balances,
-            include_purchases=body.include_purchases,
-        )
-    except retire.RetireError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return report.as_dict()
-
-
 def _pool(request: Request) -> Any:
     if request.app.db_pool is None:
         raise HTTPException(503, "Database not ready.")

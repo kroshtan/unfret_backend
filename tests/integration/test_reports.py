@@ -11,9 +11,7 @@ from pydantic import SecretStr
 from tests.integration.conftest import FakeGraph
 from unfret import reports
 from unfret.config import settings
-from unfret.credits import keys, ledger
 
-PRICE = settings.analysis_price_usd_micros
 ADMIN = {"Authorization": "Bearer operator-token"}
 Wallet = Callable[[int], Awaitable[tuple[str, dict[str, str]]]]
 
@@ -24,13 +22,18 @@ def page(asin: str = "B000000001", **extra: Any) -> dict[str, Any]:
         "page_content": "Hello, Floris van Beers\nDeliver to Floris Amsterdam 1012 AB\nWool sweater, 85% off. "
         "Questions? mail jan.jansen@example.nl or call +31 6 1234 5678.",
         "page_facts": {"platform": "amazon", "title": "Wool sweater", "meta": {"csrf-token": "abc", "og:title": "x"}},
+        # A report token comes with a quick check sent with an account (a deep check is a free one, tied to no one).
+        "tier": "quick",
         **extra,
     }
 
 
 @pytest.fixture(autouse=True)
-def operator(monkeypatch: pytest.MonkeyPatch) -> None:
+def operator(monkeypatch: pytest.MonkeyPatch, graph: FakeGraph) -> None:
+    from unfret.main import app  # noqa: PLC0415 - as the client fixture does
+
     monkeypatch.setattr(settings, "admin_token", SecretStr("operator-token"))
+    monkeypatch.setattr(app, "quick_graph", graph)
 
 
 async def check(client: httpx.AsyncClient, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
@@ -55,7 +58,7 @@ async def report(
 
 
 async def reporter(wallet: Wallet) -> dict[str, str]:
-    _, headers = await wallet(10 * PRICE)
+    _, headers = await wallet(0)
     return headers
 
 
@@ -213,7 +216,7 @@ async def test_labelling_keeps_the_page_pays_nothing_and_unlinks(  # noqa: PLR09
     training: bool,
 ) -> None:
     graph.result = {**graph.result, "score": score}
-    address, headers = await wallet(PRICE)
+    address, headers = await wallet(0)
     body = page()
     await report(client, headers, body, await check(client, headers, body))
     queue = (await client.get("/v1/admin/reports", headers=ADMIN)).json()
@@ -226,7 +229,6 @@ async def test_labelling_keeps_the_page_pays_nothing_and_unlinks(  # noqa: PLR09
 
     assert "reward_usd_micros" not in response.json()
     assert response.json()["training"] is training
-    assert await pool.fetchval("SELECT balance_usd_micros FROM wallets WHERE pubkey = $1", address) == 0
     assert await pool.fetchval("SELECT COUNT(*) FROM reports") == 0
     assert await pool.fetchval("SELECT COUNT(*) FROM report_labels WHERE contributor_id IS NOT NULL") == 0
     sample = await pool.fetchrow("SELECT * FROM labelled_pages")
@@ -281,55 +283,15 @@ async def test_unhandled_reports_expire_and_unlink(
     assert await pool.fetchval("SELECT COUNT(*) FROM reports") == 0
 
 
-async def test_api_keys_can_report(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
-    issued = await keys.create(pool)
-    await pool.execute("INSERT INTO wallets (pubkey, balance_usd_micros) VALUES ($1, $2)", issued.account, PRICE)
-    headers, body = {"Authorization": f"Bearer {issued.key}"}, page()
+async def test_passes_can_report(client: httpx.AsyncClient, pool: asyncpg.Pool, make_pass: Any) -> None:
+    token, account = await make_pass()
+    headers, body = {"Authorization": f"Bearer {token}"}, page()
 
     response = await report(client, headers, body, await check(client, headers, body))
 
     assert response.json()["status"] == "queued"
     stored = json.dumps([dict(r) for r in await pool.fetch("SELECT * FROM reports")], default=str)
-    assert issued.account not in stored and issued.key_id not in stored  # never who sent it
-
-
-async def test_the_operator_grants_a_little_credit_to_an_existing_key_only(
-    client: httpx.AsyncClient, pool: asyncpg.Pool
-) -> None:
-    issued = await keys.create(pool)
-    url = f"/v1/admin/keys/{issued.key_id}/grant"
-
-    assert (await client.post(url, json={"usd_micros": 1_000_000})).status_code == 401
-    response = await client.post(url, json={"usd_micros": 1_000_000}, headers=ADMIN)
-    assert response.status_code == 200
-    assert response.json() == {"key_id": issued.key_id, "balance_usd_micros": 1_000_000}
-    assert await keys.balance(pool, issued.key_id) == 1_000_000
-
-    too_much = await client.post(url, json={"usd_micros": 10_000_001}, headers=ADMIN)
-    assert too_much.status_code == 422
-    unknown = await client.post("/v1/admin/keys/aaaaaaaaaa/grant", json={"usd_micros": 1}, headers=ADMIN)
-    assert unknown.status_code == 404
-    assert await pool.fetchval("SELECT COUNT(*) FROM wallets WHERE pubkey = 'key:aaaaaaaaaa'") == 0
-
-
-async def test_the_operator_takes_credit_back_from_a_key_but_never_below_zero(
-    client: httpx.AsyncClient, pool: asyncpg.Pool
-) -> None:
-    issued = await keys.create(pool)
-    await client.post(f"/v1/admin/keys/{issued.key_id}/grant", json={"usd_micros": 1_000_000}, headers=ADMIN)
-    url = f"/v1/admin/keys/{issued.key_id}/debit"
-
-    assert (await client.post(url, json={"usd_micros": 400_000})).status_code == 401
-    response = await client.post(url, json={"usd_micros": 400_000}, headers=ADMIN)
-    assert response.status_code == 200
-    assert response.json() == {"key_id": issued.key_id, "balance_usd_micros": 600_000}
-
-    too_much = await client.post(url, json={"usd_micros": 600_001}, headers=ADMIN)
-    assert too_much.status_code == 409
-    assert await keys.balance(pool, issued.key_id) == 600_000
-    assert (await client.post(url, json={"usd_micros": 0}, headers=ADMIN)).status_code == 422
-    unknown = await client.post("/v1/admin/keys/aaaaaaaaaa/debit", json={"usd_micros": 1}, headers=ADMIN)
-    assert unknown.status_code == 404
+    assert account not in stored and account[4:] not in stored  # never who sent it
 
 
 @pytest.fixture
@@ -364,11 +326,9 @@ async def test_a_quick_result_can_be_reported_and_becomes_training_data_with_its
     assert labelled.json()["training"] is True  # 45 points off
     sample = await pool.fetchrow("SELECT label, score, payload FROM labelled_pages")
     assert (sample["label"], sample["score"], json.loads(sample["payload"])["tier"]) == ("scam", 85, "quick")
-    assert await pool.fetchval("SELECT balance_usd_micros FROM wallets WHERE pubkey = $1", address) in {None, 0}
-    await ledger.credit(pool, address, PRICE)  # a report pays nothing: a deep check needs a bought one
-    # The page is known now, whichever tier reports it next.
-    deep_body = {k: v for k, v in body.items() if k != "tier"}
-    again = await report(client, headers, deep_body, await check(client, headers, deep_body))
+    # The page is known now: the next report of it is already known.
+    again_body = {**body, "url": body["url"] + "&again=1"}
+    again = await report(client, headers, again_body, await check(client, headers, again_body))
     assert again.status_code == 201 and again.json()["status"] == "already_known"
 
 

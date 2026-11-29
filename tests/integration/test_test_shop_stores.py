@@ -11,11 +11,9 @@ from typing import Any
 import asyncpg
 import httpx
 import pytest
-from solders.keypair import Keypair
 
 from tests.conftest import page_fetcher
-from tests.integration.test_privacy import PAGE, URL, dump, outside, stores, x402_client  # noqa: F401 - fixtures
-from tests.unit.x402_helpers import expected, payment_header, payment_instructions, sign_payment
+from tests.integration.test_privacy import PAGE, URL, dump, internal_client, outside, stores  # noqa: F401 - fixtures
 from unfret import crowd, reports, shop_store
 from unfret.config import settings
 from unfret.graph import SKILLS, build_graph
@@ -60,7 +58,7 @@ async def test_an_analysis_of_the_test_shop_keeps_nothing(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["page_type"] == "storefront" and response.json()["charged"] is True
+    assert response.json()["page_type"] == "storefront"
     assert await kept(stores) == {}
 
     control = await client.post("/v1/analyze", json={"page_content": PAGE, "url": URL}, headers=headers)
@@ -68,15 +66,14 @@ async def test_an_analysis_of_the_test_shop_keeps_nothing(
     assert "shops" in await kept(stores), "a real shop is recorded (else this test checks nothing)"
 
 
-@pytest.mark.parametrize(("tier", "lamports"), [("quick", 100_000), ("deep", 1_500_000)])
+@pytest.mark.parametrize("tier", ["quick", "deep"])
 async def test_a_paid_check_of_the_test_shop_keeps_nothing(
     *,
-    x402_client: httpx.AsyncClient,  # noqa: F811
+    internal_client: httpx.AsyncClient,  # noqa: F811
     stores: asyncpg.Pool,  # noqa: F811
     outside: list[str],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
     tier: str,
-    lamports: int,
 ) -> None:
     async def fetch_public(url: str, **_: Any) -> bytes:
         outside.append(url)
@@ -89,20 +86,14 @@ async def test_a_paid_check_of_the_test_shop_keeps_nothing(
             monkeypatch.setattr(module, "fetch_public", fetch_public)
         if name.startswith("unfret") and hasattr(module, "fetch_public_page"):
             monkeypatch.setattr(module, "fetch_public_page", page_fetcher(fetch_public))
-    hot: Keypair = x402_client.hot  # type: ignore[attr-defined]
-    x402_client.rpc.sim_delta = lamports  # type: ignore[attr-defined]
-    payer = Keypair()
-    tx = sign_payment(payment_instructions(payer.pubkey(), hot.pubkey(), lamports), hot.pubkey(), [payer])
-    header = payment_header(tx, expected(hot.pubkey(), lamports))
-
     # URL only: the server fetches the page, as an agent's check does (and a verdict would be kept for the listing).
-    response = await x402_client.post(
-        "/v1/check", json={"url": TEST_SHOP, "tier": tier}, headers={"PAYMENT-SIGNATURE": header}
+    response = await internal_client.post(
+        "/internal/v1/check", json={"url": TEST_SHOP, "tier": tier, "funding": "paid"}
     )
 
     assert response.status_code == 200, response.text
     assert outside[0] == TEST_SHOP
-    assert response.json()["band"] == "junk_or_scam"
+    assert response.json()["verdict"]["band"] == "junk_or_scam"
     assert await kept(stores) == {}
 
 

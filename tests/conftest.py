@@ -76,25 +76,8 @@ def no_archive_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def fresh_check_state(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each test starts without remembered x402 answers and with an empty rate limit (both live in memory)."""
-    from unfret.routes import check  # noqa: PLC0415 - keep the app out of import time for unrelated tests
-
-    monkeypatch.setattr(check, "_replays", {})
-    monkeypatch.setattr(check, "_rate", RateLimit(check.settings.x402_check_per_minute))
-
-
-@pytest.fixture(autouse=True)
-def fresh_redeem_and_quote_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Price quotes are limited per visitor network in memory: each test starts afresh."""
-    from unfret.routes import credits  # noqa: PLC0415 - keep the app out of import time for unrelated tests
-
-    monkeypatch.setattr(credits, "_quotes", RateLimit(credits.settings.quotes_per_ip_per_minute))
-
-
-@pytest.fixture(autouse=True)
 def restore_app_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Whatever a test sets on the app (pool, graphs, x402, credits, fiat) is put back afterwards, so none leaks."""
+    """Whatever a test sets on the app (pool, graphs) is put back afterwards, so none leaks."""
     from unfret.main import app  # noqa: PLC0415 - keep the app out of import time for unrelated tests
 
     before = dict(vars(app))
@@ -109,11 +92,16 @@ def restore_app_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def fresh_analysis_budget(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Uncharged analyses are counted per account in memory: each test starts afresh."""
+def fresh_free_check_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Free deep checks are counted per visitor network and per older client's pass in memory: each test afresh."""
     from unfret.routes import analyze  # noqa: PLC0415 - keep the app out of import time for unrelated tests
 
-    monkeypatch.setattr(analyze, "_free_outcomes", RateLimit(analyze.settings.analyze_free_outcomes_per_hour, 3600))
+    monkeypatch.setattr(
+        analyze, "_free_deep_rate", RateLimit(analyze.settings.free_deep_checks_per_ip_per_hour, window_s=3600)
+    )
+    monkeypatch.setattr(
+        analyze, "_legacy_pass_rate", RateLimit(analyze.settings.legacy_pass_free_deep_per_hour, window_s=3600)
+    )
 
 
 @pytest.fixture

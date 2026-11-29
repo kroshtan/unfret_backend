@@ -337,8 +337,7 @@ async def test_the_sitemap_lists_the_public_pages_at_this_servers_address(
 async def test_production_robots_txt_welcomes_every_crawler_and_points_at_the_sitemap(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "solana_network", "solana-mainnet")
-    monkeypatch.setattr(settings, "public_base_url", "https://unfret.example/")
+    monkeypatch.setattr(settings, "public_base_url", "https://unfret.net/")
     response = await client.get("/robots.txt")
 
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/plain")
@@ -346,15 +345,15 @@ async def test_production_robots_txt_welcomes_every_crawler_and_points_at_the_si
     assert "User-agent: *" in lines and "Allow: /" in lines
     assert not [line for line in lines if line.lower().startswith("disallow")]
     assert "Content-Signal: search=yes, ai-input=yes, ai-train=yes" in lines
-    assert "Sitemap: https://unfret.example/sitemap.xml" in lines
+    assert "Sitemap: https://unfret.net/sitemap.xml" in lines
     for path in ("/llms.txt", "/.well-known/x402", "/openapi.json"):
-        assert f"https://unfret.example{path}" in response.text, path
+        assert f"https://unfret.net{path}" in response.text, path
 
 
 async def test_dev_robots_txt_keeps_every_crawler_out(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "solana_network", "solana-devnet")
+    monkeypatch.setattr(settings, "public_base_url", "https://dev.unfret.net")
     response = await client.get("/robots.txt")
 
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/plain")
@@ -370,26 +369,17 @@ def test_dev_and_production_tell_robots_txt_apart() -> None:
     assert production["UNFRET_SOLANA_NETWORK"] == "solana-mainnet"
 
 
-@pytest.mark.parametrize("path", SITEMAP_PATHS)
+# The developer pages are the B2B service's (same host): its own tests cover them.
+ENGINE_SITEMAP_PATHS = [p for p in SITEMAP_PATHS if not p.startswith(("/developers", "/connect"))]
+
+
+@pytest.mark.parametrize("path", ENGINE_SITEMAP_PATHS)
 async def test_every_page_in_the_sitemap_can_be_indexed(client: httpx.AsyncClient, path: str) -> None:
     response = await client.get(path)
 
     assert response.status_code == 200
     assert "noindex" not in response.headers.get("x-robots-tag", "")
     assert re.search(r'<meta name="robots" content="[^"]*noindex', response.text) is None
-
-
-@pytest.mark.parametrize("query", ["", "?code=FRIENDS", "?code=%3Cscript%3E"])
-async def test_an_old_key_link_opens_checkout_as_if_it_had_no_code(client: httpx.AsyncClient, query: str) -> None:
-    shared = await client.get(f"/key{query}")
-    assert (shared.status_code, shared.headers["location"]) == (302, "/checkout?for=key")
-
-
-async def test_checkout_has_no_note_for_old_intro_code_links(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/checkout?code=FRIENDS")).text
-    assert 'id="free-note"' not in page and "intro" not in page.lower()
-    script = (STATIC_DIR / "checkout.js").read_text()
-    assert "retiredCode" not in script and "intro" not in script.lower()
 
 
 PLAY_PAGES = {"/about": "about.html", "/objection": "objection.html", "/privacy": "privacy.html",

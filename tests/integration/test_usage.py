@@ -16,13 +16,10 @@ import httpx
 import pytest
 
 from tests.integration.conftest import FakeGraph
-from tests.integration.test_check_pass import new_pass
-from tests.integration.test_keys import bearer, solve
-from tests.integration.test_mcp_remote import mcp_client
-from unfret import mcp_remote, usage
+from unfret import usage
 from unfret.config import settings
 from unfret.main import app
-from unfret.routes import analyze, check
+from unfret.routes import analyze
 
 PAGE = {"url": "https://usage-probe.shop/products/needle-7f3a", "page_content": "<h1>Sweater</h1>"}
 EXTENSION = {"Origin": "chrome-extension://abcdefghijklmnop"}
@@ -58,10 +55,7 @@ def identifying(name: str) -> bool:
 
 @pytest.fixture(autouse=True)
 def easy_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "key_pow_bits", 4)
     monkeypatch.setattr(analyze, "_quick_rate", analyze.RateLimit(1000))
-    monkeypatch.setattr(check, "_rate", check.RateLimit(1000))
-    monkeypatch.setattr(mcp_remote, "_bad_passes", mcp_remote.RateLimit(1000))
 
 
 @pytest.fixture
@@ -133,50 +127,19 @@ async def test_switched_off_nothing_is_recorded(
     assert await stored(pool) == []
 
 
-async def test_a_new_pass_is_counted_by_its_source_and_nothing_else(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, events: None
-) -> None:
-    async def solved() -> dict[str, str]:
-        challenge = (await client.get("/v1/keys/challenge")).json()
-        return {"challenge": challenge["challenge"], "solution": solve(challenge["challenge"], challenge["bits"])}
-
-    made = (await client.post("/v1/keys", json=await solved(), headers=EXTENSION)).json()
-    assert (await client.post("/v1/keys", json={**await solved(), "source": "android"})).status_code == 201
-    await new_pass(client)
-    body = await solved()
-
-    rows = await stored(pool, "pass_created")
-
-    assert [r["attrs"]["source"] for r in rows] == ["extension", "android", "api"]
-    dumped = json.dumps([{**r, "at": str(r["at"])} for r in rows])
-    assert made["key_id"] not in dumped and made["key"] not in dumped
-    assert (await client.post("/v1/keys", json={**body, "source": "elsewhere"})).status_code == 422
-
-
 async def test_checks_record_route_tier_payment_and_outcome(
     client: httpx.AsyncClient, pool: asyncpg.Pool, events: None, quick: FakeGraph
 ) -> None:
-    issued = await new_pass(client, developer=True)
-    await pool.execute("UPDATE api_keys SET created_on = CURRENT_DATE - 3 WHERE id = $1", issued["key_id"])
-    fresh = await new_pass(client)
-
-    assert (await client.post("/v1/check", json={**PAGE, "tier": "deep"}, headers=bearer(issued["key"]))).is_success
-    assert (await client.post("/v1/check", json={**PAGE, "tier": "quick"}, headers=bearer(fresh["key"]))).is_success
+    # /v1/check is the B2B service's (it records its own events); the engine records /v1/analyze.
     assert (await client.post("/v1/analyze", json={**PAGE, "tier": "quick"}, headers=EXTENSION)).is_success
-    empty = await client.post("/v1/check", json={**PAGE, "tier": "deep"}, headers=bearer(fresh["key"]))
-    assert empty.status_code == 402
-    await client.post("/v1/check", json={})  # an x402 price quote (402 without a payment): not a check
 
     rows = await stored(pool, "check")
 
     assert [(r["route"], r["attrs"]) for r in rows] == [
-        ("api", {"tier": "deep", "payment": "free", "outcome": "ok", "returning": True}),
-        ("api", {"tier": "quick", "payment": "free", "outcome": "ok", "returning": False}),
         ("extension", {"tier": "quick", "payment": "free", "outcome": "ok"}),
-        ("api", {"tier": "deep", "payment": "pass", "outcome": "refused", "returning": False}),
     ]
     dumped = json.dumps([{**r, "at": str(r["at"])} for r in rows])
-    for secret in (issued["key_id"], fresh["key_id"], "usage-probe", "needle-7f3a", "chrome-extension"):
+    for secret in ("usage-probe", "needle-7f3a", "chrome-extension"):
         assert secret not in dumped
 
 
@@ -187,33 +150,6 @@ async def test_an_unreadable_page_is_its_own_outcome(
     await client.post("/v1/analyze/stream", json={**PAGE, "tier": "quick"}, headers=EXTENSION)
     rows = await stored(pool, "check")
     assert rows[0]["attrs"]["outcome"] == "unreadable" and rows[0]["route"] == "extension"
-
-
-async def test_mcp_tool_calls_are_counted_by_tool_and_route(
-    client: httpx.AsyncClient, pool: asyncpg.Pool, events: None, quick: FakeGraph
-) -> None:
-    started, stop = asyncio.Event(), asyncio.Event()
-
-    async def serve() -> None:
-        async with mcp_remote.running(app):
-            started.set()
-            await stop.wait()
-
-    task = asyncio.create_task(serve())
-    await started.wait()
-    try:
-        issued = await new_pass(client)
-        async with mcp_client(issued["key"]) as session:
-            await session.list_tools()
-            await session.call_tool("check_store_quick", {"url": PAGE["url"], "page_content": PAGE["page_content"]})
-    finally:
-        stop.set()
-        await task
-
-    assert len(await stored(pool, "mcp_tools_list")) >= 1
-    assert [r["attrs"] for r in await stored(pool, "mcp_tool_call")] == [{"tool": "check_store_quick"}]
-    checks = await stored(pool, "check")
-    assert [(r["route"], r["attrs"]["tier"], r["attrs"]["outcome"]) for r in checks] == [("mcp-remote", "quick", "ok")]
 
 
 async def test_a_failing_write_never_breaks_a_request(

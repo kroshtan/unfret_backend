@@ -6,26 +6,18 @@ from typing import Any
 
 import httpx
 import pytest
-from solders.keypair import Keypair
+from pydantic import SecretStr
 
 from tests.conftest import page_fetcher
-from tests.unit.x402_helpers import (
-    FakeRpc,
-    configured,
-    expected,
-    make_x402,
-    payment_header,
-    payment_instructions,
-    sign_payment,
-)
 from unfret import shop_store, verdict_store
+from unfret.config import settings
 from unfret.facts import PageFacts
 from unfret.main import app
+from unfret.routes import internal
 from unfret.verdict import Verdict
 from unfret.verdict_store import MemoryVerdictStore, Stored, listing_key
 
-HOT = Keypair()
-COLD = Keypair().pubkey()
+TOKEN = "verdict-store-test"
 TODAY = date(2026, 11, 9)
 URL = "https://glowlamp.shop/products/lamp"
 SHOP_HTML = "<html><script>fbq('init', '1234509876543')</script><h1>Glow Lamp</h1></html>"
@@ -65,11 +57,6 @@ def graph() -> AssessingGraph:
     return AssessingGraph()
 
 
-@pytest.fixture
-def rpc() -> FakeRpc:
-    return FakeRpc()
-
-
 @pytest.fixture(autouse=True)
 def stores(monkeypatch: pytest.MonkeyPatch) -> MemoryVerdictStore:
     store = MemoryVerdictStore()
@@ -80,10 +67,9 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> MemoryVerdictStore:
 
 
 @pytest.fixture
-async def client(
-    rpc: FakeRpc, graph: AssessingGraph, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[httpx.AsyncClient]:
-    monkeypatch.setattr(app, "x402", make_x402(configured(HOT, COLD), rpc))
+async def client(graph: AssessingGraph, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+    # The fast path as the B2B service reaches it: the engine's internal check, paid (unfret.routes.internal).
+    monkeypatch.setattr(settings, "internal_token", SecretStr(TOKEN))
     monkeypatch.setattr(app, "quick_graph", graph)
     monkeypatch.setattr(app, "graph", graph)
     fetched: list[str] = []
@@ -92,16 +78,21 @@ async def client(
         fetched.append(url)
         return SHOP_HTML.encode()
 
-    monkeypatch.setattr("unfret.routes.check.fetch_public_page", page_fetcher(fetch))
+    monkeypatch.setattr(internal, "fetch_public_page", page_fetcher(fetch))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
         c.fetched = fetched  # type: ignore[attr-defined]
         yield c
 
 
 def paid() -> dict[str, str]:
-    payer = Keypair()  # a new payer each time: the same payment twice would be a retry
-    tx = sign_payment(payment_instructions(payer.pubkey(), HOT.pubkey(), 100_000), HOT.pubkey(), [payer])
-    return {"PAYMENT-SIGNATURE": payment_header(tx, expected(HOT.pubkey()))}
+    return {"Authorization": f"Bearer {TOKEN}"}
+
+
+async def checked(client: httpx.AsyncClient, body: dict[str, Any]) -> dict[str, Any]:
+    response = await client.post("/internal/v1/check", json={**body, "funding": "paid"}, headers=paid())
+    assert response.status_code == 200, response.text
+    verdict: dict[str, Any] = response.json()["verdict"]
+    return verdict
 
 
 def check(**extra: Any) -> dict[str, Any]:
@@ -125,14 +116,13 @@ def test_listing_keys_ignore_what_the_extension_drops_from_an_address() -> None:
 
 
 async def test_a_fetched_listing_is_answered_from_the_fast_path(
-    client: httpx.AsyncClient, graph: AssessingGraph, rpc: FakeRpc
+    client: httpx.AsyncClient, graph: AssessingGraph
 ) -> None:
-    first = (await client.post("/v1/check", json=check(), headers=paid())).json()
-    second = (await client.post("/v1/check", json=check(policy="strict"), headers=paid())).json()
+    first = await checked(client, check())
+    second = await checked(client, check(policy="strict"))
 
     assert (first["source"], second["source"]) == ("analysis", "fingerprint")
     assert len(graph.calls) == 1 and client.fetched == [URL]  # type: ignore[attr-defined]
-    assert len(rpc.sent) == 2  # the fast path is still paid for
     assert second["risk_score"] == first["risk_score"] and second["cached"] is True
     assert (second["policy_applied"], second["action"]) == ("strict", "allow")
 
@@ -141,19 +131,19 @@ async def test_caller_supplied_content_never_plants_an_answer(
     client: httpx.AsyncClient, graph: AssessingGraph, stores: MemoryVerdictStore
 ) -> None:
     # A crafted upload that scores as harmless must not become the answer later callers get for this listing.
-    planted = await client.post("/v1/check", json=check(page_content=SHOP_HTML + "<p>trust me</p>"), headers=paid())
-    assert planted.json()["source"] == "analysis"
+    planted = await checked(client, check(page_content=SHOP_HTML + "<p>trust me</p>"))
+    assert planted["source"] == "analysis"
     assert stores.rows == {}
 
-    honest = (await client.post("/v1/check", json=check(), headers=paid())).json()
+    honest = await checked(client, check())
     assert honest["source"] == "analysis" and len(graph.calls) == 2
 
 
 async def test_a_kept_answer_is_never_served_instead_of_caller_content(
     client: httpx.AsyncClient, graph: AssessingGraph
 ) -> None:
-    await client.post("/v1/check", json=check(), headers=paid())
-    again = (await client.post("/v1/check", json=check(page_content=SHOP_HTML), headers=paid())).json()
+    await checked(client, check())
+    again = await checked(client, check(page_content=SHOP_HTML))
     assert again["source"] == "analysis" and len(graph.calls) == 2
 
 
@@ -161,12 +151,12 @@ async def test_degraded_analyses_are_not_kept(
     client: httpx.AsyncClient, graph: AssessingGraph, stores: MemoryVerdictStore
 ) -> None:
     graph.degraded = True
-    await client.post("/v1/check", json=check(), headers=paid())
+    await checked(client, check())
     assert stores.rows == {}
 
 
 async def test_a_changed_shop_falls_through(client: httpx.AsyncClient, graph: AssessingGraph) -> None:
-    await client.post("/v1/check", json=check(), headers=paid())
+    await checked(client, check())
     # Another analysis sees the shop with a different pixel: the kept answer no longer describes it.
     await shop_store.observe(
         {
@@ -176,7 +166,7 @@ async def test_a_changed_shop_falls_through(client: httpx.AsyncClient, graph: As
             "page_content": "<script>fbq('init', '9999999999999')</script>",
         }
     )
-    again = (await client.post("/v1/check", json=check(), headers=paid())).json()
+    again = await checked(client, check())
     assert again["source"] == "analysis" and len(graph.calls) == 2
 
 

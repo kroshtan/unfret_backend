@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### The B2B code leaves the engine (the split, step 7; migration 50)
+
+* **Removed** (now in the private B2B service, `unfret_b2b`, behind the same URLs): x402 (`unfret.x402`), passes,
+  wallets, top-ups, VAT and card payments (`unfret.credits`), OAuth and the remote MCP server (`unfret.oauth`,
+  `unfret.mcp_remote`), the price book (`unfret.prices`), the routes `/v1/check`, `/v1/keys*`, `/v1/credits*`,
+  `/v1/pricing/topup`, `/v1/auth/*`, `/v1/webhooks/*`, `/oauth/*`, `/mcp`, `/llms.txt`, `/.well-known/x402` and the
+  OAuth documents, the developer and payer pages (`/developers*`, `/checkout`, `/connect`, `/pass`, `/key`,
+  `/my-checks`, `/welcome`, the OAuth pages), the admin routes for x402 alerts, grants, sales and retiring passes, their
+  settings, their lifespan work (sweeps, audits, the credit scanner, Polar) and the dependencies `solders`,
+  `eth-account` and `mcp`. The engine holds no payment secrets.
+* **`/v1/analyze` charges nothing.** A deep check is always a shopper's free one (a proof of work, or an older store
+  client's pass or wallet session in its place, a few an hour); a quick check sent with an account still gets its
+  report token. Bought checks are for `/v1/check` (the B2B service, through `/internal/v1/check`).
+* **Older clients' passes** are recognised through the SELECT-only view `b2b.legacy_pass_hashes` (migration 50: a
+  pass's id and the SHA-256 of its key, nothing else; `unfret.legacy_passes`), wallet sessions by the shared session
+  secret (`unfret.auth`).
+* **`/v1/pricing`** on the engine is the free tier (`free`, `reports`); `/v1/schema/page-facts` stays.
+* **Readiness** drops the x402, credits and fiat fields and says `internal_api` (on or off).
+* **The engine's dev sweep** (`make e2e`) covers what shoppers' clients use; passes, x402, top-ups and OAuth move to
+  the B2B service's own sweep.
+
+
 ### The payment workers can be off (the split)
 
 * `UNFRET_PAYMENT_WORKERS_ENABLED` (default on): off, the engine runs no x402 sweeps or outflow audits (Solana and

@@ -23,6 +23,7 @@ calls a shop names.
 """
 
 from collections.abc import Callable, Iterable
+from decimal import Decimal
 from typing import Any, Literal
 
 from unfret import levels, scoring, shopper
@@ -33,7 +34,6 @@ from unfret.graph.skills import NOT_APPLICABLE, UNAVAILABLE, Skill
 from unfret.graph.skills.listing import resold
 from unfret.graph.state import P2P_TYPES, SERVICE_TYPES, AnalysisState
 from unfret.market import shop_market
-from unfret.prices import format_usd
 from unfret.shopper import (
     CheckItem,
     DeepCheck,
@@ -888,12 +888,18 @@ def deep_check(verdict: Verdict, state: AnalysisState, *, concerns: set[str], av
 
 def _dollars(usd_micros: int) -> str:
     """A price for the suggestion: "$6" for whole dollars, else as everywhere ("$0.20")."""
-    text = format_usd(usd_micros)
-    return text.removesuffix(".00")
+    amount = Decimal(usd_micros) / 1_000_000
+    text = f"{amount:.2f}" if usd_micros % 10_000 == 0 else format(amount.normalize(), "f")
+    return f"${text}".removesuffix(".00")
 
 
 def deep_check_cost(
-    *, free_left: int = 0, paused: bool = False, bought: int = 0, x402_usd_micros: int | None = None
+    *,
+    free_left: int = 0,
+    paused: bool = False,
+    bought: int = 0,
+    x402_usd_micros: int | None = None,
+    least_usd_micros: int = 10_000_000,
 ) -> tuple[str, DeepAction]:
     """
     What a deep check would cost the caller, in words, and whether they can run it now.
@@ -905,6 +911,7 @@ def deep_check_cost(
     :param paused: Whether today's free deep checks are all used.
     :param bought: The bought checks the balance covers.
     :param x402_usd_micros: The deep tier's x402 price, for a caller paying with x402.
+    :param least_usd_micros: The least top-up (the B2B service's setting; $10).
     :return: The words and the action (``run_deep`` or ``get_checks``).
     """
     cost: dict[str, str] = catalogue()["deep_check"]["cost"]
@@ -916,7 +923,7 @@ def deep_check_cost(
         return cost["bought"].format(count=bought), "run_deep"
     text = cost["paused" if free_left > 0 else "packs"]
     return text.format(
-        price=_dollars(settings.analysis_price_usd_micros), least=_dollars(int(settings.topup_min_amount * 1_000_000))
+        price=_dollars(settings.analysis_price_usd_micros), least=_dollars(least_usd_micros)
     ), "get_checks"
 
 

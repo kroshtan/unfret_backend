@@ -28,11 +28,9 @@ def test_urls_and_ips_never_reach_the_log() -> None:
 @pytest.mark.parametrize(
     ("overrides", "problem"),
     [
-        ({"topup_bonus": "50=ten"}, "topup_bonus"),
-        ({"topup_min_amount": 0}, "topup_min_amount"),
-        ({"quote_tolerance_bps": 5_000}, "quote_tolerance_bps"),
-        ({"x402_price_quick_usd_micros": 0}, "positive"),
-        ({"sweep_reserve_lamports": 200_000_000}, "sweep_reserve_lamports"),
+        ({"price_per_check_usd": 0}, "price_per_check_usd"),
+        ({"report_training_gap": 0}, "report_training_gap"),
+        ({"donate_url": "http://pay.test"}, "donate_url"),
     ],
 )
 def test_contradictory_settings_are_refused(overrides: dict[str, object], problem: str) -> None:

@@ -205,8 +205,8 @@ def witness(monkeypatch: pytest.MonkeyPatch) -> WitnessGraph:
 async def test_analyses_run_with_their_provenance(
     client: httpx.AsyncClient, witness: WitnessGraph, wallet: Any
 ) -> None:
-    _, headers = await wallet(settings.analysis_price_usd_micros)
-    page = {"page_content": PAGE, "url": "https://glowlamp.shop/p/1"}
+    _, headers = await wallet()
+    page = {"page_content": PAGE, "url": "https://glowlamp.shop/p/1", "tier": "quick"}
     assert (await client.post("/v1/analyze", json=page, headers=headers)).status_code == 200
     quick = {"url": "https://glowlamp.shop/p/2", "tier": "quick"}
     assert (await client.post("/v1/analyze", json=quick)).status_code == 200
@@ -214,7 +214,8 @@ async def test_analyses_run_with_their_provenance(
     assert (await client.post("/v1/analyze/stream", json=stream)).status_code == 200
 
     deep, url_only, *streamed = witness.seen
-    assert (deep.fetched, deep.tier, len(deep.sources), deep.record) == (False, "deep", 2, True)  # network + pass
+    # A quick check sent with an account: the network and the account.
+    assert (deep.fetched, deep.tier, len(deep.sources)) == (False, "quick", 2)
     assert (url_only.fetched, url_only.tier, len(url_only.sources)) == (True, "quick", 1)  # no account: the network
     assert len(streamed) > 1 and all(p.fetched is False and p.tier == "quick" for p in streamed)
     assert deep.sources[0] == url_only.sources[0]  # one network, today

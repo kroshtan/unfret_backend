@@ -299,9 +299,8 @@ async def test_the_page_is_served_with_the_strict_policy(client: httpx.AsyncClie
         assert f'id="{section}"' in response.text
 
 
-def test_the_page_is_linked_from_the_footer_and_the_developers_page() -> None:
+def test_the_page_is_linked_from_the_footer() -> None:
     assert 'href="/accuracy"' in (PARTIALS_DIR / "footer.html").read_text(encoding="utf-8")
-    assert 'href="/accuracy"' in (STATIC_DIR / "developers.html").read_text(encoding="utf-8")
 
 
 def test_the_changelog_names_the_running_scorer() -> None:

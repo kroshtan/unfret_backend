@@ -4,25 +4,22 @@ import re
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
-from typing import Any, NoReturn
+from typing import Any
 
-import anyio
 import structlog
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 
 from unfret import card, crowd, observations, page_fetch, reports, result_cache, shares, spend
-from unfret.auth import get_credits, optional_account
+from unfret.auth import optional_account
 from unfret.config import settings
-from unfret.credits import free, keys, ledger
 from unfret.deep_pow import DeepChallenges
 from unfret.facts import PageFacts
 from unfret.graph.state import SERVICE_TYPES, Finding
 from unfret.schemas.errors import (
     BadRequestError,
     GatewayTimeoutError,
-    InsufficientCreditsError,
     InternalServerError,
     ProofOfWorkRequiredError,
     ServiceUnavailableError,
@@ -54,41 +51,6 @@ _free_deep_rate = RateLimit(settings.free_deep_checks_per_ip_per_hour, window_s=
 _legacy_pass_rate = RateLimit(settings.legacy_pass_free_deep_per_hour, window_s=3600)
 
 
-def legacy_free_left(account: str) -> int:
-    """
-    The free deep checks an older store client's pass has left this hour (for ``GET /v1/credits``).
-
-    :param account: The pass's (or wallet's) account.
-    :return: The count.
-    """
-    return _legacy_pass_rate.remaining(account)
-
-
-# Analyses per account that ran but were refunded (hung up, or not assessable): they cost LLM calls all the same.
-_free_outcomes = RateLimit(settings.analyze_free_outcomes_per_hour, window_s=3600)
-
-
-def _check_free_outcomes(address: str) -> None:
-    """
-    Refuse a new analysis while the account has had too many uncharged ones this hour.
-
-    :param address: The account.
-    :raises TooManyRequestsError: Over :attr:`~unfret.config.Settings.analyze_free_outcomes_per_hour`.
-    """
-    if (wait := _free_outcomes.waiting(address)) is not None:
-        raise TooManyRequestsError(
-            "Too many checks this hour ended without a result; wait a while before the next one.",
-            metadata={"retry_after_s": max(1, int(wait) + 1)},
-        )
-
-
-def _count_free_outcome(charge: Charge) -> None:
-    # A deep check that ran and was given back (the client hung up, or the page couldn't be assessed). Quick checks
-    # cost no LLM call and have their own per-minute limit.
-    if charge.charged and charge.account is not None:
-        _free_outcomes.retry_after(charge.account)  # counts it (the result, a wait, is for the next request)
-
-
 def _graph_input(body: AnalyzeRequest, request: Request) -> tuple[Any, dict[str, object]]:
     """
     Check the graph and build its input state.
@@ -113,10 +75,6 @@ def _graph_input(body: AnalyzeRequest, request: Request) -> tuple[Any, dict[str,
     return graph, state
 
 
-_NOT_ENOUGH = "Not enough credits for an analysis."
-# A developer pass with only free checks once they are paused (unfret.credits.free: the day's developer budget, or the
-# free pool): a 402, as for an empty pass, with this detail.
-DEVELOPER_PAUSED = "Today's free developer checks are used up; they're back at 00:00 UTC. Bought checks still work."
 # A shopper's free deep check while the free pool is empty or today's limit is spent (unfret.spend): 429
 # FREE_CHECKS_PAUSED.
 FREE_PAUSED = (
@@ -152,32 +110,6 @@ def donate_link() -> str:
     :return: The address.
     """
     return f"{settings.public_base_url.rstrip('/')}/donate"
-
-
-def _shortfall(balance: int) -> dict[str, int]:
-    price = settings.analysis_price_usd_micros
-    return {
-        "balance_usd_micros": balance,
-        "analysis_usd_micros": price,
-        # Deprecated aliases (same values), kept for extension versions up to 0.5.0.
-        "balance_lamports": balance,
-        "analysis_lamports": price,
-    }
-
-
-async def _developer_paused(request: Request, balance: int) -> NoReturn:
-    """
-    Refuse a check only a developer pass's paused free checks could pay for: a 402, as for an empty pass.
-
-    :param request: The FastAPI request.
-    :param balance: The pass's balance.
-    :raises InsufficientCreditsError: Always, with the shortfall and when the free checks are back.
-    """
-    pool = request.app.db_pool
-    raise InsufficientCreditsError(
-        DEVELOPER_PAUSED,
-        metadata={**_shortfall(balance), "retry_after_s": await free.back_in_s(pool, settings)},
-    )
 
 
 def paused_metadata(standing: spend.Standing, *, donate: bool = True) -> dict[str, Any]:
@@ -228,70 +160,16 @@ def provenance(request: Request, body: AnalyzeRequest, account: str | None) -> o
     return observations.for_request(_ip(request), account, fetched=body.url_only, tier=body.tier)
 
 
-def _key_id(account: str | None) -> str | None:
-    return account.removeprefix(keys.ACCOUNT_PREFIX) if account and keys.is_key_account(account) else None
-
-
 @dataclass
 class Charge:
-    """How one analysis is paid: a check from the balance, a developer pass's free check, or nothing (free)."""
+    """Who an analysis ran for: an account (a quick check's, for its report token), or nobody (a free check)."""
 
     account: str | None
-    paid: bool = False
-    spent: free.Spent | None = None
 
     @property
     def charged(self) -> bool:
-        """Whether this analysis used a check (bought, or a developer pass's free one)."""
-        return self.paid or self.spent is not None
-
-
-async def _can_pay(request: Request, account: str, *, api: bool = False) -> None:
-    """
-    Make sure a deep check can be paid for before a page is fetched for it (nothing is taken here).
-
-    :param request: The FastAPI request.
-    :param account: The account.
-    :param api: For ``/v1/check``, where a developer pass's free checks count (:mod:`unfret.credits.free`).
-    :raises InsufficientCreditsError: Without checks, or with only a developer pass's free checks while they are
-        paused.
-    """
-    pool = request.app.db_pool
-    key_id = _key_id(account)
-    has_free = key_id is not None and await free.left(pool, key_id, api=api) > 0
-    if has_free and not await free.paused(pool, settings):
-        return
-    balance = await _balance(request, account)
-    if balance < settings.analysis_price_usd_micros:
-        if has_free:
-            await _developer_paused(request, balance)
-        raise InsufficientCreditsError(_NOT_ENOUGH, metadata=_shortfall(balance))
-
-
-async def _debit(request: Request, account: str, *, api: bool = False) -> Charge:
-    """
-    Pay for a deep check: a developer pass's free check first (on ``/v1/check`` only), then the balance.
-
-    :param request: The FastAPI request.
-    :param account: The account (a signed-in wallet or an API key).
-    :param api: For ``/v1/check``.
-    :return: What was taken, to give back on a refund.
-    :raises InsufficientCreditsError: If nothing covers the analysis (with :data:`DEVELOPER_PAUSED` when only a
-        developer pass's free checks would, and they are paused).
-    """
-    pool = request.app.db_pool
-    outcome: free.Taken = "none"
-    if (key_id := _key_id(account)) is not None:
-        outcome, spent = await free.take_for_key(pool, settings, key_id, api=api)
-        if spent is not None:
-            logger.info("free_check_used")
-            return Charge(account, spent=spent)
-    if await ledger.debit(pool, account, settings.analysis_price_usd_micros) is None:
-        balance = await ledger.balance(pool, account) or 0
-        if outcome == "developer_paused":
-            await _developer_paused(request, balance)
-        raise InsufficientCreditsError(_NOT_ENOUGH, metadata=_shortfall(balance))
-    return Charge(account, paid=True)
+        """Never: the engine charges nothing (paid checks are the B2B service's, through ``/internal/v1/check``)."""
+        return False
 
 
 async def _fetch_if_url_only(
@@ -300,8 +178,7 @@ async def _fetch_if_url_only(
     """
     For a request with only a URL, fetch the page into the graph input, before anything is charged.
 
-    For a deep check the caller's checks are looked at first (an empty account gets its 402 without a fetch), and a
-    page that can't be read (unreachable, refused, a bot check, an empty shell) is answered with a free 422. Nothing
+    A page that can't be read (unreachable, refused, a bot check, an empty shell) is answered with a free 422. Nothing
     about the URL is logged. A link that redirected (a short link) is checked under the page's own address: the graph,
     the result cache, the share token and what is paid for all see that address.
 
@@ -315,8 +192,6 @@ async def _fetch_if_url_only(
     """
     if not body.url_only:
         return body
-    if account is not None and body.tier == "deep":
-        await _can_pay(request, account)
     if (wait := _fetch_rate.retry_after(account or _ip(request))) is not None:
         raise TooManyRequestsError(
             "Too many links checked in a minute; wait a moment.", metadata={"retry_after_s": max(1, int(wait) + 1)}
@@ -334,33 +209,30 @@ async def _fetch_if_url_only(
     return body.model_copy(update={"url": page.url})
 
 
-async def _caller(request: Request, body: AnalyzeRequest, account: str | None) -> str | None:
+def _caller(request: Request, body: AnalyzeRequest, account: str | None) -> str | None:
     """
-    Who pays: a pass (or wallet) whose bought checks cover a deep check; nobody for a free one.
+    Whom the check is for: a quick check keeps its account (its report token); a deep check is a free one.
 
-    A deep check that no bought check pays for is a shopper's free check: anonymous (the pass, if one was sent, is
-    not used, so the check is tied to nothing), behind the month's spend ceiling, a proof of work and a per-network
-    limit (:func:`_free_gate`). A quick check keeps the account it was sent with (for its report token), if any.
+    A deep check is always a shopper's free one, tied to nothing.
+
+    An older store client sends its pass with a deep check instead of a proof of work: the pass stands in for the
+    proof of work, a few an hour (:func:`_free_gate`), and isn't used otherwise. Bought checks are the B2B service's
+    (``/v1/check``); the engine charges nothing.
 
     :param request: The FastAPI request.
     :param body: The request body.
     :param account: The account from ``Authorization``, or ``None`` without the header.
-    :return: The account that pays, or ``None`` (a free check).
+    :return: The account (a quick check's), or ``None``.
     """
     if body.tier == "quick" or account is None:
         return account
-    if result_cache.paid_for(account, body.url):
-        return account  # its own repeat within the hour: served again, free (_cached)
-    if await _balance(request, account) >= settings.analysis_price_usd_micros:
-        return account
-    # Not used: the check is a free one. An older store client sends its pass and solves no challenge (_free_gate).
     request.state.legacy_pass = account
     return None
 
 
 def _deep_challenges(request: Request) -> DeepChallenges:
     challenges: DeepChallenges | None = getattr(request.app.state, "deep_challenges", None)
-    secret = get_credits(request).secret
+    secret = settings.session_secret.get_secret_value()
     if challenges is None or challenges.secret != secret or challenges.bits != settings.deep_pow_bits:
         challenges = DeepChallenges(secret=secret, bits=settings.deep_pow_bits, ttl_s=settings.deep_pow_ttl_s)
         request.app.state.deep_challenges = challenges
@@ -379,7 +251,7 @@ async def _free_gate(request: Request, body: AnalyzeRequest) -> None:
     :raises ProofOfWorkRequiredError: Without a solved challenge.
     :raises BadRequestError: ``BAD_CHALLENGE`` for a challenge that is forged, expired, used or unsolved.
     """
-    if not get_credits(request).secret or request.app.db_pool is None:
+    if not settings.session_secret.get_secret_value() or request.app.db_pool is None:
         raise ServiceUnavailableError("Free deep checks are not available right now. Quick checks still work.")
     standing = await spend.standing(request.app.db_pool, settings)
     if standing.scope is not None:
@@ -425,48 +297,15 @@ def _quick_limit(request: Request, body: AnalyzeRequest, account: str | None) ->
         )
 
 
-async def _charge(request: Request, body: AnalyzeRequest, account: str | None) -> Charge:
+def _charge(body: AnalyzeRequest, account: str | None) -> Charge:
     """
-    Pay for the analysis: a deep check a pass pays for uses a check; a quick check or a free deep check nothing.
+    Whom the analysis runs for: nobody is charged (a quick check keeps its account for the report token).
 
-    :param request: The FastAPI request.
     :param body: The request body.
     :param account: The account, or ``None``.
-    :return: What was taken.
+    :return: The charge.
     """
-    if body.tier == "quick" or account is None:  # a quick check, or a shopper's free deep check (_free_gate)
-        charge = Charge(account)
-    else:
-        charge = await _debit(request, account)
-    return charge
-
-
-async def _refund(request: Request, charge: Charge) -> int | None:
-    """
-    Give back what an analysis took: it couldn't be done, failed, or the client hung up.
-
-    Shielded: this often runs while a client disconnect is cancelling the request, and a cancelled refund would keep
-    the money.
-
-    :param request: The FastAPI request.
-    :param charge: What was taken.
-    :return: The account's balance afterwards (``None`` without an account).
-    """
-    balance: int | None = None
-    with anyio.CancelScope(shield=True):
-        if charge.paid and charge.account is not None:
-            charge.paid = False
-            balance = await ledger.credit(request.app.db_pool, charge.account, settings.analysis_price_usd_micros)
-        elif charge.spent is not None:
-            await free.give_back(request.app.db_pool, charge.spent)
-            charge.spent = None
-        if balance is None and charge.account is not None:
-            balance = await _balance(request, charge.account)
-    return balance
-
-
-async def _balance(request: Request, address: str) -> int:
-    return await ledger.balance(request.app.db_pool, address) or 0
+    return Charge(account if body.tier == "quick" else None)
 
 
 def _cache_key(body: AnalyzeRequest) -> str:
@@ -569,57 +408,33 @@ def _response(
     return response
 
 
-async def deep_cost(
-    request: Request, account: str | None, balance: int | None, *, api: bool = False
-) -> tuple[str, card.DeepAction | None]:
+async def deep_cost(request: Request) -> tuple[str, card.DeepAction | None]:
     """
-    What a deep check would cost this caller, for a quick result's suggestion (:func:`unfret.card.deep_check_cost`).
-
-    On ``/v1/analyze`` a deep check is free unless the caller's bought checks pay for it (then it uses one); on
-    ``/v1/check`` a developer pass's free checks count first.
+    What a deep check would cost a shopper, for a quick result's suggestion: free, unless the free pool is paused.
 
     :param request: The FastAPI request.
-    :param account: The account, or ``None``.
-    :param balance: The account's balance (micro-dollars), or ``None``.
-    :param api: For ``/v1/check``.
     :return: The words and the action.
     """
     pool = request.app.db_pool
-    bought = max(balance or 0, 0) // settings.analysis_price_usd_micros
-    if api and account is not None:
-        key_id = _key_id(account)
-        free_left = await free.left(pool, key_id, api=True) if key_id is not None else 0
-        paused = bool(free_left) and await free.paused(pool, settings)
-        return card.deep_check_cost(free_left=free_left, paused=paused, bought=bought)
-    if bought > 0:
-        return card.deep_check_cost(bought=bought)
     paused = pool is None or (await spend.standing(pool, settings)).scope is not None
     return card.shopper_deep_check_cost(paused=paused, donate=donate_allowed(request))
 
 
-async def _charge_note(request: Request, account: str | None, response: AnalyzeResponse) -> str:
+def _charge_note(account: str | None, response: AnalyzeResponse) -> str:
     """
-    What the check cost this caller, in one sentence (:func:`unfret.card.charge_note`), with the checks left.
+    What the check cost this caller, in one sentence (:func:`unfret.card.charge_note`): nothing.
 
-    :param request: The FastAPI request.
     :param account: The account, or ``None``.
-    :param response: The response (tier, score, charged, free_check, balance).
+    :param response: The response (tier, score).
     :return: The sentence.
     """
-    free_check = bool(response.free_check)
-    free_left: int | None = None
-    bought_left: int | None = None
-    if response.charged and free_check and (key_id := _key_id(account)) is not None:
-        free_left = await free.left(request.app.db_pool, key_id, api=True)
-    elif response.charged and not free_check and response.balance_usd_micros is not None:
-        bought_left = max(response.balance_usd_micros, 0) // settings.analysis_price_usd_micros
     return card.charge_note(
         tier=response.tier or "deep",
         score=response.score,
-        charged=response.charged,
-        free_check=free_check,
-        free_left=free_left,
-        bought_left=bought_left,
+        charged=False,
+        free_check=bool(response.free_check),
+        free_left=None,
+        bought_left=None,
         shopper=account is None,
     )
 
@@ -635,11 +450,11 @@ async def _offered(request: Request, account: str | None, response: AnalyzeRespo
     :param response: The response.
     :return: The response, with its charge note and its suggestion priced for the caller.
     """
-    response.charge_note = await _charge_note(request, account, response)
+    response.charge_note = _charge_note(account, response)
     offer = response.verdict.deep_check if response.verdict is not None else None
     if response.tier != "quick" or offer is None or not offer.suggested or response.verdict is None:
         return response
-    cost = await deep_cost(request, account, response.balance_usd_micros)
+    cost = await deep_cost(request)
     response.verdict.deep_check = card.with_cost(offer, cost)
     return response
 
@@ -666,15 +481,8 @@ async def _cached(
     cached = result_cache.get(key)
     if cached is None:
         return None
-    if body.tier == "deep" and account is not None and not result_cache.paid_for(account, body.url):
-        if cached["score"] == -1:
-            await _can_pay(request, account)
-        else:
-            charge = await _charge(request, body, account)
-            logger.info("analysis_cache_hit", charged=charge.charged)
-            return await _finished(request, body, charge, cached, sent=sent)
     logger.info("analysis_cache_hit", charged=False)
-    balance = None if account is None else await _balance(request, account)
+    balance = None
     token = _report_token(sent or body, account, cached)
     shopper = account is None and body.tier == "deep" and cached["score"] != -1
     response = _response(
@@ -703,20 +511,17 @@ async def _finished(
     """
     if result["score"] == -1:
         note_usage(unreadable=True)
-        _count_free_outcome(charge)
-        response = _response(result, await _refund(request, charge), charged=False, tier=body.tier)
+        response = _response(result, None, charged=False, tier=body.tier)
         return await _offered(request, charge.account, response)
-    if charge.charged and charge.account is not None:
-        result_cache.mark_paid(charge.account, body.url)  # its repeat within the hour is free (reopened, refreshed)
     if charge.account is None and body.tier == "deep":
         spend.count_free_check()  # a shopper's free deep check: for the average cost of one (the pool in checks)
-    balance = None if charge.account is None else await _balance(request, charge.account)
+    balance = None
     response = _response(
         result,
         balance,
         charged=charge.charged,
         tier=body.tier,
-        free_check=charge.spent is not None or (charge.account is None and body.tier == "deep"),
+        free_check=charge.account is None and body.tier == "deep",
         report_token=_report_token(sent or body, charge.account, result),
         shared_from=body,
     )
@@ -727,8 +532,7 @@ async def _admit(request: Request, body: AnalyzeRequest, account: str | None) ->
     """
     Who pays, and the limits before anything runs.
 
-    A quick check's per-minute limit, a free deep check's gate, a paying account's hourly limit on checks that ended
-    without a result.
+    A quick check's per-minute limit, a free deep check's gate.
 
     :param request: The FastAPI request.
     :param body: The request body.
@@ -736,13 +540,11 @@ async def _admit(request: Request, body: AnalyzeRequest, account: str | None) ->
     :return: The account that pays (or keeps a quick check's report token), or ``None``.
     """
     note_usage(tier=body.tier)
-    account = await _caller(request, body, account)
+    account = _caller(request, body, account)
     note_usage(account=account)
     _quick_limit(request, body, account)
-    if body.tier == "deep" and account is None:
+    if body.tier == "deep":
         await _free_gate(request, body)
-    elif body.tier == "deep" and account is not None:
-        _check_free_outcomes(account)
     return account
 
 
@@ -761,7 +563,7 @@ async def challenge(request: Request) -> ChallengeResponse:
     :return: The challenge, its difficulty and expiry, and whether free deep checks are paused.
     :raises ServiceUnavailableError: While free deep checks can't be offered.
     """
-    if not get_credits(request).secret or request.app.db_pool is None:
+    if not settings.session_secret.get_secret_value() or request.app.db_pool is None:
         raise ServiceUnavailableError("Free deep checks are not available right now. Quick checks still work.")
     text, bits, expires = _deep_challenges(request).issue()
     standing = await spend.standing(request.app.db_pool, settings)
@@ -782,7 +584,7 @@ async def analyze_page(
     account: str | None = Depends(optional_account),
 ) -> AnalyzeResponse:
     """
-    Analyse a product web page: free for shoppers, or paid from a pass's bought checks.
+    Analyse a product web page, free for shoppers.
 
     Passes the page (client-supplied facts and/or HTML or cleaned text) through the graph, which extracts the
     facts, runs the cheap skills in parallel, lets the triage decide on expensive ones, then synthesises a
@@ -797,13 +599,11 @@ async def analyze_page(
     ``quick_checks``, ``message_key`` ``free_checks_run_on_donations``, ``donate_url``) until 00:00 UTC. Nothing ties a
     free check to anyone: it carries no ``report_token``.
 
-    **Paid (a pass or wallet with bought checks).** ``Authorization: Bearer ufk_…`` (or a wallet's session): a deep
-    check uses one bought check, taken up front and given back when the page can't be analysed (score -1) or the
-    analysis fails. A pass without bought checks is not used: its deep check is a free one (needs ``proof_of_work``).
-    The same input analysed again within the hour costs a paying account a check like a fresh analysis, except for
-    the account that already paid for that page within the hour.
+    **Older store clients** send a pass (``Authorization: Bearer ufk_…``) instead of a proof of work: a few deep checks
+    an hour per pass (429 ``TOO_MANY_REQUESTS`` past them), free like any other. A pass is never charged here: bought
+    checks are for ``POST /v1/check`` (the B2B service).
 
-    Nothing about the page or the result is stored; the ``report_token`` (a paying account's or a quick check's with
+    Nothing about the page or the result is stored; the ``report_token`` (a quick check's sent with
     an account) lets the caller report a wrong result later (``POST /v1/reports``); the ``share_token`` lets anyone
     who has the result make it public as a link (``POST /v1/shares``, without any account).
 
@@ -833,8 +633,8 @@ async def analyze_page(
         key = _cache_key(body)
         if (hit := await _cached(request, body, account, key, sent=sent)) is not None:
             return hit
-    charge = await _charge(request, body, account)
-    spend.paying(charge.paid)  # a bought check's LLM spend is paid for, never the free budget's
+    charge = _charge(body, account)
+    spend.paying(False)  # free: drawn from the free pool
     usage = UsageMetadataCallbackHandler()
     try:
         async with asyncio.timeout(settings.analysis_timeout_s):
@@ -842,15 +642,11 @@ async def analyze_page(
                 result = await graph.ainvoke(state, config={"callbacks": [usage]})
     except TimeoutError as exc:
         logger.warning("graph_timed_out", timeout_s=settings.analysis_timeout_s)
-        await _refund(request, charge)
         raise GatewayTimeoutError("Analysis took too long.") from exc
     except asyncio.CancelledError:
-        _count_free_outcome(charge)
-        await _refund(request, charge)  # the client went away before the result
         raise
     except Exception as exc:
         logger.exception("graph_execution_failed")
-        await _refund(request, charge)
         raise InternalServerError("Analysis failed.") from exc
     finally:
         _log_usage(usage)
@@ -934,7 +730,7 @@ async def analyze_page_stream(
         key = _cache_key(body)
         if (hit := await _cached(request, body, account, key, sent=sent)) is not None:
             return _stream(_replay(hit))
-    charge = await _charge(request, body, account)
+    charge = _charge(body, account)
     return _stream(_live_events(request, body, charge, graph, state, key=key, sent=sent))
 
 
@@ -968,44 +764,32 @@ async def _live_events(
     :param sent: The request as sent, when that was a link to elsewhere (for the report token).
     :yield: Server-sent events.
     """
-    spend.paying(charge.paid)  # this generator runs in the response's own task
+    spend.paying(False)  # free; this generator runs in the response's own task
     usage = UsageMetadataCallbackHandler()
     final: dict[str, Any] = {}
-    refund = True  # until the analysis has finished (its result is then cached and handed over)
-    failed = False  # our side failed (timeout, error), rather than the client hanging up
     try:
-        try:
-            async with asyncio.timeout(settings.analysis_timeout_s):
-                # subgraphs=True: each page class runs in its own subgraph, whose skill steps stream as they finish.
-                stream = observations.stream_as(
-                    provenance(request, body, charge.account),
-                    graph.astream(state, config={"callbacks": [usage]}, stream_mode="updates", subgraphs=True),
-                )
-                async for _namespace, update in stream:
-                    for event in _update_events(update, final):
-                        yield event
-        except TimeoutError:
-            failed = True
-            logger.warning("graph_timed_out", timeout_s=settings.analysis_timeout_s)
-            yield _event("error", {"detail": "Analysis took too long.", "error_code": "GATEWAY_TIMEOUT"})
-            return
-        except Exception:
-            failed = True
-            logger.exception("graph_execution_failed")
-            yield _event("error", {"detail": "Analysis failed.", "error_code": "INTERNAL_ERROR"})
-            return
-        finally:
-            _log_usage(usage)
-        if "score" not in final:
-            failed = True
-            yield _event("error", {"detail": "Analysis failed.", "error_code": "INTERNAL_ERROR"})
-            return
-        result_cache.put(key, dict(final))
-        refund = False
-        result = await _finished(request, body, charge, final, sent=sent)
-        yield _event("result", result.model_dump(mode="json", exclude_none=True))
+        async with asyncio.timeout(settings.analysis_timeout_s):
+            # subgraphs=True: each page class runs in its own subgraph, whose skill steps stream as they finish.
+            stream = observations.stream_as(
+                provenance(request, body, charge.account),
+                graph.astream(state, config={"callbacks": [usage]}, stream_mode="updates", subgraphs=True),
+            )
+            async for _namespace, update in stream:
+                for event in _update_events(update, final):
+                    yield event
+    except TimeoutError:
+        logger.warning("graph_timed_out", timeout_s=settings.analysis_timeout_s)
+        yield _event("error", {"detail": "Analysis took too long.", "error_code": "GATEWAY_TIMEOUT"})
+        return
+    except Exception:
+        logger.exception("graph_execution_failed")
+        yield _event("error", {"detail": "Analysis failed.", "error_code": "INTERNAL_ERROR"})
+        return
     finally:
-        if refund:
-            if not failed:
-                _count_free_outcome(charge)  # the client hung up before the result
-            await _refund(request, charge)
+        _log_usage(usage)
+    if "score" not in final:
+        yield _event("error", {"detail": "Analysis failed.", "error_code": "INTERNAL_ERROR"})
+        return
+    result_cache.put(key, dict(final))
+    result = await _finished(request, body, charge, final, sent=sent)
+    yield _event("result", result.model_dump(mode="json", exclude_none=True))

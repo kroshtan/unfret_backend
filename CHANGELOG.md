@@ -11,6 +11,12 @@
   hand-off of a pass to the extension, the extension's sign-in and the link checker's pass sign-in are no longer
   described as shopper features. US spelling.
 
+### Dev's engine holds no payment secrets (the split, step 10)
+
+* `config/deploy.dev.yml`, `.kamal/secrets.dev` and the dev deploy pass the engine only the LLM key, the database,
+  the session secret, the admin token and the internal token; the hot wallets, cold addresses, Polar, the card
+  webhook, Base and CDP are unfret_b2b's. Production's files are unchanged until production runs the split.
+
 ### The B2B tables move into their schema (the split, step 8; migration 51)
 
 * Passes, wallets, sales, VAT quotes, the x402 audit and OAuth tables move into schema `b2b`, owned by

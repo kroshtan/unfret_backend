@@ -83,8 +83,8 @@ async def test_nothing_about_the_page_is_stored(client: httpx.AsyncClient, pool:
     # Price observations are keyed by a product hash and hold no URL; this page has no public product ID anyway.
     for table in ("price_observations", "market_prices", "review_fingerprints", "ad_prints", "ad_contacts"):
         assert await pool.fetchval(f"SELECT COUNT(*) FROM {table}") == 0  # noqa: S608
-    assert await pool.fetchval("SELECT COUNT(*) FROM api_keys") == 0  # no pass was made
-    assert await pool.fetchval("SELECT COUNT(*) FROM wallets") == 0  # nothing charged
+    assert await pool.fetchval("SELECT COUNT(*) FROM b2b.api_keys") == 0  # no pass was made
+    assert await pool.fetchval("SELECT COUNT(*) FROM b2b.wallets") == 0  # nothing charged
 
 
 async def test_an_unanalysable_page_says_so(

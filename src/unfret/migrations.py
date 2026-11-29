@@ -1215,6 +1215,36 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         CREATE VIEW b2b.legacy_pass_hashes AS SELECT id, key_hash FROM api_keys;
         """,
     ),
+    (
+        51,
+        "the B2B service's tables move into its schema",
+        """
+        -- The engine no longer has the B2B code (migration 50's release): the tables it owned move into schema b2b,
+        -- owned by unfret_b2b_access (so the B2B service's own migrations may change them), with their rights and
+        -- indexes. The legacy pass view (b2b.legacy_pass_hashes) and the stats views follow them. The engine keeps
+        -- SELECT on the view only; the tables' other rights for roles other than their owner go.
+        DO $$
+        DECLARE
+            name TEXT;
+        BEGIN
+            FOREACH name IN ARRAY ARRAY[
+                'api_keys', 'wallets', 'scan_cursor', 'fiat_checkouts', 'fiat_payments', 'vat_quotes',
+                'crypto_sales', 'x402_audit_cursor', 'x402_audit_flags', 'oauth_clients', 'oauth_codes',
+                'oauth_grants', 'oauth_spent_refresh', 'affiliates', 'affiliate_passes', 'affiliate_earnings',
+                'affiliate_payouts', 'affiliate_reversals'
+            ] LOOP
+                IF to_regclass('public.' || name) IS NOT NULL THEN
+                    EXECUTE format('ALTER TABLE public.%I SET SCHEMA b2b', name);
+                    EXECUTE format('ALTER TABLE b2b.%I OWNER TO unfret_b2b_access', name);
+                END IF;
+            END LOOP;
+        END
+        $$;
+        ALTER VIEW b2b.legacy_pass_hashes OWNER TO unfret_b2b_access;
+        REVOKE ALL ON SCHEMA b2b FROM PUBLIC;
+        GRANT USAGE, CREATE ON SCHEMA b2b TO unfret_b2b_access;
+        """,
+    ),
 ]
 
 

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### The level judge runs only when the classifier is unsure
+
+* **Fix:** with `UNFRET_LEVEL_JUDGE=true` the judge never ran. It waited for every registered skill, but a deep
+  check runs only its page class's (product, peer-to-peer or service); it now runs on any complete deep check of the
+  class, never on a quick check.
+* **Judge only when unsure** (`unfret.level_judge.gate`): the classifier decides the clear cases. The judge runs when
+  the scorer's confidence is below `UNFRET_LEVEL_JUDGE_BELOW_CONFIDENCE` (0.5) or there is no scorer (ads, service
+  providers), or when a finding that fired points at a level `UNFRET_LEVEL_JUDGE_DISAGREEMENT_LEVELS` (2) or more
+  above the classifier's (notes and modifiers don't count). `UNFRET_LEVEL_JUDGE` stays the master switch, off.
+* **The card says it:** a judged check's `risk` has `judged` (`unsure` or `disagrees`) and `changed_from` (the
+  classifier's level, when the judge set another); `because` lists the reasons the judge used, as before. The
+  judge's calls are metered like the claim audit's, so a free check's judge draws from the free pool.
+
+### The free pool's formula: a top-up to €90, a tenth a day
+
+* **One pot.** At each 00:00 UTC rollover the developer tops the free pool up by `max(0, min(€3, €90 − pot))`, so the
+  top-up stops by itself while donations hold the pot at €90 or more. A day may spend `max(€9, funds ÷ 10)`, never
+  more than the funds (the pot at the day's start plus the day's donations): a donation raises today's limit at once
+  (pot €90 + €50: €14 today). The base part's 30-day cap is gone. New settings `UNFRET_FREE_POOL_TARGET_DAYS` (30)
+  and `UNFRET_FREE_POOL_LIMIT_DIVISOR` (10); `UNFRET_FREE_POOL_BASE_CAP_DAYS` is gone.
+* **Migration 48:** `free_pool.micro_eur` (the pot) and `day_funds_micro_eur`; the top-ups get their own ledger,
+  `free_pool_topups` (day, amount), apart from the donations, which /live keeps counting alone. The admin summary
+  shows `topped_up_eur` and `topped_up_today_eur` instead of `base_eur`.
+* /support says how the pool works, in checks.
+
 ### "Only 3 left" across visits
 
 * **A new check, `scarcity`** (shop pages, deep checks): the page's "only N left" count (`page_facts.stock_left`, read

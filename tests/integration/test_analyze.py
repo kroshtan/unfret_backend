@@ -81,6 +81,7 @@ async def test_nothing_about_the_page_is_stored(client: httpx.AsyncClient, pool:
         "llm_spend_days",  # the LLM spend a day: numbers, nothing about a page or a caller
         "free_pool",  # the free pool: one row of numbers
         "free_pool_donations",  # amounts, days and notes, nothing about donors
+        "free_pool_topups",  # the developer's daily top-ups: days and amounts
         "objections",  # what a shop owner sends from /objection, never a check
         "oauth_clients",  # the MCP server's OAuth (unfret.oauth): clients, and hashes of codes and tokens for a pass
         "oauth_codes",

@@ -397,12 +397,15 @@ deep, with **no pass and nothing that names them or their device** (the client A
 - **The free pool** (`src/unfret/spend.py`): every chat model call is priced from the provider's token counts
   (`UNFRET_LLM_PRICES_EUR_PER_MTOK`, euros per million input/output tokens; a model not listed costs
   `UNFRET_LLM_PRICE_UNLISTED_EUR_PER_MTOK`) and added up a UTC day in `llm_spend_days`: free spend, and apart from it
-  what runs for a bought check or x402 (which never counts and never pauses). Each day adds
-  `UNFRET_FREE_POOL_DAILY_BASE_EUR` (€3) to the pool, its base part growing to `UNFRET_FREE_POOL_BASE_CAP_DAYS` (30)
-  days' worth; donations go in by hand on top (`make free-pool ARGS="add 25 10 5 --note '...'"`: one entry per
-  donation in the ledger `free_pool_donations`, amount, day and note, never a donor; `spend.donation_count` counts
-  them), spendable at once within the day's limit. All free spend draws from it (shoppers' deep checks, developer passes' free checks, background work),
-  at most `UNFRET_FREE_POOL_DAILY_MAX_MULTIPLE` (3) times the base a day. Empty pool or the day's limit spent: free
+  what runs for a bought check or x402 (which never counts and never pauses). The pool is one pot: at each 00:00 UTC
+  rollover the developer tops it up by `max(0, min(base, 30 × base − pot))` (base `UNFRET_FREE_POOL_DAILY_BASE_EUR`,
+  €3; 30 is `UNFRET_FREE_POOL_TARGET_DAYS`), a row a day in `free_pool_topups`, so the top-up stops by itself while
+  donations hold the pot at €90; donations go in by hand (`make free-pool ARGS="add 25 10 5 --note '...'"`: one entry
+  per donation in the ledger `free_pool_donations`, amount, day and note, never a donor; `spend.donation_count` counts
+  them). All free spend draws from it (shoppers' deep checks, developer passes' free checks, background work), at
+  most `max(3 × base, funds ÷ 10)` a day (`UNFRET_FREE_POOL_DAILY_MAX_MULTIPLE`, `UNFRET_FREE_POOL_LIMIT_DIVISOR`) and
+  never more than the funds, where the funds are the pot at the day's start plus the day's donations: a donation
+  raises today's limit at once. Empty pool or the day's limit spent: free
   deep checks answer `429 FREE_CHECKS_PAUSED` (`reason: "spend_ceiling"`, `scope: "day"`, `message_key`,
   `donate_url`) until 00:00 UTC. In public the pool is a number of checks (`/v1/pricing` → `free.deep_checks_left_today`:
   what is left today ÷ `UNFRET_PUBLIC_COST_PER_CHECK_EUR`, €0.03, so €3 shows 100), never euros. Embedding calls are not metered.
@@ -1197,7 +1200,7 @@ Settings are defined and validated in [`src/unfret/config.py`](src/unfret/config
 | `UNFRET_DEEP_POW_BITS` / `UNFRET_DEEP_POW_TTL_S` | `20` / `300` | A free deep check's proof of work: leading zero bits of SHA-256 (each bit doubles the work), and how long a challenge stays valid |
 | `UNFRET_FREE_DEEP_CHECKS_PER_IP_PER_HOUR` | `30` | Free deep checks per visitor network an hour (in memory, salted hashes) |
 | `UNFRET_LEGACY_PASS_FREE_DEEP_PER_HOUR` | `10` | Free deep checks an hour per pass from older store clients, which send a pass instead of a proof of work |
-| `UNFRET_FREE_POOL_DAILY_BASE_EUR` / `UNFRET_FREE_POOL_DAILY_MAX_MULTIPLE` / `UNFRET_FREE_POOL_BASE_CAP_DAYS` | `3` / `3` / `30` | The free pool: what each UTC day adds, how many times that a day may spend, and how many days' worth the base part may hold (donations come on top) |
+| `UNFRET_FREE_POOL_DAILY_BASE_EUR` / `UNFRET_FREE_POOL_DAILY_MAX_MULTIPLE` / `UNFRET_FREE_POOL_TARGET_DAYS` / `UNFRET_FREE_POOL_LIMIT_DIVISOR` | `3` / `3` / `30` / `10` | The free pool: the daily top-up's base, the day's limit floor in bases, the pot the top-up fills to in days of base (€90), and the share of the day's funds a big pot may spend a day |
 | `UNFRET_LLM_PRICES_EUR_PER_MTOK` / `UNFRET_LLM_PRICE_UNLISTED_EUR_PER_MTOK` | Mistral Small 3.2 and GLM-5.3 / `2.00/6.00` | List prices per model, `model=input/output` in euros per million tokens, comma-separated; the second for any model not listed |
 | `UNFRET_DONATE_URL` | — | Where `/donate` redirects (an `https://` payment link); empty: donations aren't open |
 | `UNFRET_FREE_CHECK_COST_EUR` | `0.005` | The estimated cost of one deep check (LLM and embedding tokens, retries included): developer passes' day's budget over this is their day's number of free deep checks |

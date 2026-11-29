@@ -267,7 +267,7 @@ async def test_the_free_budget_pauses_a_developer_pass_free_checks(
 ) -> None:
     developer = await new_pass(client, developer=True)
     await pool.execute(
-        "INSERT INTO free_pool (id, base_micro_eur, donated_micro_eur, credited_day) VALUES (1, 0, 0, $1)",
+        "INSERT INTO free_pool (id, micro_eur, day_funds_micro_eur, credited_day) VALUES (1, 0, 0, $1)",
         spend.today(),
     )
 

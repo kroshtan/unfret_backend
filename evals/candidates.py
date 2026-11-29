@@ -605,6 +605,29 @@ def read_queue(corpus: Corpus) -> list[QueueItem]:
     )
 
 
+def llm_lines(shown: dict[str, Any] | None, other: dict[str, Any] | None) -> list[str]:
+    """
+    The LLM labeller's answer as the labelling screen shows it, and a second model's level and "because" beside it.
+
+    :param shown: The first answer (``None``: nothing to show, a blind page).
+    :param other: The second model's answer with a level, or ``None``.
+    :return: The lines.
+    """
+    if not shown:
+        return []
+    if shown.get("level") is None:
+        return [f"LLM ({shown['model']}): {shown['label']} ({shown['confidence']:.2f}): {shown['reason'][:300]}"]
+    lines = [f"LLM ({shown['model']}) proposes level {shown['level']} ({shown['confidence']:.2f}) because:"]
+    lines += [f"  - {item[:200]}" for item in shown.get("because", [])[:6]]
+    if other:
+        agrees = "agrees" if other["level"] == shown["level"] else "DISAGREES"
+        lines.append(
+            f"second LLM ({other['model']}) {agrees}: level {other['level']} ({other['confidence']:.2f}) because:"
+        )
+        lines += [f"  - {item[:200]}" for item in other.get("because", [])[:6]]
+    return lines
+
+
 def describe(
     record: LabelRecord,
     row: dict[str, Any],
@@ -615,6 +638,7 @@ def describe(
     html: str,
     hidden: bool = False,
     llm: dict[str, Any] | None = None,
+    second: dict[str, Any] | None = None,
 ) -> str:
     """
     One page as a compact screen of text.
@@ -627,6 +651,7 @@ def describe(
     :param html: The page's HTML.
     :param hidden: Leave out the scorer's answer, the LLM's and why the page was queued (a blind page).
     :param llm: The LLM labeller's answer for the page (``llm_labels.jsonl``), shown unless ``hidden``.
+    :param second: A second model's answer (``llm_second_opinions.jsonl``), shown beside it unless ``hidden``.
     :return: The text.
     """
     facts, _ = parse_page(html, record.origin_url)
@@ -659,17 +684,17 @@ def describe(
         lines.append(f"piece count: {json.dumps(piece, ensure_ascii=False)[:300]}")
     news = row.get("new_findings", [])
     shown = llm if llm and not hidden else None
-    if shown and shown.get("level") is not None:
-        lines.append(f"LLM ({shown['model']}) proposes level {shown['level']} ({shown['confidence']:.2f}) because:")
-        lines += [f"  - {item[:200]}" for item in shown.get("because", [])[:6]]
-    elif shown:
-        lines.append(f"LLM ({shown['model']}): {shown['label']} ({shown['confidence']:.2f}): {shown['reason'][:300]}")
+    other = second if second and shown and second.get("level") is not None else None
+    lines += llm_lines(shown, other)
     said = {f["evidence"]: f for f in shown["findings"]} if shown else {}
+    said2 = {f["evidence"]: f for f in other["findings"]} if other else {}
     lines.append(f"new findings ({len(news)}):" if news else "new findings: none")
     for i, f in enumerate(news, start=1):
         lines.append(f"  {i}. [{f['skill']}] {f['type']}: {f['evidence'][:300]}")
         if (verdict := said.get(f["evidence"])) is not None:
             lines.append(f"     LLM: {verdict['verdict']}: {verdict['why'][:150]}")
+        if (verdict := said2.get(f["evidence"])) is not None:
+            lines.append(f"     second LLM: {verdict['verdict']}: {verdict['why'][:150]}")
     others = [f for f in row.get("findings", []) if not is_new(f["skill"])][:4]
     if others:
         lines.append("other findings: " + "; ".join(f"{f['type']}" for f in others))
@@ -686,6 +711,7 @@ def decide(
     hidden: bool,
     level: int | None = None,
     proposed: int | None = None,
+    second: int | None = None,
 ) -> None:
     """
     Log one decision: the page, its new label (``None``: rejected), the label before, and whether it was blind.
@@ -696,12 +722,14 @@ def decide(
     :param hidden: Whether the scorer's answer was hidden.
     :param level: The overall level decided (0–4), from the level batches on.
     :param proposed: The LLM labeller's level, when the screen showed it (so anchoring can be measured).
+    :param second: The second model's level, when the screen showed it.
     """
     row = {
         "id": record.id,
         "label": label,
         **({"level": level, "level_before": record.level} if level is not None else {}),
         **({"proposed_level": proposed} if proposed is not None else {}),
+        **({"second_level": second} if second is not None else {}),
         "before": record.label,
         "before_source": record.label_source,
         "blind": hidden,
@@ -804,7 +832,7 @@ def pages_to_label(corpus: Corpus, mode: str = "queue") -> list[QueueItem]:
     ]
 
 
-def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:
+def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:  # noqa: PLR0915 - one interactive loop
     """
     Label the next ``batch`` pages, one keypress per page (and one per new finding).
 
@@ -818,6 +846,7 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:
     results = label_rows(corpus)
     queue = pages_to_label(corpus, mode)
     answers = {r["id"]: r for r in llm_label.read_jsonl(corpus.root / llm_label.LLM_LABELS)}
+    seconds = llm_label.second_opinion_of(corpus)
     if not queue:
         hint = {
             "review": "run `uv run python -m evals.llm_label label` (or `review-queue`) first",
@@ -836,8 +865,17 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:
         llm = answers.get(record.id) if mode == "review" or proposal(record) else None
         shown = llm if llm and not hidden else None
         proposed = shown.get("level") if shown else None
+        second = seconds.get(record.id) if shown and proposed is not None else None
         screen = describe(
-            record, row, item, n=n, total=len(todo), html=corpus.read_page(record.id), hidden=hidden, llm=llm
+            record,
+            row,
+            item,
+            n=n,
+            total=len(todo),
+            html=corpus.read_page(record.id),
+            hidden=hidden,
+            llm=llm,
+            second=second,
         )
         print("\n" + screen)  # noqa: T201 - interactive tool
         while True:
@@ -865,7 +903,8 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:
         if row.get("new_findings"):
             theirs = {f["evidence"]: f["verdict"] for f in shown["findings"] if f.get("verdict")} if shown else None
             save_finding_labels(corpus, record, ask_findings(row["new_findings"], theirs), hidden=hidden)
-        decide(corpus, record, page_label, hidden=hidden, level=level, proposed=proposed)
+        later = second.get("level") if second else None  # the second model's level, when the screen showed it
+        decide(corpus, record, page_label, hidden=hidden, level=level, proposed=proposed, second=later)
         update = {"label": page_label, "label_source": "human", "confidence": 1.0, "level": level}
         corpus.update([record.model_copy(update=update | {"level_source": "human"})])
         tally[f"level {level}"] += 1

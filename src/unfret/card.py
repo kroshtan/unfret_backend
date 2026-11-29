@@ -921,7 +921,7 @@ def deep_check_cost(
         return (cost["free_last"] if free_left == 1 else cost["free"].format(count=free_left)), "run_deep"
     if bought > 0:
         return cost["bought"].format(count=bought), "run_deep"
-    text = cost["paused" if free_left > 0 else "packs"]
+    text = cost["paused" if free_left > 0 else "topup"]
     return text.format(
         price=_dollars(settings.analysis_price_usd_micros), least=_dollars(least_usd_micros)
     ), "get_checks"

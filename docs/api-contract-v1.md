@@ -2033,3 +2033,11 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 
 - The OpenAPI component `unfret__x402__verdict__Verdict` (the response of `POST /v1/check`) is now
   `unfret__verdict__Verdict`; its fields are unchanged. Nothing else in the document changes.
+
+## Changes (the B2B code leaves the engine; breaking for paid `/v1/analyze`)
+
+- **`/v1/analyze` no longer charges bought checks; use `/v1/check`.** A pass sent to `/v1/analyze` gets a free check
+  under the normal free limits (a deep one needs its proof of work, and counts against the per-network limit and the
+  free pool); it is never debited. Bought checks are spent on `POST /v1/check` only.
+- The developer and payment endpoints (`/v1/check`, `/v1/keys*`, `/v1/credits*`, `/v1/pricing*`, `/v1/auth/*`,
+  `/v1/webhooks/*`, `/oauth/*`, `/mcp`) keep their URLs and behavior; they are served by the B2B service.

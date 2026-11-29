@@ -43,6 +43,9 @@ env:
     # /android also offers Unfret Dev (the app's test build of main, net.unfret.android.dev, talking to dev only):
     # dev only, never production (unfret.android_dev).
     UNFRET_ANDROID_DEV_BUILDS: "true"
+    # unfret_b2b runs dev's payment work (x402 sweeps and audits, the credit scanner) on the same hot wallets, so
+    # only it does: payments settled in a request here still work.
+    UNFRET_PAYMENT_WORKERS_ENABLED: "false"
   secret:
     - UNFRET_LLM_API_KEY
     - UNFRET_POSTGRES_URI

@@ -163,3 +163,16 @@ async def test_housekeeping_runs_every_job_even_when_one_fails(
         await task
 
     assert ran[:6] == ["reports", "fiat", "vat"] * 2
+
+
+async def test_with_the_payment_workers_off_the_wallets_are_left_to_the_b2b_service(
+    started: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(main, "settings", production_like().model_copy(update={"payment_workers_enabled": False}))
+    api = UnfretAPI()
+
+    async with main.lifespan(api):
+        await asyncio.sleep(0)
+        assert api.x402.configured  # payments settled in a request still work
+        assert api.credits.scanner is not None
+        assert started == ["housekeeping"]  # but no sweeps, audits or scanning

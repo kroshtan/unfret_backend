@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The payment workers can be off (the split)
+
+* `UNFRET_PAYMENT_WORKERS_ENABLED` (default on): off, the engine runs no x402 sweeps or outflow audits (Solana and
+  Base) and no credit scanner, so only the B2B service does while both hold the same hot wallets. Payments settled
+  in a request still work.
+
 ### The engine's internal API for the B2B service (the split, step 2)
 
 * **`/internal/v1/*`** (`unfret.routes.internal`), for the B2B service that will own keys, top-ups, x402 and OAuth:

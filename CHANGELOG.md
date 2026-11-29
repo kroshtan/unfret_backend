@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Upgrading
+
+* **`/v1/analyze` no longer charges bought checks; use `/v1/check`.** A pass sent to `/v1/analyze` gets a free check
+  under the normal free limits (proof of work, the per-network limit, the free pool). Bought checks stay usable on
+  `POST /v1/check`, now served by the B2B service at the same URL.
+
 ### The B2B code leaves the engine (the split, step 7; migration 50)
 
 * **Removed** (now in the private B2B service, `unfret_b2b`, behind the same URLs): x402 (`unfret.x402`), passes,

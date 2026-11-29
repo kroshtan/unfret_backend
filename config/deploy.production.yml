@@ -20,6 +20,9 @@ env:
     # mounted directory below (scripts/private-model.sh), else empty: the open baseline in the image.
     UNFRET_MODEL_PATH: "<%= ENV.fetch('UNFRET_MODEL_PATH', '') %>"
     UNFRET_MODEL_QUICK_PATH: "<%= ENV.fetch('UNFRET_MODEL_QUICK_PATH', '') %>"
+    # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
+    # to /donate). The same as dev's.
+    UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18
     # Payments, passes, x402 and OAuth are the developer service's (its own deploy); the engine holds none of their
     # settings or secrets.
   secret:

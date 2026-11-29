@@ -3,6 +3,15 @@
 Base URL: `https://unfret.net` (configurable in the extension for dev: `http://localhost:8080`).
 All JSON. Errors use the existing shape `{"detail": str, "error_code": str, "metadata"?: any}`.
 
+## Scope
+
+This repository serves the shoppers' endpoints: `/v1/analyze*` (free; it never charges a pass), `/v1/pricing`'s free
+tier, labels and reports, shares, objections, `/v1/stats/live`, `/v1/schema/page-facts`, health and the pages. The
+developer endpoints (`/v1/check`, `/v1/keys*`, `/v1/credits*`, `/v1/pricing` with its prices and `/v1/pricing/topup`,
+`/v1/auth/*`, `/v1/webhooks/*`, `/oauth/*`, `/mcp`, `/llms.txt`, `/.well-known/x402`) are documented at
+[unfret.net/developers](https://unfret.net/developers) and served by the developer service at the same URLs. Their
+entries below are kept as history.
+
 ## Identity: Sign-In With Solana (SIWS), basic
 Credits belong to a wallet public key. The user proves control by signing a plain-text message; nothing else is stored.
 

@@ -11,7 +11,7 @@ import os
 import httpx
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.asyncio(loop_scope="session")]
 
 INTERNAL = ("/internal/v1/free", "/internal/v1/check", "/internal/v1/pages/fetch")
 

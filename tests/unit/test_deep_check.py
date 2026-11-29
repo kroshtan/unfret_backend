@@ -18,7 +18,7 @@ from unfret.graph import SKILLS, build_graph
 from unfret.prices import format_usd
 from unfret.routes.pages import STATIC_DIR
 from unfret.routes.test_shop import render
-from unfret.x402.verdict import Verdict, skills_for, to_verdict
+from unfret.verdict import Verdict, skills_for, to_verdict
 
 QUICK = skills_for("quick", SKILLS)
 SHOP = PageFacts(title="Projector", price=49.0, image_urls=["https://shop.example/p.jpg"], brand="Lumo")

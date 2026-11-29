@@ -28,7 +28,7 @@ from unfret.graph.skills.listing import ListingSkill
 from unfret.graph.skills.shop_policies import ShopPoliciesSkill
 from unfret.graph.skills.us_identity import UsIdentitySkill
 from unfret.market import shop_market
-from unfret.x402.verdict import to_verdict
+from unfret.verdict import to_verdict
 
 # Captured at import, before the suite's autouse fixture hides the shipped model.
 _LOAD_MODEL = scoring.load_model

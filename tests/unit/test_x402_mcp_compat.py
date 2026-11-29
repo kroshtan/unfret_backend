@@ -13,9 +13,9 @@ from solders.transaction import VersionedTransaction
 
 from tests.unit.x402_base_helpers import FakeBaseRpc, FakeFacilitator, base_settings, make_base
 from tests.unit.x402_helpers import FakeRpc
+from unfret.verdict import QUICK_SKILLS
 from unfret.x402.payment import confirm_by_simulation, precheck
 from unfret.x402.solana import CAIP2, USDC_MINTS, associated_token_address
-from unfret.x402.verdict import QUICK_SKILLS
 from unfret.x402.wallet import HotWallet
 
 # The MCP package lives in mcp/ with its own environment; its payment module needs only solders and httpx.

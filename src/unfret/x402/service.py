@@ -27,6 +27,7 @@ from solders.transaction import VersionedTransaction
 
 from unfret.config import Settings
 from unfret.prices import PriceBook, PriceUnavailableError, Product, PythSolUsd
+from unfret.verdict import tier_description
 from unfret.x402.breaker import SettlementBreaker
 from unfret.x402.payment import (
     PAYMENT_PROGRAMS,
@@ -47,7 +48,6 @@ from unfret.x402.solana import (
     associated_token_address,
     usdc_mint,
 )
-from unfret.x402.verdict import tier_description
 from unfret.x402.wallet import HotWallet, build_sweep, build_usdc_sweep, load_keypair, unexpected_outflows
 
 logger = structlog.get_logger("unfret")

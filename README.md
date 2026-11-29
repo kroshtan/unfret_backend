@@ -755,7 +755,7 @@ human". Under `balanced` and `lenient` an agent is never warned about a page a s
 "concerns" (the `band`); `strict` warns from risk 0.25 whatever the band. A page that can't be fetched is refused
 before any money moves. Nothing about the payment or the page is stored.
 
-The two tiers (`QUICK_SKILLS` in `src/unfret/x402/verdict.py`; each 402 option says what it buys in
+The two tiers (`QUICK_SKILLS` in `src/unfret/verdict.py`; each 402 option says what it buys in
 `extra.includes`, as do `/.well-known/x402` and `/llms.txt`):
 
 | | quick ($0.01) | deep ($0.20) |

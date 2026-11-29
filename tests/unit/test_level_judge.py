@@ -166,7 +166,7 @@ async def test_a_judged_card_says_why_it_ran_and_what_it_changed(monkeypatch: py
 
 @pytest.mark.parametrize("page_class", list(graph.PAGE_CLASSES))
 async def test_the_judge_runs_on_complete_deep_checks_only(monkeypatch: pytest.MonkeyPatch, page_class: str) -> None:
-    from unfret.x402.verdict import skills_for  # noqa: PLC0415
+    from unfret.verdict import skills_for  # noqa: PLC0415
 
     calls: list[str] = []
 

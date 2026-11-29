@@ -16,7 +16,7 @@ from unfret.facts import PageFacts
 from unfret.graph import SKILLS
 from unfret.main import app
 from unfret.routes import analyze, check
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 QUICK = {**PAGE, "tier": "quick"}
 FACTS = PageFacts(title="Sweater", price=29.0, image_urls=["https://shop.test/s.jpg"])

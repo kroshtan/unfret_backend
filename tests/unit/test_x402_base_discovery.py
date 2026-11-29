@@ -28,10 +28,10 @@ from tests.unit.x402_helpers import FakeRpc, configured, make_x402
 from unfret.config import Settings, settings
 from unfret.main import app
 from unfret.routes.check import VERDICT_EXAMPLE, _base_extensions
+from unfret.verdict import Verdict
 from unfret.x402.base import BaseX402
 from unfret.x402.ownership import origin_of
 from unfret.x402.payment import decode_header
-from unfret.x402.verdict import Verdict
 
 SOLANA_DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
 TX = "0x" + "12" * 32

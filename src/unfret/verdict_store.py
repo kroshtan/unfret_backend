@@ -26,7 +26,7 @@ from unfret import result_cache, shop_store
 from unfret.net import hostname
 from unfret.price_store import registrable_domain
 from unfret.test_shop import is_test_shop
-from unfret.x402.verdict import Policy, Tier, Verdict, action_for
+from unfret.verdict import Policy, Tier, Verdict, action_for
 
 logger = structlog.get_logger("unfret")
 

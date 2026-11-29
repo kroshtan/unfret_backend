@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 import asyncpg
 
 from unfret.credits import ledger
+from unfret.pow import pow_ok
 from unfret.visitors import DailyLimit
 
 type Executor = asyncpg.Pool | asyncpg.Connection
@@ -285,29 +286,6 @@ async def balance(db: Executor, key_id: str) -> int:
 
 
 # ── Creation guard: a small proof of work plus a per-network limit ───────────────────────────────────────────────
-
-
-def _leading_zero_bits(digest: bytes) -> int:
-    bits = 0
-    for byte in digest:
-        if byte:
-            return bits + 8 - byte.bit_length()
-        bits += 8
-    return bits
-
-
-def pow_ok(challenge: str, solution: str, bits: int) -> bool:
-    """
-    Whether ``SHA-256(challenge + ":" + solution)`` starts with ``bits`` zero bits.
-
-    :param challenge: The challenge string.
-    :param solution: The caller's answer (at most 32 characters).
-    :param bits: The difficulty.
-    :return: ``True`` if the work was done.
-    """
-    if not 0 < len(solution) <= 32:
-        return False
-    return _leading_zero_bits(hashlib.sha256(f"{challenge}:{solution}".encode()).digest()) >= bits
 
 
 # Past the daily number of new keys, each doubling of it adds a bit of proof of work, up to this many bits.

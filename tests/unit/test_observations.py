@@ -25,7 +25,7 @@ from unfret.graph.skills.reverse_image import ReverseImageSkill
 from unfret.graph.skills.review_copies import ReviewCopiesSkill
 from unfret.image_store import MemoryImageStore
 from unfret.observations import CLIENT, DEEP, FETCHED, LEGACY, QUICK, Kept, Provenance, merge
-from unfret.x402.verdict import skills_for, to_verdict
+from unfret.verdict import skills_for, to_verdict
 
 _LOAD_MODEL = scoring.load_model  # the real one, captured before the suite's autouse fixture hides it
 GTIN = "4006381333931"

@@ -23,7 +23,7 @@ from unfret.graph.skills import Skill
 from unfret.graph.skills.shop_links import ShopLinksSkill
 from unfret.observations import CLIENT, DEEP, FETCHED, LEGACY, QUICK, Kept, Provenance
 from unfret.shop_store import MemoryShopStore, ShopRecord
-from unfret.x402.verdict import skills_for, to_verdict
+from unfret.verdict import skills_for, to_verdict
 
 _LOAD_MODEL = scoring.load_model  # the real one, captured before the suite's autouse fixture hides it
 TODAY = date(2026, 11, 18)

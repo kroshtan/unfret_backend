@@ -36,7 +36,7 @@ from unfret.config import settings
 from unfret.graph import SKILLS, build_graph, nodes, triage
 from unfret.graph.skills import content, reverse_image, reviews
 from unfret.main import app, use_postgres_stores
-from unfret.x402.verdict import skills_for
+from unfret.verdict import skills_for
 
 HOST = "privacy-probe.shop"
 SLUG = "tree-runner-probe-7f3a"

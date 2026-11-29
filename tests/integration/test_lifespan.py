@@ -25,9 +25,9 @@ from unfret.image_store import PostgresImageStore
 from unfret.migrations import MIGRATIONS
 from unfret.price_store import PostgresPriceStore
 from unfret.shop_store import PostgresShopStore
+from unfret.verdict import QUICK_SKILLS
 from unfret.verdict_store import PostgresVerdictStore
 from unfret.x402.service import X402
-from unfret.x402.verdict import QUICK_SKILLS
 
 STORES = {
     "unfret.ad_store": PostgresAdStore,

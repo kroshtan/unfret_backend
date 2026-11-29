@@ -7,7 +7,7 @@
 // SHA-256 in plain JavaScript, for the proof of work only: Web Crypto's digest is asynchronous, and one await per hash
 // made a developer pass's harder challenge take half a minute. The challenge's whole 64-byte blocks are hashed once;
 // each counter then costs one or two blocks, with nothing allocated. The answer is the same first counter Web Crypto
-// (and the server's check, unfret.credits.keys.pow_ok) gives.
+// (and the server's check, unfret.pow.pow_ok) gives.
 const K = new Int32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
   0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,

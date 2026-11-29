@@ -29,8 +29,8 @@ from unfret.routes.check import ERRORS, CheckRequest
 from unfret.routes.keys import ChallengeResponse, CreateKeyRequest, KeyResponse
 from unfret.routes.pages import DEVELOPERS_MEASURED, STATIC_DIR, _pow_example
 from unfret.schemas import errors as errors_module
+from unfret.verdict import Verdict
 from unfret.visitors import DailyLimit
-from unfret.x402.verdict import Verdict
 
 BASE = settings.public_base_url.rstrip("/")
 NODE = shutil.which("node")

@@ -15,7 +15,7 @@ from unfret.config import settings
 from unfret.main import app
 from unfret.routes import pages as pages_module
 from unfret.routes.pages import SITEMAP_PATHS, STATIC_DIR, asset_tag
-from unfret.x402.verdict import QUICK_SKILLS, tier_description
+from unfret.verdict import QUICK_SKILLS, tier_description
 
 CONFIG = Path(__file__).parents[2] / "config"
 PAGES = {"/about": "about.html", "/why": "why.html", "/money": "money.html", "/press": "press.html",

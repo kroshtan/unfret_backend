@@ -59,7 +59,7 @@ from unfret.graph.skills.us_identity import UsIdentitySkill
 from unfret.graph.state import Finding
 from unfret.market import shop_market
 from unfret.scoring import MODEL_PATH, MODEL_QUICK_PATH, Model
-from unfret.x402.verdict import QUICK_SKILLS
+from unfret.verdict import QUICK_SKILLS
 
 RECOMPUTED: list[Skill] = [
     ListingSkill(),

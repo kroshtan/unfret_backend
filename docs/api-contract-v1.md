@@ -2028,3 +2028,8 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - **`/live`** is unchanged: `funding` counts the donations' ledger only, never the top-ups.
 - Migration 48: `free_pool` gets `micro_eur` (the pot: the old base and donated parts added up) and
   `day_funds_micro_eur`; a new ledger `free_pool_topups` (day, amount). The old columns stay unused for now.
+
+## Changes (shared modules move out of the payment code; backwards-compatible)
+
+- The OpenAPI component `unfret__x402__verdict__Verdict` (the response of `POST /v1/check`) is now
+  `unfret__verdict__Verdict`; its fields are unchanged. Nothing else in the document changes.

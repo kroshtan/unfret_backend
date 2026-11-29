@@ -21,7 +21,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from solders.pubkey import Pubkey
 
-from unfret import spend, usage
+from unfret import edge, spend, usage
 from unfret.auth import get_credits, require_account
 from unfret.config import settings
 from unfret.credits import claims, fiat, free, keys, ledger, local_methods, vat
@@ -198,7 +198,7 @@ async def get_pricing(request: Request, response: Response) -> dict[str, Any]:
     """
     door = get_credits(request)
     document = await pricing(settings, door.hot if door.purchases_enabled else None, door.book, door.usdc_mint)
-    country = vat.edge_country({k.lower(): v for k, v in request.headers.items()})
+    country = edge.edge_country({k.lower(): v for k, v in request.headers.items()})
     # Only a suggestion: the page shows it and lets the visitor pick another country, which then decides the card
     # currency and the local method from the two tables below. Never stored or logged.
     document["vat"]["country_hint"] = country
@@ -286,7 +286,7 @@ async def topup_quote(
     """
     cur: CardCurrency = "usd" if method == "crypto" else currency
     top = topup(settings, amount, cur)
-    where = vat.normalise_country(country) if country else None
+    where = edge.normalise_country(country) if country else None
     pct: Decimal | None = None
     if where is not None:
         if method == "crypto":
@@ -379,7 +379,7 @@ def _topup(amount: Decimal | None, checks: int | None, currency: str) -> Topup:
 
 
 def _country(value: str) -> str:
-    country = vat.normalise_country(value)
+    country = edge.normalise_country(value)
     if country is None:
         raise BadRequestError("Not a country code (ISO 3166 alpha-2).")
     return country
@@ -413,13 +413,13 @@ async def _quote(
     beneficiary: str | None,
 ) -> tuple[vat.Quote, int]:
     """Price and store a top-up for ``country`` (VAT on top), and convert its total into ``currency``'s units."""
-    edge = vat.edge_country({k.lower(): v for k, v in request.headers.items()})
+    seen = edge.edge_country({k.lower(): v for k, v in request.headers.items()})
     quote = vat.price_quote(
         settings,
         top.checks,
         top.amount_cents * 10_000,
         _country(country),
-        edge=edge,
+        edge=seen,
         beneficiary=beneficiary,
     )
     try:
@@ -757,7 +757,7 @@ async def fiat_checkout(body: FiatCheckoutRequest, request: Request) -> FiatChec
         currency: CardCurrency = method.currency
     else:
         currency = body.currency or card_currency(
-            settings, vat.edge_country({k.lower(): v for k, v in request.headers.items()})
+            settings, edge.edge_country({k.lower(): v for k, v in request.headers.items()})
         )
     if currency == "eur" and not settings.card_eur_enabled:
         raise BadRequestError("Card payments are in US dollars only.")

@@ -4446,7 +4446,7 @@
     "title": "Verdict",
     "type": "object"
    },
-   "unfret__x402__verdict__Verdict": {
+   "unfret__verdict__Verdict": {
     "description": "The response of ``POST /v1/check``.",
     "properties": {
      "action": {
@@ -4968,7 +4968,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/unfret__x402__verdict__Verdict"
+         "$ref": "#/components/schemas/unfret__verdict__Verdict"
         }
        }
       },

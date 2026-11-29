@@ -51,9 +51,9 @@ from unfret.reports import second_opinion
 from unfret.routes import router
 from unfret.routes.pages import STATIC_DIR
 from unfret.schemas.errors import CustomAPIError, handle_http_error, handle_validation_error
+from unfret.verdict import skills_for
 from unfret.x402.base import BaseX402
 from unfret.x402.service import X402
-from unfret.x402.verdict import skills_for
 
 log.configure(json=settings.log_json)
 logger = structlog.get_logger("unfret")

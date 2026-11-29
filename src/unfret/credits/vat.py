@@ -10,13 +10,12 @@ its VAT is worked out of it at the quote's rate (``net = received / (1 + rate)``
 payment short of the quote buys what its net covers.
 
 **Which rate.** The buyer states their country at checkout. It is prefilled from Cloudflare's ``CF-IPCountry``
-header, but only for a request that reached our edge from Cloudflare (Caddy passes the peer it saw on as
-``X-Edge-Peer``; it is checked against Cloudflare's published ranges, vendored in ``cloudflare_ips.json``). The
-visitor's IP address is never stored or logged. If the stated country differs from Cloudflare's, the sale records
-``country_mismatch``. Under ``vat_mode="nl_under_threshold"`` (the default, while EU cross-border sales stay below
-the €10,000 threshold) every EU country pays the Dutch rate and every other country none; under ``"per_country"``
-each EU country pays its own standard rate, from ``vat_rates.json`` (vendored from the EU's TEDB by
-``scripts/update_vat_rates.py``; no network calls at request time).
+header, but only for a request that reached our edge from Cloudflare (:mod:`unfret.edge`). The visitor's IP address
+is never stored or logged. If the stated country differs from Cloudflare's, the sale records ``country_mismatch``.
+Under ``vat_mode="nl_under_threshold"`` (the default, while EU cross-border sales stay below the €10,000 threshold)
+every EU country pays the Dutch rate and every other country none; under ``"per_country"`` each EU country pays its
+own standard rate, from ``vat_rates.json`` (vendored from the EU's TEDB by ``scripts/update_vat_rates.py``; no
+network calls at request time).
 
 **The quote.** ``/v1/credits/purchase-tx`` and the Solana Pay link price a top-up for a country and store that as a
 quote (a random id; the checks, country, rate, the net and VAT, and who to credit), valid
@@ -32,10 +31,8 @@ Kept ``vat_records_retention_days`` (ten years) for the bookkeeping; :func:`sale
 
 import csv
 import io
-import ipaddress
 import json
 import secrets
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -74,41 +71,6 @@ def rates_checked_on() -> date:
     :return: The day.
     """
     return date.fromisoformat(json.loads((_DATA / "vat_rates.json").read_text())["checked_on"])
-
-
-@cache
-def _cloudflare() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-    ranges = json.loads((_DATA / "cloudflare_ips.json").read_text())["ranges"]
-    return [ipaddress.ip_network(r) for r in ranges]
-
-
-def normalise_country(value: str | None) -> str | None:
-    """
-    A country as an upper-case ISO 3166 alpha-2 code (Greece's ``EL`` as ``GR``), or ``None`` if it isn't one.
-
-    :param value: What the buyer or Cloudflare gave.
-    :return: The code, or ``None``.
-    """
-    code = (value or "").strip().upper()
-    if len(code) != 2 or not code.isascii() or not code.isalpha() or code in {"XX", "T1"}:
-        return None  # Cloudflare uses XX for unknown and T1 for Tor
-    return "GR" if code == "EL" else code
-
-
-def edge_country(headers: Mapping[str, str]) -> str | None:
-    """
-    Cloudflare's idea of the visitor's country, if the request really came through Cloudflare.
-
-    :param headers: The request headers (lower-case names).
-    :return: The country code, or ``None`` (not via Cloudflare, or unknown).
-    """
-    try:
-        peer = ipaddress.ip_address(headers.get("x-edge-peer", "").strip())
-    except ValueError:
-        return None
-    if not any(peer in network for network in _cloudflare()):
-        return None
-    return normalise_country(headers.get("cf-ipcountry"))
 
 
 def is_eu(country: str) -> bool:

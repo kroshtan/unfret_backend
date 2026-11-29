@@ -1,7 +1,7 @@
 name: Vendored data
 
 # Monthly: compare the vendored EU VAT rates (src/unfret/credits/vat_rates.json, from the EU's TEDB), Cloudflare's
-# edge ranges (src/unfret/credits/cloudflare_ips.json) and the EU Safety Gate index (src/unfret/safety_gate_index.json.gz,
+# edge ranges (src/unfret/cloudflare_ips.json) and the EU Safety Gate index (src/unfret/safety_gate_index.json.gz,
 # from the Commission's open data) with their sources. A failed run means one of them changed (or
 # a source couldn't be reached): the log names the file and the command that rewrites it; commit that in a PR. It
 # needs the network, no secrets, and changes nothing itself. Forgejo registers the schedule from the default branch.

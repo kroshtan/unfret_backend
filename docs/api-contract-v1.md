@@ -2050,3 +2050,11 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   free pool); it is never debited. Bought checks are spent on `POST /v1/check` only.
 - The developer and payment endpoints (`/v1/check`, `/v1/keys*`, `/v1/credits*`, `/v1/pricing*`, `/v1/auth/*`,
   `/v1/webhooks/*`, `/oauth/*`, `/mcp`) keep their URLs and behavior; they are served by the B2B service.
+
+## Changes (the link checker takes no pass; backwards-compatible for the API)
+
+- `/check` takes no pass: no "Paste your pass", no "Use this pass here?" for `/check#pass=…` (an old QR code's
+  fragment is cleared from the address bar unread) and no `Authorization` header on any request. Every deep check is
+  a free one, with its proof of work. A pass or a wallet's session that an older `/check` kept in `localStorage`
+  (`unfret-account`) is moved once to the developer pages' key, `unfret-developer-sign-in`, and removed.
+- Nothing changes for the API: older extensions and apps that send a pass to `/v1/analyze` get a free check as before.

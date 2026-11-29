@@ -16,22 +16,6 @@
   <main>
     <h1>Check a link</h1>
 
-    <section id="account" class="account" aria-label="Your checks" hidden>
-      <p><span id="checks" class="checks"></span> <span id="account-status" class="muted small"></span></p>
-      <p class="small"><a id="buy-more" href="/checkout">Add checks</a> · <a href="/my-checks">My checks</a></p>
-    </section>
-
-    <section id="pass-offer" class="panel" aria-labelledby="pass-offer-heading" hidden>
-      <h2 id="pass-offer-heading">Use this pass here?</h2>
-      <p>You opened a link with Unfret pass <strong id="pass-offer-id"></strong>. Use it only if it's your own: the
-        checks you run here are paid from it.<span id="pass-offer-other"> This device already uses another pass or
-        wallet.</span></p>
-      <p class="buttons"><button id="pass-offer-use" type="button" class="primary">Use this pass</button>
-        <button id="pass-offer-keep" type="button">Not now</button></p>
-    </section>
-    <p id="pass-added" class="pass-added" role="status" hidden><span class="i i-check" aria-hidden="true"></span>
-      <span id="pass-added-text"></span></p>
-
     <form id="form" class="check-form" novalidate>
       <label for="link">Link to check</label>
       <div class="field-row">
@@ -41,7 +25,8 @@
       </div>
       <p id="link-error" class="error-text" role="alert" hidden></p>
       <button id="check" type="submit" class="primary">Check</button>
-      <p id="hint" class="muted small">One check per link. Nothing is sent until you tap Check.</p>
+      <p id="hint" class="muted small">Checks are free: no account, nothing to buy. Nothing is sent until you tap
+        Check.</p>
     </form>
 
     <details id="browser-only" class="browser-only small">
@@ -63,26 +48,6 @@
         {{examples}}
       </ul>
     </section>
-    <p id="have-pass-row" class="small muted" hidden>Checks are free, no pass needed.
-      <a id="have-pass" href="#sign-in">Use a developer pass with bought checks</a></p>
-
-    <section id="sign-in" class="panel get-started" aria-labelledby="sign-in-heading" hidden>
-      <h2 id="sign-in-heading">Use a pass with bought checks</h2>
-      <p id="sign-in-note">Checks are free for shoppers, with no pass. A developer pass with bought checks can pay for
-        checks here instead.</p>
-
-      <details class="choice" id="choice-key">
-        <summary>Paste your pass</summary>
-        <p class="small">Paste your Unfret pass here, or open <a href="/my-checks">your developer pass</a> in the
-          browser where you made it and choose “Use on your phone”.</p>
-        <label for="key">Your pass</label>
-        <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your pass">
-        <button id="key-use" type="button" class="secondary">Use this pass</button>
-        <p id="key-status" class="small" role="status" aria-live="polite"></p>
-        <p class="small muted">Lost it? Your backup code gets you a new one on <a href="/my-checks">My checks</a>.</p>
-      </details>
-    </section>
-
     <section id="progress" class="panel" aria-labelledby="progress-status" hidden>
       <p id="progress-status" role="status" aria-live="polite"></p>
       <ul id="steps" class="steps"></ul>
@@ -90,12 +55,9 @@
     </section>
 
     <section id="no-checks" class="panel notice" aria-labelledby="no-checks-heading" hidden>
-      <h2 id="no-checks-heading">Your pass has no checks left</h2>
-      <p id="no-checks-body">Nothing was used for this link. Checks are free without a pass, too.</p>
-      <p class="buttons">
-        <a id="buy-card" class="button primary" href="/checkout">Add checks</a>
-        <a id="no-checks-pass" class="button" href="#sign-in" hidden>Use another pass</a>
-      </p>
+      <h2 id="no-checks-heading">A quick check</h2>
+      <p id="no-checks-body"></p>
+      <p class="buttons"><a id="buy-card" class="button primary" href="/donate">Support Unfret</a></p>
     </section>
 
     <section id="result" aria-label="Result" hidden>

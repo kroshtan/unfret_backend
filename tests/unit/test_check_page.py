@@ -117,16 +117,21 @@ async def test_the_scripts_are_served(client: httpx.AsyncClient, asset: str) -> 
     assert response.headers["content-type"].split(";")[0] in {"text/javascript", "application/javascript"}
 
 
-def test_the_page_keeps_only_the_sign_in() -> None:
+def test_the_page_keeps_no_pass_or_sign_in() -> None:
     script = (STATIC_DIR / "check.js").read_text()
-    # Three localStorage keys, every access wrapped in try/catch (private modes throw): the account (get, set,
-    # remove), that this browser had its free pass (get, set; no link to the pass or anything checked), and a pass
-    # made here with its backup code, as /checkout keeps one (get, set; get and remove once that pass has ended).
-    # And, only for someone who asks to be on the leaderboard, a contributor key (get, set, remove).
-    assert script.count("localStorage.") == 3 + 2 + 2 + 2 + 3
-    assert script.count('"unfret-account"') == 1 and script.count('"unfret-contributor-key"') == 1
-    assert script.count('"unfret-free-pass"') == 1 and script.count('"unfret-new-key"') == 1
+    # Every localStorage access wrapped in try/catch (private modes throw). An earlier version's sign-in
+    # (unfret-account) is moved to the developer pages' key once (get, get, set, remove), never used here; and, only
+    # for someone who asks to be on the leaderboard, a contributor key (get, set, remove). Nothing else.
+    assert script.count("localStorage.") == 4 + 3
+    assert script.count('"unfret-account"') == 1 and script.count('"unfret-developer-sign-in"') == 1
+    assert script.count('"unfret-contributor-key"') == 1
+    assert "unfret-free-pass" not in script and "unfret-new-key" not in script
     assert "sessionStorage" not in script and "indexedDB" not in script
+    # No pass is taken: not pasted, not from a QR code's #pass=, and no check is sent with an Authorization header.
+    assert "Bearer" not in script and "PASS_RE" not in script and "receivePass" not in script
+    for leftover in ("markFreeGiven", "keepNewPass", "forgetNewPass", "passRetired", "renderAccount", "/v1/credits"):
+        assert leftover not in script, leftover
+    assert "free pass" not in script and "month's" not in script
     # The clipboard is read only from the "Paste link" button's handler.
     assert script.count("clipboard.readText()") == 1
     assert 'pasteButton.addEventListener("click", () => void paste())' in script
@@ -378,47 +383,22 @@ def test_an_unreadable_product_link_gets_the_extension_and_app_not_the_search_hi
     script = (STATIC_DIR / "check.js").read_text()
     assert "If this was a search or home page" in script  # the old hint, still there for searches and home pages
     assert "only work with the Unfret browser extension or the Android app" in script
-    # A first check of a listed shop asks the server before the free pass's proof of work.
+    # A first check of a listed shop asks the server before the proof of work.
     assert "shopOf(link, BROWSER_ONLY_SHOPS) && (await unreadableFirst(link, abort))" in script
 
 
-@pytest.mark.usefixtures("node")
-def test_a_pass_the_server_no_longer_knows_is_a_new_free_start(tmp_path: Path) -> None:
-    out = _run_core(
-        tmp_path,
-        """[
-          core.passEnded({ status: 401, code: "INVALID_API_KEY" }, { kind: "key" }),
-          core.passEnded({ status: 401, code: "INVALID_API_KEY" }, { kind: "wallet" }),
-          core.passEnded({ status: 401, code: "UNAUTHORIZED" }, { kind: "key" }),
-          core.passEnded({ status: 402, code: "INSUFFICIENT_CREDITS" }, { kind: "key" }),
-          core.passEnded({ status: 401, code: "INVALID_API_KEY" }, null),
-          core.passEndedHint(5),
-          core.passEndedHint(0),
-        ]""",
-    )
-    assert out[:5] == [True, False, False, False, False]  # a wallet's 401 stays an expired sign-in
-    assert out[5:] == [
-        "Unfret has a new free start: your old pass has ended. Your first 5 deep checks are free: tap Check.",
-        (
-            "Unfret has a new free start: your old pass has ended. Quick checks stay free; deep checks are topped up "
-            "by the amount."
-        ),
-    ]
-
-
-def test_the_page_drops_an_ended_pass_before_treating_a_401_as_an_expired_sign_in() -> None:
+def test_old_sign_in_moves_to_the_developer_pages_and_checks_stay_free() -> None:
     script = (STATIC_DIR / "check.js").read_text()
-    # Wherever a 401 is handled (the balance, a check), an ended pass is caught first: dropped (with the pass
-    # made here, if it is that one), no "sign in again", and the next Check gets the free pass.
-    assert script.count("if (passEnded(error, account))") == 2
-    for handler in ("async function refreshChecks()", "async function failed(error, link)"):
-        start = script.index(handler)
-        assert script.index("passEnded(error, account)", start) < script.index("error.status === 401", start)
-    retired = script[script.index("function passRetired()") :]
-    retired = retired[: retired.index("\n}\n")]
-    assert "forgetNewPass(" in retired and "signedOut(false)" in retired and "ended = true" in retired
-    assert "passEndedHint(fresh ? freePerPass() : 0)" in script
-    assert 'await run(link, "deep", abort, null, work)' in script  # checks go on, free and without the pass
+    moved = script[script.index("function moveOldSignIn()") :]
+    moved = moved[: moved.index("\n}\n")]
+    # Moved only when the developer pages have none of their own: a pass with bought checks on it isn't lost.
+    assert "localStorage.getItem(DEVELOPER_SIGN_IN) === null" in moved
+    assert "localStorage.removeItem(OLD_SIGN_IN)" in moved
+    assert script.index("moveOldSignIn();") < script.index("const shared = takeSharedLink();")
+    assert 'await run(link, "deep", abort, null, work)' in script  # every deep check is a free one
+    page = (STATIC_DIR / "check.html").read_text()
+    for gone in ('id="sign-in"', 'id="pass-offer"', 'id="have-pass', 'id="account"', "Paste your pass"):
+        assert gone not in page, gone
 
 
 _READABLE = (
@@ -577,7 +557,7 @@ def test_wrong_result_is_one_flow_without_the_pass() -> None:
     assert 'name="level" value="4"' in page and 'name="level" value="0"' in page and 'id="report-wrong"' in page
     assert 'name="reason"' not in page  # the old scam/junk choice is gone
     # A visitor isn't asked for a pass or sent to buy checks.
-    assert "Buy checks" not in page and "/checkout?mode=code" not in page and "showSignIn(false);" in script
+    assert "Buy checks" not in page and "/checkout?mode=code" not in page and 'id="sign-in"' not in page
 
 
 @pytest.mark.usefixtures("node")

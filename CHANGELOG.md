@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### The link checker takes no pass (November 29, 2026)
+
+* `/check` no longer accepts a pass, pasted or from a QR code's `/check#pass=…` link (cleared from the address bar
+  unread), and sends no `Authorization` header: every deep check is the free one, with its proof of work. Gone with
+  it: the account bar, "Use a developer pass with bought checks", the "no checks left" panel's top-up and the
+  retired-pass handling (`passEnded`, `passEndedHint`, `markFreeGiven`, `keepNewPass`, `forgetNewPass`), and the
+  `/v1/pricing` and `/v1/credits` calls they needed.
+* A pass or wallet session an older `/check` kept in `localStorage` (`unfret-account`, shared with `/my-checks`) is
+  moved once to the developer pages' own key, `unfret-developer-sign-in`, so a pass with bought checks isn't lost.
+* `/privacy` says the link checker doesn't use the developer pages' sign-in, and no longer describes the QR code.
+* Unchanged: older extensions and apps that send a pass to `/v1/analyze` still get a free check (the legacy pass view).
+
 ### Donations in production
 
 * Production's `/donate` sends "Support Unfret" to the same Revolut payment link as dev (`UNFRET_DONATE_URL`).

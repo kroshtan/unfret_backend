@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The payment workers can be off (the split)
+
+* `UNFRET_PAYMENT_WORKERS_ENABLED` (default on): off, the engine runs no x402 sweeps or outflow audits (Solana and
+  Base) and no credit scanner, so only the B2B service does while both hold the same hot wallets. Payments settled
+  in a request still work.
+
 ### The B2B service's schema and role (the split, step 4; migration 49)
 
 * Schema `b2b` and group role `unfret_b2b_access` (NOLOGIN): read/write on the B2B tables (still in public),

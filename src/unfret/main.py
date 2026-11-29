@@ -136,11 +136,13 @@ async def lifespan(api: UnfretAPI) -> AsyncGenerator[None]:
     api.credits.attach(api.db_pool)
     # Card top-ups for API keys: on only when Polar is fully configured (token, webhook secret, the top-up product).
     api.fiat = polar.from_settings(settings)
-    # Single instance: the sweep to cold is not coordinated across processes (the scanner is safe either way).
-    tasks = [asyncio.create_task(api.x402.run_forever())] if api.x402.configured else []
-    if api.x402_base.configured:
+    # Single instance: the sweep to cold is not coordinated across processes (the scanner is safe either way). While
+    # the B2B service (unfret_b2b) runs the same hot wallets, only it runs them: payment_workers off here.
+    workers = settings.payment_workers_enabled
+    tasks = [asyncio.create_task(api.x402.run_forever())] if workers and api.x402.configured else []
+    if workers and api.x402_base.configured:
         tasks.append(asyncio.create_task(api.x402_base.run_forever()))
-    if api.credits.scanner is not None:
+    if workers and api.credits.scanner is not None:
         tasks.append(asyncio.create_task(api.credits.run_forever()))
     tasks.append(asyncio.create_task(housekeeping(api.db_pool)))
     tasks.append(asyncio.create_task(spend.run_forever(api.db_pool)))  # the LLM spend into the free pool

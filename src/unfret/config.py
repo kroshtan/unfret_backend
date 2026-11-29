@@ -472,6 +472,10 @@ class Settings(BaseSettings):
     solana_rpc_url: str = "https://api.devnet.solana.com"
     # Mainnet stays refused until this is set deliberately.
     x402_allow_mainnet: bool = False
+    # The payment background work: the x402 sweeps to cold and outflow audits (Solana and Base) and the credit
+    # scanner. Off while the B2B service (unfret_b2b) runs the same hot wallets, so only one process sweeps and scans;
+    # payments settled in a request still work.
+    payment_workers_enabled: bool = True
     # The hot wallet receives payments (its wSOL account) and pays their fees; base58 secret or a Solana CLI JSON
     # byte array. The only transfers it ever originates are sweeps to the cold address.
     hot_wallet_key: SecretStr = SecretStr("")

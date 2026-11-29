@@ -76,7 +76,13 @@ class Settings(BaseSettings):
     # The level judge (unfret.level_judge): the claim audit's model sets the overall risk level of a deep check from
     # the page, the findings, the scorer's risk and a few labelled examples (a private JSON-lines file, mounted like
     # the scorer). Off: the level is the band translated (unfret.levels.from_band). Any failure keeps that.
+    # On, it runs only when the classifier is unsure or disagrees with the findings (unfret.level_judge.gate): the
+    # scorer's confidence is below level_judge_below_confidence (0.5: the judge ran on 56% of 32 corpus pages), or the
+    # most serious level a finding that fired points at is level_judge_disagreement_levels or more above the
+    # classifier's level. A page without a scorer (peer-to-peer ads, service providers) counts as unsure.
     level_judge: bool = False
+    level_judge_below_confidence: float = Field(default=0.5, ge=0, le=1)
+    level_judge_disagreement_levels: int = Field(default=2, ge=1, le=4)
     level_judge_examples_path: str | None = None
     claim_audit: bool = True
     claim_audit_model: str = "glm-5.3"

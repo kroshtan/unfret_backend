@@ -1,10 +1,9 @@
 """
-The pass's phone link: ``/pass`` (the Android app's verified App Link, else a hop to ``/check``) and assetlinks.json.
+The pass's old phone link (``/pass``, the Android app's verified App Link) and assetlinks.json.
 
-The QR code on /my-checks holds ``<site>/pass#pass=<pass>``. With Unfret for Android installed, Android opens it in
-the app, because ``/.well-known/assetlinks.json`` names the app's package and release certificate; anywhere else
-``/pass`` forwards to ``/check`` with the fragment, and ``/check#pass=…`` (in older codes too) asks before it keeps
-the pass.
+Older QR codes from /my-checks hold ``<site>/pass#pass=<pass>``. With an older Unfret for Android installed, Android
+opens it in the app, because ``/.well-known/assetlinks.json`` names the app's package and release certificate. The
+link checker takes no pass any more: ``/check#pass=…`` (in older codes too) is cleared from the address bar unread.
 """
 
 from collections.abc import AsyncIterator
@@ -70,19 +69,17 @@ def test_assetlinks_matches_the_app_repository() -> None:
 # ── /pass ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-# ── /check#pass= still works (older QR codes, and where /pass forwards) ──────────────────────────────────────────
+# ── /check#pass= (older QR codes): dropped unread ───────────────────────────────────────────────────────────
 
 
-async def test_the_checker_still_takes_a_pass_from_the_fragment(client: httpx.AsyncClient) -> None:
+async def test_the_checker_drops_a_pass_from_the_fragment_unread(client: httpx.AsyncClient) -> None:
     page = await client.get("/check")
     assert page.status_code == 200
     assert f'<script type="module" src="/static/{asset_tag()}/check.js">' in page.text
-    assert 'id="pass-offer"' in page.text and "Use this pass here?" in page.text
+    assert 'id="pass-offer"' not in page.text and "Use this pass here?" not in page.text
 
     script = (STATIC_DIR / "check.js").read_text(encoding="utf-8")
     take = script.split("function takeSharedLink() {", 1)[1].split("\n}\n", 1)[0]
-    assert "new URLSearchParams(window.location.hash.slice(1))" in take
-    assert 'fragment.get("pass")' in take and "PASS_RE.test(pass)" in take
+    assert "new URLSearchParams(window.location.hash.slice(1))" in take and '"pass"' not in take
     assert 'history.replaceState(null, "", window.location.pathname)' in take  # cleared from the address bar
-    # The pass found there goes to receivePass, which asks first (test_onboarding checks that it never just keeps it).
-    assert "if (shared.pass) void receivePass(shared.pass);" in script
+    assert "receivePass" not in script

@@ -870,21 +870,6 @@ details.invite input { display: block; width: 100%; max-width: 24rem; margin: 0.
 .check-form button.primary { width: 100%; font-size: 1.08rem; min-height: 3.2rem; }
 .error-text { margin: 0; color: var(--error); }
 
-.account {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem 1rem;
-  margin-bottom: 1rem;
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-.account p { margin: 0; }
-.checks { font-weight: 650; white-space: nowrap; color: var(--brand-ink); }
-
 .choice { border-top: 1px solid var(--line); padding: 0.85rem 0; }
 .choice summary { font-weight: 650; min-height: 2rem; color: var(--ink); }
 .choice input { margin: 0.35rem 0 0.6rem; }
@@ -1181,11 +1166,6 @@ label.field .small { font-weight: 400; }
 }
 .install h2 { margin-top: 2.25rem; }
 
-/* /check without checks yet: get some, or use a pass you have. */
-.get-started .buttons { margin: 0.25rem 0 0.5rem; }
-.get-started .choice:first-of-type { margin-top: 0.75rem; }
-.pass-added { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.6rem 0.9rem; border-radius: var(--radius-sm); background: var(--good-soft); color: var(--good); font-weight: 600; }
-.account .checks { font-size: 1.02rem; }
 
 /* ── My checks: the pass as a card ─────────────────────────────────────────────────────────────────────────── */
 

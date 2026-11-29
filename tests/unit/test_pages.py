@@ -284,7 +284,8 @@ async def test_no_page_mentions_the_retired_showcase(client: httpx.AsyncClient) 
 async def test_privacy_statement_covers_storage_logs_bases_and_rights(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/privacy")).text.split())
     assert "sets <strong>no cookies</strong>" in text
-    # unfret-account, unfret-new-key, unfret-invite-claims, unfret-free-pass, unfret-developer-pass
+    # unfret-developer-sign-in (unfret-account before), unfret-new-key, unfret-invite-claims, unfret-free-pass,
+    # unfret-developer-pass
     for key in ("Your sign-in", "A new pass", "Claim tokens", "A note", "A date", "A contributor key"):
         assert f"<strong>{key}</strong>" in text
     assert "no request log" in text and "proxy log" not in text  # kamal-proxy runs with Docker's `none` log driver
@@ -306,6 +307,7 @@ def test_the_privacy_statement_names_every_key_the_site_keeps_in_the_browser() -
     # The engine's own pages; the B2B service's pages (checkout, developer pass) keep their own keys there.
     assert keys - messages <= {
         "unfret-account",
+        "unfret-developer-sign-in",
         "unfret-new-key",
         "unfret-invite-claims",
         "unfret-session",

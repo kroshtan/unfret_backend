@@ -2,7 +2,7 @@
 Onboarding: /welcome (opened once by the extension after installing) and the key hand-off from /checkout.
 
 A new key shown on /checkout is posted to the page itself for the Unfret extension's content script (``handoff.js``);
-links from the extension and /check name a key's ID to top up (``?mode=topup&key_id=``), never the key itself.
+links from the extension name a key's ID to top up (``?mode=topup&key_id=``), never the key itself.
 """
 
 import json
@@ -25,12 +25,6 @@ KEY = "ufk_abcdefghij_" + "a" * 52
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client
-
-
-def test_check_page_tops_up_a_key_by_its_id() -> None:
-    script = (STATIC_DIR / "check.js").read_text()
-    assert "`/checkout?mode=topup&key_id=${id}`" in script
-    assert "?for=key&key" not in script and "key_id=${account.token" not in script
 
 
 def _run(tmp_path: Path, body: str) -> Any:
@@ -144,16 +138,6 @@ def test_top_up_links_name_a_key_id_only(tmp_path: Path) -> None:
     assert out == ["abcdefghij", "abcdefghij", "abcdefghij", None, None, None, None, None, None]
 
 
-def test_a_pass_from_a_link_is_never_kept_without_asking() -> None:
-    # /check#pass=… can be opened by any site: it must not sign this browser in with that pass by itself, even when
-    # the browser has no pass yet (the next stop could hand it to the extension, and the visitor's checks would then
-    # be bought onto someone else's pass).
-    script = (STATIC_DIR / "check.js").read_text()
-    receive = script.split("async function receivePass(pass) {", 1)[1].split("\n}\n", 1)[0]
-    assert "return take()" not in receive
-    assert '$("pass-offer-use").onclick = () => void take();' in receive
-
-
 async def test_the_link_checker_offers_examples_starting_with_the_test_shop(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -177,10 +161,12 @@ def test_the_link_checker_runs_free_deep_checks_without_a_pass() -> None:
     script = (STATIC_DIR / "check.js").read_text()
     assert 'import { solve } from "./new-pass.js";' in script and "makePass" not in script
     assert 'getJson("/v1/analyze/challenge")' in script and "body.proof_of_work =" in script
-    # A free check goes without the pass; paused this month: a quick check, saying why, with /donate.
-    assert 'const sent = work ? { "Content-Type": "application/json" } : headers(true);' in script
+    # A check goes with no Authorization; paused for the day: a quick check, saying why, with /donate.
+    assert 'headers: { "Content-Type": "application/json", Accept: "text/event-stream" }' in script
+    assert "Bearer" not in script
     assert 'run(link, "quick", abort, work ? "paused" : "none")' in script
-    assert 'error.code === "FREE_CHECKS_PAUSED"' in script and '$("buy-card").href = "/donate";' in script
+    assert 'error.code === "FREE_CHECKS_PAUSED"' in script
+    assert '<a id="buy-card" class="button primary" href="/donate">' in (STATIC_DIR / "check.html").read_text()
 
 
 def _run_welcome(tmp_path: Path, body: str) -> Any:

@@ -2003,3 +2003,10 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - What is stored (`scarcity_claims`): a hash of the shop's domain and the product (public ID, else the page path and
   a `variant` number), the day and the count, with provenance and a source count as for prices. No URL, caller, pass,
   IP address or time of day; 90 days. Quick checks record the claim after their answer but don't compare.
+
+## Changes (the level judge only when unsure; backwards-compatible)
+
+- `verdict.risk` and `/v1/check`'s `risk` gain `"judged": "unsure"|"disagrees"|null` (why the level judge ran:
+  the classifier's confidence was low or there is no classifier, or a finding points at a level well above the
+  classifier's; null: the classifier set the level) and `"changed_from": 0-4|null` (the classifier's level, when
+  the judge set another). Both null unless `source` is `judge`. Shared results don't carry them.

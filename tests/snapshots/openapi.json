@@ -3054,6 +3054,20 @@
       "title": "Because",
       "type": "array"
      },
+     "changed_from": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The classifier's level, when the level judge set a different one; null when it kept it.",
+      "title": "Changed From"
+     },
      "combined": {
       "anyOf": [
        {
@@ -3084,6 +3098,22 @@
       "description": "One line: \"Level 4 because: A claim that doesn't add up + Far below the usual price + Fake countdown. Raised: only payments you can't get back.\"",
       "title": "Explanation",
       "type": "string"
+     },
+     "judged": {
+      "anyOf": [
+       {
+        "enum": [
+         "unsure",
+         "disagrees"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the level judge ran: unsure (the classifier's confidence was low, or there is no classifier) or disagrees (a finding points at a level well above the classifier's). Null: the judge didn't run.",
+      "title": "Judged"
      },
      "key": {
       "description": "wont_arrive, doesnt_work, overpaying, manipulation or none.",

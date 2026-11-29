@@ -1,0 +1,933 @@
+{
+ "components": {
+  "schemas": {
+   "DeepCheck": {
+    "description": "On a quick result only: whether a deep check of the same page is worth suggesting, and what it would add.\n\nWorked out from the quick result alone; it never changes the quick verdict.",
+    "properties": {
+     "action": {
+      "anyOf": [
+       {
+        "enum": [
+         "run_deep",
+         "get_checks",
+         "donate"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "run_deep: the caller can run it now (tier deep; free for a shopper); get_checks: it needs checks first (a pass on /v1/check); donate: free deep checks are paused until 00:00 UTC (link to /donate).",
+      "title": "Action"
+     },
+     "action_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "\"Run a deep check\", \"Get checks\" or \"Support Unfret\".",
+      "title": "Action Label"
+     },
+     "adds": {
+      "description": "What a deep check adds here.",
+      "items": {
+       "$ref": "#/components/schemas/DeepCheckAdd"
+      },
+      "maxItems": 3,
+      "title": "Adds",
+      "type": "array"
+     },
+     "cost": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What a deep check would cost this caller, in words: \"Uses 1 of your 3 free deep checks.\", \"Uses 1 check (you have 12).\", \"Checks cost $0.10 each, from a $10.00 top-up.\"; on /v1/check paid with x402, the deep tier's price.",
+      "title": "Cost"
+     },
+     "quiet": {
+      "default": false,
+      "description": "Show it quietly (Looks fine): as a note, not a call to action.",
+      "title": "Quiet",
+      "type": "boolean"
+     },
+     "reason": {
+      "description": "Why (not): on_the_fence (Worth a look, Think twice), unknown_seller (Looks fine, but the quick check can't see who is behind the page); serious_concerns (the advice is already to buy elsewhere), known_seller (a big marketplace's own or the brand's listing), nothing_to_add.",
+      "enum": [
+       "on_the_fence",
+       "unknown_seller",
+       "serious_concerns",
+       "known_seller",
+       "nothing_to_add"
+      ],
+      "title": "Reason",
+      "type": "string"
+     },
+     "suggested": {
+      "title": "Suggested",
+      "type": "boolean"
+     },
+     "text": {
+      "default": "",
+      "description": "\"A deep check also looks at \u2026\" (empty when not suggested).",
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "suggested",
+     "reason"
+    ],
+    "title": "DeepCheck",
+    "type": "object"
+   },
+   "DeepCheckAdd": {
+    "description": "One thing a deep check would look at on this page that the quick check left out.",
+    "properties": {
+     "area": {
+      "description": "The checklist area it belongs to (a CheckItem key).",
+      "title": "Area",
+      "type": "string"
+     },
+     "key": {
+      "description": "shop_age, photo_elsewhere, reviews, brand, price_history, vat_register (shops and marketplace listings); seller_profile, ad_photos, ad_price (ads); provider_profile, service_terms (service platforms).",
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "description": "In words, to follow \"A deep check also looks at\": \"how old this shop is\".",
+      "title": "Label",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "area",
+     "label"
+    ],
+    "title": "DeepCheckAdd",
+    "type": "object"
+   },
+   "FetchRequest": {
+    "description": "A link to fetch.",
+    "properties": {
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "FetchRequest",
+    "type": "object"
+   },
+   "FetchResponse": {
+    "description": "The page at a link.",
+    "properties": {
+     "html": {
+      "title": "Html",
+      "type": "string"
+     },
+     "url": {
+      "description": "The page's own address (after a redirect).",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "html"
+    ],
+    "title": "FetchResponse",
+    "type": "object"
+   },
+   "Flag": {
+    "description": "One factual signal and how much it contributed.",
+    "properties": {
+     "evidence": {
+      "title": "Evidence",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A short human label for the signal.",
+      "title": "Label"
+     },
+     "severity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "high, medium or low.",
+      "title": "Severity"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     },
+     "weight": {
+      "description": "How much this signal matters (larger = more; high 1.0, medium 0.6, low 0.3).",
+      "minimum": 0.0,
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "type",
+     "evidence",
+     "weight"
+    ],
+    "title": "Flag",
+    "type": "object"
+   },
+   "FreeStanding": {
+    "description": "Where the free pool stands.",
+    "properties": {
+     "deep_checks_left_today": {
+      "title": "Deep Checks Left Today",
+      "type": "integer"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What a 429 FREE_CHECKS_PAUSED carries (while paused).",
+      "title": "Metadata"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "retry_after_s": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Seconds until free deep checks are back (while paused).",
+      "title": "Retry After S"
+     }
+    },
+    "required": [
+     "paused",
+     "retry_after_s",
+     "deep_checks_left_today",
+     "metadata"
+    ],
+    "title": "FreeStanding",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "InternalCheckRequest": {
+    "description": "A check for the B2B service: the page, the tier and policy, and who pays.",
+    "properties": {
+     "caller": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Who pays, opaque (a pass's account); hashed for provenance.",
+      "title": "Caller"
+     },
+     "client": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The visitor's address, in memory only (its network, hashed).",
+      "title": "Client"
+     },
+     "fetched_by_us": {
+      "default": false,
+      "description": "page_content came from /internal/v1/pages/fetch (Unfret fetched it), not from the caller.",
+      "title": "Fetched By Us",
+      "type": "boolean"
+     },
+     "funding": {
+      "default": "paid",
+      "enum": [
+       "paid",
+       "dev_free"
+      ],
+      "title": "Funding",
+      "type": "string"
+     },
+     "page_content": {
+      "anyOf": [
+       {
+        "maxLength": 2097152,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Content"
+     },
+     "policy": {
+      "default": "balanced",
+      "enum": [
+       "strict",
+       "balanced",
+       "lenient"
+      ],
+      "title": "Policy",
+      "type": "string"
+     },
+     "recall_only": {
+      "default": false,
+      "description": "Answer from the verdict store only, or verdict null.",
+      "title": "Recall Only",
+      "type": "boolean"
+     },
+     "tier": {
+      "default": "quick",
+      "enum": [
+       "quick",
+       "deep"
+      ],
+      "title": "Tier",
+      "type": "string"
+     },
+     "url": {
+      "description": "URL of the store or product page (the page's own address after a redirect).",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "InternalCheckRequest",
+    "type": "object"
+   },
+   "InternalCheckResponse": {
+    "description": "A verdict (or none, for ``recall_only`` without a stored one) and its meter.",
+    "properties": {
+     "assessed": {
+      "description": "False when the page couldn't be assessed (score -1): nobody pays for it.",
+      "title": "Assessed",
+      "type": "boolean"
+     },
+     "meter": {
+      "$ref": "#/components/schemas/Meter"
+     },
+     "verdict": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Verdict"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "verdict",
+     "assessed",
+     "meter"
+    ],
+    "title": "InternalCheckResponse",
+    "type": "object"
+   },
+   "LevelModifier": {
+    "description": "Protection moved the level.",
+    "properties": {
+     "direction": {
+      "description": "raised (payment you can't get back) or lowered (recourse).",
+      "enum": [
+       "raised",
+       "lowered"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
+     "text": {
+      "description": "In words: \"Raised: only payments you can't get back.\"",
+      "title": "Text",
+      "type": "string"
+     },
+     "type": {
+      "description": "The reason (or positive) type behind it: irreversible_payment_only, \u2026",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "direction",
+     "type",
+     "text"
+    ],
+    "title": "LevelModifier",
+    "type": "object"
+   },
+   "LevelReason": {
+    "description": "One finding behind the level.",
+    "properties": {
+     "level": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The level this finding is evidence for (1\u20134, higher is worse), or null for a modifier.",
+      "title": "Level"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where the evidence comes from, in words, as on the card's reasons: \"The page\", \"Domain registry (RDAP)\", \u2026",
+      "title": "Source"
+     },
+     "title": {
+      "description": "The finding in words: \"Fake countdown\".",
+      "title": "Title",
+      "type": "string"
+     },
+     "type": {
+      "description": "The card reason's type (the same as in verdict.reasons).",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "level",
+     "title"
+    ],
+    "title": "LevelReason",
+    "type": "object"
+   },
+   "Meter": {
+    "description": "What the check's LLM calls cost, and where the verdict came from.",
+    "properties": {
+     "llm_micro_eur": {
+      "default": 0,
+      "title": "Llm Micro Eur",
+      "type": "integer"
+     },
+     "source": {
+      "default": "analysis",
+      "enum": [
+       "analysis",
+       "store"
+      ],
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "title": "Meter",
+    "type": "object"
+   },
+   "Risk": {
+    "description": "The overall risk level and why.",
+    "properties": {
+     "because": {
+      "description": "The findings that drove the level, ordered by level (most serious first).",
+      "items": {
+       "$ref": "#/components/schemas/LevelReason"
+      },
+      "title": "Because",
+      "type": "array"
+     },
+     "changed_from": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The classifier's level, when the level judge set a different one; null when it kept it.",
+      "title": "Changed From"
+     },
+     "combined": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set when lower-level problems together moved the level up: which ones, in words.",
+      "title": "Combined"
+     },
+     "confidence": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The model's confidence, when it has one.",
+      "title": "Confidence"
+     },
+     "explanation": {
+      "description": "One line: \"Level 4 because: A claim that doesn't add up + Far below the usual price + Fake countdown. Raised: only payments you can't get back.\"",
+      "title": "Explanation",
+      "type": "string"
+     },
+     "judged": {
+      "anyOf": [
+       {
+        "enum": [
+         "unsure",
+         "disagrees"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the level judge ran: unsure (the classifier's confidence was low, or there is no classifier) or disagrees (a finding points at a level well above the classifier's). Null: the judge didn't run.",
+      "title": "Judged"
+     },
+     "key": {
+      "description": "wont_arrive, doesnt_work, overpaying, manipulation or none.",
+      "enum": [
+       "wont_arrive",
+       "doesnt_work",
+       "overpaying",
+       "manipulation",
+       "none"
+      ],
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "description": "The level in words: \"May not arrive, or may not be safe\", \u2026",
+      "title": "Label",
+      "type": "string"
+     },
+     "level": {
+      "description": "0 no concern found, then 1 to 4: higher is worse.",
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "Level",
+      "type": "integer"
+     },
+     "modifier": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LevelModifier"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set when protection raised or lowered it."
+     },
+     "source": {
+      "description": "Who set it: band (translated from the scorer's band, until a level model is on), judge (the level judge), classifier (a level classifier).",
+      "enum": [
+       "band",
+       "judge",
+       "classifier"
+      ],
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "level",
+     "key",
+     "label",
+     "explanation",
+     "source"
+    ],
+    "title": "Risk",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "Verdict": {
+    "description": "The response of ``POST /v1/check``.",
+    "properties": {
+     "action": {
+      "description": "\"warn\" means: ask your human before buying.",
+      "enum": [
+       "allow",
+       "warn",
+       "block"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "assessed": {
+      "default": true,
+      "description": "False when the page couldn't be assessed (not a product page): risk_score is null.",
+      "title": "Assessed",
+      "type": "boolean"
+     },
+     "band": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "reliable, concerns, careful or junk_or_scam: the same verdict a shopper sees, in words \"Looks fine\", \"Worth a look\", \"Think twice\" or \"Serious concerns\".",
+      "title": "Band"
+     },
+     "cached": {
+      "default": false,
+      "title": "Cached",
+      "type": "boolean"
+     },
+     "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+     },
+     "deep_check": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DeepCheck"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Quick answers only: whether a deep check of this page is worth its price (suggested), what it would add here (adds) and why (reason). Not suggested at Serious concerns, on a big marketplace's own listing that looks fine, or when a deep check would add nothing for this page."
+     },
+     "flags": {
+      "items": {
+       "$ref": "#/components/schemas/Flag"
+      },
+      "title": "Flags",
+      "type": "array"
+     },
+     "model_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The scorer model that set risk_score, if any.",
+      "title": "Model Version"
+     },
+     "page_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "aggregate_listing (marketplace), storefront, article or non_product; while the expansion classes are on, also p2p_listing (a private seller's ad), service_listing or service_site (service providers).",
+      "title": "Page Type"
+     },
+     "policy_applied": {
+      "enum": [
+       "strict",
+       "balanced",
+       "lenient"
+      ],
+      "title": "Policy Applied",
+      "type": "string"
+     },
+     "risk": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Risk"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The overall risk level, higher is worse: 0 (no concerns found), 1 (pressure and tricks), 2 (may cost more than it's worth), 3 (may not work as described), 4 (may not arrive, or may not be safe), with the findings behind it and the combining or protection step. Replaces band once clients read it."
+     },
+     "risk_score": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "0 = no concerns, 1 = clear risk; null if not assessed.",
+      "title": "Risk Score"
+     },
+     "source": {
+      "default": "analysis",
+      "description": "\"fingerprint\": the answer of a full analysis of this listing in the last day, served again because the shop hasn't changed since.",
+      "enum": [
+       "analysis",
+       "fingerprint"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "One plain sentence for the human you're buying for.",
+      "title": "Summary"
+     },
+     "tier": {
+      "enum": [
+       "quick",
+       "deep"
+      ],
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action",
+     "risk_score",
+     "confidence",
+     "flags",
+     "policy_applied",
+     "tier",
+     "checked_at"
+    ],
+    "title": "Verdict",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "Unfret engine, internal API",
+  "version": "1"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/internal/v1/check": {
+   "post": {
+    "description": "Check a page for the B2B service.\n\n:param body: The request.\n:param request: The incoming request.\n:return: The verdict and its meter, or an error the caller isn't charged for: 422 ``PAGE_UNAVAILABLE`` /\n    ``PAGE_BLOCKED``, 429 ``FREE_CHECKS_PAUSED``, 503 ``SERVICE_UNAVAILABLE`` / ``ENGINE_BUSY``, 500\n    ``INTERNAL_ERROR``, 504 ``GATEWAY_TIMEOUT``.",
+    "operationId": "internal_check_internal_v1_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InternalCheckRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InternalCheckResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Internal Check",
+    "tags": [
+     "Internal"
+    ]
+   }
+  },
+  "/internal/v1/free": {
+   "get": {
+    "description": "Where the free pool stands: whether free deep checks run, and how many are left today.\n\n:param request: The incoming request.\n:return: The standing.",
+    "operationId": "free_standing_internal_v1_free_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreeStanding"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Free Standing",
+    "tags": [
+     "Internal"
+    ]
+   }
+  },
+  "/internal/v1/pages/fetch": {
+   "post": {
+    "description": "Fetch the page at a link, as a check would.\n\n:param body: The link.\n:return: The page and its own address, or 422 ``PAGE_UNAVAILABLE`` / ``PAGE_BLOCKED``.",
+    "operationId": "fetch_page_internal_v1_pages_fetch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FetchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FetchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Fetch Page",
+    "tags": [
+     "Internal"
+    ]
+   }
+  }
+ }
+}

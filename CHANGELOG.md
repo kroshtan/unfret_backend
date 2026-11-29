@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### The engine's internal API for the B2B service (the split, step 2)
+
+* **`/internal/v1/*`** (`unfret.routes.internal`), for the B2B service that will own keys, top-ups, x402 and OAuth:
+  `POST /internal/v1/check` (a verdict plus `meter`: the LLM cost in micro-euros and its `source`, `analysis` or
+  `store`; `funding` `paid` never touches the free pool, `dev_free` draws from it and gets 429 `FREE_CHECKS_PAUSED`
+  while it is paused; `recall_only` for the fast path before a payment settles), `POST /internal/v1/pages/fetch`
+  and `GET /internal/v1/free`. Paid checks skip the PoW and the per-network limit.
+* **Auth:** `UNFRET_INTERNAL_TOKEN` (bearer); 404 while it is empty, for a wrong token, and for any request that came
+  through the edge (`CF-Connecting-IP` or `X-Edge-Peer`). Not in the public OpenAPI document; pinned in
+  `tests/snapshots/internal-openapi.json`.
+* **A semaphore** (`UNFRET_INTERNAL_MAX_CONCURRENT_CHECKS`, 4; `UNFRET_INTERNAL_CHECK_WAIT_S`, 10) keeps internal
+  checks from crowding out the shoppers': past the wait, 503 `ENGINE_BUSY` with `Retry-After`.
+* `spend.metered()`: a per-task meter of LLM cost, on top of the free/paid counting.
+* Dev: kamal-proxy also answers `engine-dev.internal` (the `kamal` network only; Caddy has no site for it), and
+  the deploy passes `DEV_INTERNAL_TOKEN`.
+
 ### Shared modules out of the payment code (the engine and B2B split, step 1)
 
 * `unfret.verdict` (was `unfret.x402.verdict`), `unfret.pow` (the proof of work, was in `unfret.credits.keys`) and

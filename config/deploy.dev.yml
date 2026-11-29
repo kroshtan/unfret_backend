@@ -4,6 +4,9 @@
 proxy:
   hosts:
     - dev.unfret.net
+    # The internal API's name for unfret_b2b (unfret.routes.internal): kamal-proxy routes it here from the `kamal`
+    # network only. Caddy has no site for it, so it is never reachable from outside.
+    - engine-dev.internal
 
 env:
   clear:
@@ -48,6 +51,7 @@ env:
     - UNFRET_HOT_WALLET_KEY  # x402 + credit purchases (fee payer and receiver); a devnet-only key
     - UNFRET_COLD_ADDRESS  # sweep destination
     - UNFRET_ADMIN_TOKEN  # optional: operator endpoints (clear x402 alerts, readiness details)
+    - UNFRET_INTERNAL_TOKEN  # optional: the internal API for unfret_b2b (off while empty)
     # Optional: card top-ups for API keys through Polar, off unless the token, products and webhook secret are all
     # set. The environment (sandbox | production) is a secret too, so it's chosen with the token, not here.
     - UNFRET_POLAR_ACCESS_TOKEN

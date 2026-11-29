@@ -233,6 +233,13 @@ class Settings(BaseSettings):
     session_secret: SecretStr = SecretStr("")
     # Bearer token for the operator endpoints (/v1/admin/…) and the detailed readiness report; off while empty.
     admin_token: SecretStr = SecretStr("")
+    # The engine's internal API (/internal/v1/*, unfret.routes.internal) for the B2B service in front of it: a bearer
+    # token; off (404) while empty. Requests that came through the edge (CF-Connecting-IP or X-Edge-Peer) are refused.
+    internal_token: SecretStr = SecretStr("")
+    # Internal checks running at once (paid and developer checks), so they can't crowd out the shoppers' own; a check
+    # waits up to internal_check_wait_s for a slot, then gets 503 ENGINE_BUSY.
+    internal_max_concurrent_checks: int = 4
+    internal_check_wait_s: float = 10.0
     siws_domain: str = "unfret.net"
     session_ttl_s: int = 30 * 24 * 3600
     nonce_ttl_s: int = 300

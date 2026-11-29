@@ -39,6 +39,8 @@ Embedding calls (the photo and review indexes) are not metered: they cost a frac
 
 import asyncio
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -195,6 +197,48 @@ def paying(paid: bool = True) -> None:
     _paid.set(paid)
 
 
+class Meter:
+    """What the LLM calls of one piece of work cost (:func:`metered`), whoever pays for it."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self._lock = threading.Lock()
+        self._micro_eur = 0
+
+    def add(self, amount: int) -> None:
+        """
+        Count a call's cost.
+
+        :param amount: Micro-euros.
+        """
+        with self._lock:
+            self._micro_eur += max(0, amount)
+
+    @property
+    def micro_eur(self) -> int:
+        """Micro-euros so far."""
+        with self._lock:
+            return self._micro_eur
+
+
+_meter: ContextVar[Meter | None] = ContextVar("unfret_spend_meter", default=None)
+
+
+@contextmanager
+def metered() -> Iterator[Meter]:
+    """
+    Meter the LLM calls made inside the block (and in the tasks it starts), on top of the usual counting.
+
+    :yield: The meter; read :attr:`Meter.micro_eur` when the work is done.
+    """
+    meter = Meter()
+    token = _meter.set(meter)
+    try:
+        yield meter
+    finally:
+        _meter.reset(token)
+
+
 def record(model: str, input_tokens: int, output_tokens: int, *, paid: bool | None = None) -> int:
     """
     Count a call's cost (in memory until the next flush): free, drawn from the pool, or paid (:func:`paying`).
@@ -207,6 +251,8 @@ def record(model: str, input_tokens: int, output_tokens: int, *, paid: bool | No
     """
     cost = cost_micro_eur(model, input_tokens, output_tokens)
     (_pending_paid if (_paid.get() if paid is None else paid) else _pending).add(cost)
+    if (meter := _meter.get()) is not None:
+        meter.add(cost)
     return cost
 
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Dev's engine holds no payment secrets (the split, step 10)
+
+* `config/deploy.dev.yml`, `.kamal/secrets.dev` and the dev deploy pass the engine only the LLM key, the database,
+  the session secret, the admin token and the internal token; the hot wallets, cold addresses, Polar, the card
+  webhook, Base and CDP are unfret_b2b's. Production's files are unchanged until production runs the split.
+
 ### The B2B code leaves the engine (the split, step 7; migration 50)
 
 * **Removed** (now in the private B2B service, `unfret_b2b`, behind the same URLs): x402 (`unfret.x402`), passes,

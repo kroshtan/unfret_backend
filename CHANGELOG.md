@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The B2B tables move into their schema (the split, step 8; migration 51)
+
+* Passes, wallets, sales, VAT quotes, the x402 audit and OAuth tables move into schema `b2b`, owned by
+  `unfret_b2b_access`; the engine reads only `b2b.legacy_pass_hashes`. Usage events no longer look passes up
+  (`returning` is the B2B service's to record).
+
 ### The B2B code leaves the engine (the split, step 7; migration 50)
 
 * **Removed** (now in the private B2B service, `unfret_b2b`, behind the same URLs): x402 (`unfret.x402`), passes,

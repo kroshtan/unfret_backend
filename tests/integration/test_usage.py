@@ -200,10 +200,12 @@ async def test_old_events_and_probes_are_purged(pool: asyncpg.Pool) -> None:
 async def test_the_stats_views_are_aggregates_and_the_role_sees_only_them(pool: asyncpg.Pool) -> None:
     for n in range(3):
         await pool.execute(
-            "INSERT INTO api_keys (id, key_hash, recovery_hash) VALUES ($1, $2, $2)", f"abcdefghi{'jkl'[n]}", bytes(32)
+            "INSERT INTO b2b.api_keys (id, key_hash, recovery_hash) VALUES ($1, $2, $2)",
+            f"abcdefghi{'jkl'[n]}",
+            bytes(32),
         )
     await pool.execute(
-        "INSERT INTO wallets (pubkey, balance_usd_micros, purchased) VALUES ('key:abcdefghij', 5, TRUE)"
+        "INSERT INTO b2b.wallets (pubkey, balance_usd_micros, purchased) VALUES ('key:abcdefghij', 5, TRUE)"
     )
 
     assert [dict(r) for r in await pool.fetch("SELECT passes, developer FROM stats.passes_daily")] == [

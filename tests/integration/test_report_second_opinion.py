@@ -113,7 +113,7 @@ async def test_a_proposal_alone_labels_nothing_and_pays_nothing(
 
     assert await pool.fetchval("SELECT COUNT(*) FROM labelled_pages") == 0
     assert await pool.fetchval("SELECT COUNT(*) FROM reports") == 1
-    assert await pool.fetchval("SELECT COUNT(*) FROM wallets") == 0  # nothing paid, nothing charged
+    assert await pool.fetchval("SELECT COUNT(*) FROM b2b.wallets") == 0  # nothing paid, nothing charged
 
 
 async def test_without_a_model_the_item_just_waits_for_a_person(
@@ -202,7 +202,7 @@ async def test_confirming_proposals_in_bulk_labels_only_what_was_previewed(
         ("legit", "legit", True),
     ]
     assert await pool.fetchval("SELECT COUNT(*) FROM reports") == 1  # C waits for one-by-one review
-    assert await pool.fetchval("SELECT COUNT(*) FROM wallets") == 0  # reports pay nothing
+    assert await pool.fetchval("SELECT COUNT(*) FROM b2b.wallets") == 0  # reports pay nothing
 
 
 async def test_a_wrong_label_in_bulk_is_left_for_review(

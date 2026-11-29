@@ -727,7 +727,9 @@ printf "CREATE ROLE unfret_b2b LOGIN PASSWORD '%s' IN ROLE unfret_b2b_access;\n"
   | docker exec -i unfret-dev-db psql -q -U unfret -d unfret
 ```
 
-The tables move into `b2b` (`ALTER TABLE … SET SCHEMA b2b`) once the engine no longer has that code.
+Migration 51 moves those tables into `b2b`, owned by `unfret_b2b_access`. The engine reads only the view
+`b2b.legacy_pass_hashes` (a pass's id and key hash, for older store clients). The engine still connects as the
+database's owner (a superuser on dev), whom no `REVOKE` can limit: a non-superuser engine role is the follow-up.
 
 ### Live stats (`/live`)
 

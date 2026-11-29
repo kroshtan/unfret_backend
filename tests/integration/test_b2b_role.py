@@ -1,4 +1,4 @@
-"""Migration 49: the B2B service's schema and group role reach its own tables and nothing else of the engine's."""
+"""Migrations 49 and 51: the B2B service's tables in its own schema, its role reaching them and nothing else."""
 
 import asyncpg
 
@@ -28,13 +28,25 @@ async def test_the_role_can_not_log_in_and_has_its_schema(pool: asyncpg.Pool) ->
     assert not await pool.fetchval("SELECT has_schema_privilege($1, 'public', 'CREATE')", ROLE)
 
 
+async def test_the_b2b_tables_live_in_their_schema_owned_by_the_role(pool: asyncpg.Pool) -> None:
+    rows = await pool.fetch("SELECT tablename, tableowner FROM pg_tables WHERE schemaname = 'b2b'")
+    moved = {r["tablename"]: r["tableowner"] for r in rows}
+    assert set(moved) >= B2B_TABLES
+    assert set(moved.values()) == {ROLE}
+    public = {r["tablename"] for r in await pool.fetch("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
+    assert not public & B2B_TABLES
+    # The engine reads only the legacy pass view, which followed api_keys.
+    assert await pool.fetchval("SELECT COUNT(*) FROM b2b.legacy_pass_hashes") == 0
+
+
 async def test_the_role_reaches_the_b2b_tables_only(pool: asyncpg.Pool) -> None:
+    for table in B2B_TABLES:
+        assert await pool.fetchval("SELECT has_table_privilege($1, $2, 'UPDATE')", ROLE, f"b2b.{table}"), table
     tables = {r["tablename"] for r in await pool.fetch("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
-    assert tables >= B2B_TABLES
     for table in tables:
         readable = await pool.fetchval("SELECT has_table_privilege($1, $2, 'SELECT')", ROLE, f"public.{table}")
         writable = await pool.fetchval("SELECT has_table_privilege($1, $2, 'UPDATE')", ROLE, f"public.{table}")
-        if table in B2B_TABLES or table.startswith("affiliate") or table == "usage_counters":
+        if table == "usage_counters":
             assert readable and writable, table
         elif table == "usage_events":
             assert not readable and await pool.fetchval(
@@ -42,19 +54,12 @@ async def test_the_role_reaches_the_b2b_tables_only(pool: asyncpg.Pool) -> None:
             )
         else:
             assert not readable and not writable, table
-    sequences = await pool.fetch(
-        "SELECT s.relname FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i') "
-        "JOIN pg_class t ON t.oid = d.refobjid WHERE s.relkind = 'S' AND t.relname = ANY($1::text[])",
-        sorted(B2B_TABLES),
-    )
-    for seq in (r["relname"] for r in sequences):
-        assert await pool.fetchval("SELECT has_sequence_privilege($1, $2, 'USAGE')", ROLE, f"public.{seq}"), seq
 
 
 async def test_a_login_member_works_on_a_b2b_table(pool: asyncpg.Pool) -> None:
     async with pool.acquire() as conn, conn.transaction():
         await conn.execute(f"SET LOCAL ROLE {ROLE}")
-        assert await conn.fetchval("SELECT COUNT(*) FROM api_keys") >= 0
+        assert await conn.fetchval("SELECT COUNT(*) FROM b2b.api_keys") >= 0
         try:
             await conn.fetchval("SELECT COUNT(*) FROM reports")
         except asyncpg.InsufficientPrivilegeError:

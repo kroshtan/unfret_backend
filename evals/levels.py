@@ -37,7 +37,7 @@ from typing import Any
 import numpy as np
 
 from evals import candidates as cand
-from evals.corpus import Corpus, LabelRecord, dump_json, is_product, level_bounds
+from evals.corpus import Corpus, LabelRecord, confirmed_level, dump_json, is_product, level_bounds, proposal
 from evals.train import Dataset, feature_names, fit, load_features
 from unfret import level_judge, levels, shopper
 from unfret.config import settings
@@ -134,10 +134,11 @@ def train(corpus: Corpus, *, features_path: Any, min_level_labels: int, dry_run:
     :raises SystemExit: With too few level labels and not a dry run.
     """
     labelled = [r for r in corpus.labels().values() if is_product(r) and level_bounds(r) is not None]
-    with_level = [r for r in labelled if r.level is not None]
+    with_level = [r for r in labelled if confirmed_level(r) is not None]
     report: dict[str, Any] = {
         "level_labels": len(with_level),
-        "levels": dict(Counter(str(r.level) for r in with_level)),
+        "levels": dict(Counter(str(confirmed_level(r)) for r in with_level)),
+        "unconfirmed_proposals": sum(1 for r in corpus.labels().values() if is_product(r) and proposal(r)),
         "thresholds": {},
     }
     split = [r for r in labelled if r.split == "train"]
@@ -222,8 +223,9 @@ def examples_for(
     """
     by_level: dict[int, list[LabelRecord]] = {}
     for r in labelled:
-        if r.id != leave_out and r.id in inputs and r.level is not None:
-            by_level.setdefault(r.level, []).append(r)
+        level = confirmed_level(r)
+        if r.id != leave_out and r.id in inputs and level is not None:
+            by_level.setdefault(level, []).append(r)
     picked: list[LabelRecord] = []
     while len(picked) < level_judge.MAX_EXAMPLES and any(by_level.values()):
         for lv in sorted(by_level):
@@ -286,7 +288,7 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
     """
     rows = cand.label_rows(corpus)
     known = corpus.labels()
-    labelled = [r for r in known.values() if r.level is not None and r.id in rows]
+    labelled = [r for r in known.values() if confirmed_level(r) is not None and r.id in rows]
     built = {r.id: page_inputs(corpus, r, rows[r.id]) for r in labelled}
     inputs = {k: v[1] for k, v in built.items()}
     spent = Decimal(0)

@@ -194,6 +194,11 @@ def test_old_labels_only_bound_the_level() -> None:
     assert level_bounds(record("junk")) == (1, 3)  # deceptively or badly represented: manipulation to doesn't work
     assert level_bounds(record("legit")) == (0, 2)  # none, pressure or overpaying
     assert level_bounds(record("junk", 3)) == (3, 3)  # a level label is exact
+    llm = "llm:m:llm-label-v4"
+    proposed = record("junk", 3).model_copy(update={"label_source": llm, "level_source": llm})
+    assert level_bounds(proposed) is None  # an LLM's proposal waits for make deep-label, its legacy label too
+    accepted = proposed.model_copy(update={"label_source": "human", "level_source": "human"})
+    assert level_bounds(accepted) == (3, 3)
     assert [legacy_label(lv) for lv in range(5)] == ["legit", "junk", "junk", "junk", "scam"]
 
 

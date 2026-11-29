@@ -1903,7 +1903,7 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   00:00 UTC"). The deep-check suggestion's paused cost reads "Free deep checks are paused until 00:00 UTC: they run
   on donations."
 - **In public the pool is checks, not euros:** `GET /v1/pricing` → `free.deep_checks_left_today` (what the pool and
-  the day's limit still allow ÷ €0.05, `UNFRET_PUBLIC_COST_PER_CHECK_EUR`; 0 while paused). `GET
+  the day's limit still allow ÷ €0.03, `UNFRET_PUBLIC_COST_PER_CHECK_EUR`; 0 while paused). `GET
   /v1/admin/free-pool` (operator) shows the euros and the ledger.
 - Settings removed: `UNFRET_LLM_SPEND_CEILING_EUR`, `UNFRET_LLM_SPEND_DAILY_PACING`. Migration 45: `free_pool`,
   `llm_spend_days` (free and paid spend and free deep checks a day), `free_pool_donations`; `llm_spend` is dropped.
@@ -1971,8 +1971,8 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   {
     "generated_at": "2026-11-25T21:04:00Z",
     "checks": {"today": <count>, "this_month": <count>, "all_time": <count>},
-    "free_checks_left_today": {"value": 62, "fewer_than_5": false, "available": true},
-    "funding": {"goal_eur": 90.0, "raised_eur": 34.5, "check_cost_eur": 0.05, "free_checks": <count>,
+    "free_checks_left_today": {"value": 104, "fewer_than_5": false, "available": true},
+    "funding": {"goal_eur": 90.0, "raised_eur": 34.5, "check_cost_eur": 0.03, "free_checks": <count>,
                 "supporters": <count>},
     "database": {"product_photos": <count>, "prices": <count>, "shops": <count>, "pages_checked": <count>},
     "verified_reports": <count>,
@@ -2022,7 +2022,7 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   `UNFRET_FREE_POOL_LIMIT_DIVISOR`), where *funds* is the pot at the start of the UTC day plus the day's donations so
   far. What is left today is `min(limit − spent today, pot)`. Today's spend doesn't lower the limit; a donation raises
   it at once (pot €90 and a €50 donation: €14 today). `free.deep_checks_left_today`, `/live` and the pause follow
-  from it as before (€0.05 a check in public).
+  from it as before (€0.03 a check in public).
 - **Admin:** `GET /v1/admin/free-pool` (and the donations' answer) replaces `base_eur` with `topped_up_eur` (all
   top-ups so far) and `topped_up_today_eur`; `donated_eur` is all donations so far. `day_limit_eur` is the formula's.
 - **`/live`** is unchanged: `funding` counts the donations' ledger only, never the top-ups.

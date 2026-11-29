@@ -141,14 +141,14 @@ async def test_free_checks_left_are_checks_never_euros(
 
     monkeypatch.setattr(live_stats, "free_budget_left_micro_eur", left)
     stats = (await client.get("/v1/stats/live")).json()
-    assert stats["free_checks_left_today"] == {"value": 62, "fewer_than_5": False, "available": True}
+    assert stats["free_checks_left_today"] == {"value": 104, "fewer_than_5": False, "available": True}
     assert "3.12" not in json.dumps(stats)
 
 
 async def test_live_and_pricing_show_the_same_free_checks_left(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
     live = (await client.get("/v1/stats/live")).json()["free_checks_left_today"]["value"]
     pricing = (await client.get("/v1/pricing")).json()["free"]["deep_checks_left_today"]
-    assert live == pricing == 60  # €3 today at the public €0.05 a check
+    assert live == pricing == 100  # €3 today at the public €0.03 a check
 
 
 async def test_the_leaderboard_shows_approved_nicknames_with_five_verified_reports(
@@ -348,8 +348,8 @@ async def test_funding_is_this_months_donations_from_the_ledger(client: httpx.As
     assert stats["funding"] == {
         "goal_eur": 90.0,
         "raised_eur": 60.0,
-        "check_cost_eur": 0.05,
-        "free_checks": {"value": 1200, "fewer_than_5": False},
+        "check_cost_eur": 0.03,
+        "free_checks": {"value": 2000, "fewer_than_5": False},
         "supporters": {"value": 6, "fewer_than_5": False},  # every donation so far, last month's too
     }
     assert "note" not in json.dumps(stats)
@@ -383,10 +383,10 @@ async def test_one_donation_shows_no_amount_until_there_are_five(
         if n < 5:
             assert funding["raised_eur"] is None, n
             assert funding["free_checks"] == {"value": None, "fewer_than_5": False}, n
-            assert "37.0" not in stats.text and "740" not in stats.text
+            assert "37.0" not in stats.text and "1233" not in stats.text
         else:
             assert funding["raised_eur"] == 185.0
-            assert funding["free_checks"]["value"] == 3700
+            assert funding["free_checks"]["value"] == 6166
     # The supporters: all donations so far, last month's too.
     await donate(pool, [1_000_000], datetime.now(UTC).date().replace(day=1) - timedelta(days=1))
     live_stats.clear()
@@ -440,7 +440,7 @@ async def test_free_checks_given_today_and_this_month(client: httpx.AsyncClient,
 async def test_free_checks_today_is_the_whole_day_in_checks(client: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
     stats = (await client.get("/v1/stats/live")).json()
     assert stats["free_checks_today"]["value"] >= stats["free_checks_left_today"]["value"]
-    assert stats["free_checks_today"] == {"value": 60, "fewer_than_5": False}  # €3 today at €0.05
+    assert stats["free_checks_today"] == {"value": 100, "fewer_than_5": False}  # €3 today at €0.03
 
 
 def _visible(page: str) -> str:

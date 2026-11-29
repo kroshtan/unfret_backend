@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -695,9 +696,19 @@ async def test_the_support_page_says_what_a_donation_keeps_free_in_the_visitors_
     client: httpx.AsyncClient,
 ) -> None:
     euro = " ".join((await client.get("/support")).text.split())
-    assert "€5 keeps about 100 checks free." in euro and "Every donated euro goes into free checks" in euro
+    assert "€5 keeps about 150 checks free." in euro and "Every donated euro goes into free checks" in euro
     us = {"x-edge-peer": "172.64.0.1", "cf-ipcountry": "US"}
     dollar = " ".join((await client.get("/support", headers=us)).text.split())
-    assert "$5 keeps about 100 checks free." in dollar and "Every donated dollar goes into free checks" in dollar
+    assert "$5 keeps about 150 checks free." in dollar and "Every donated dollar goes into free checks" in dollar
     for page in (euro, dollar):
         assert "{{" not in page and "budget" not in page.lower()  # never the daily budget in money
+
+
+async def test_the_support_page_counts_the_pool_from_the_settings(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for cost, target, day in (("0.05", "1,800", "180"), ("0.03", "3,000", "300"), ("0.07", "1,285", "128")):
+        monkeypatch.setattr(settings, "public_cost_per_check_eur", Decimal(cost))
+        page = " ".join((await client.get("/support")).text.split())
+        assert f"until it holds about {target} checks." in page, cost
+        assert f"A day can use about {day} checks," in page, cost

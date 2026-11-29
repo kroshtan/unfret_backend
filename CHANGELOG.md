@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### /support counts the pool from the settings
+
+* The pool's figures on /support (what the top-ups fill it to, what a day may use) come from the free pool settings
+  and `public_cost_per_check_eur`, rounded down as /live counts them, instead of being typed in: about 1,800 and
+  180 at €0.05 a check, about 3,000 and 300 at €0.03.
+
 ### The level judge runs only when the classifier is unsure
 
 * **Fix:** with `UNFRET_LEVEL_JUDGE=true` the judge never ran. It waited for every registered skill, but a deep

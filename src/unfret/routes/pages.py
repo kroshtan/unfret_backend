@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from unfret import __version__, accuracy, clients_info, levels, shopper
+from unfret import __version__, accuracy, clients_info, levels, shopper, spend
 from unfret.config import settings
 from unfret.credits import topup as topups
 from unfret.credits import vat
@@ -692,7 +692,23 @@ def support(request: Request) -> HTMLResponse:
     amount, unit = DONATION_EXAMPLE["usd" if vat.edge_country(request.headers) == "US" else "eur"]
     page = template("support.html", "/support").replace("{{donate}}", button)
     page = page.replace("{{donation_amount}}", amount).replace("{{donation_unit}}", unit)
+    target, day = pool_checks()
+    page = page.replace("{{pool_target_checks}}", f"{target:,}").replace("{{day_checks}}", f"{day:,}")
     return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
+
+
+def pool_checks() -> tuple[int, int]:
+    """
+    The free pool's figures for /support, in checks at the public cost (rounded down, as /live counts them).
+
+    :return: What the maker's top-ups fill the pool to (``free_pool_target_days`` × the daily base), and what a day
+        may use while the pool is at or below that (``free_pool_daily_max_multiple`` × the daily base).
+    """
+    base = int(settings.free_pool_daily_base_eur * spend.MICRO)
+    return (
+        spend.public_checks(settings.free_pool_target_days * base),
+        spend.public_checks(settings.free_pool_daily_max_multiple * base),
+    )
 
 
 @router.get("/donate", response_model=None)

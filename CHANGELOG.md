@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### The level judge runs only when the classifier is unsure
+
+* **Fix:** with `UNFRET_LEVEL_JUDGE=true` the judge never ran. It waited for every registered skill, but a deep
+  check runs only its page class's (product, peer-to-peer or service); it now runs on any complete deep check of the
+  class, never on a quick check.
+* **Judge only when unsure** (`unfret.level_judge.gate`): the classifier decides the clear cases. The judge runs when
+  the scorer's confidence is below `UNFRET_LEVEL_JUDGE_BELOW_CONFIDENCE` (0.5) or there is no scorer (ads, service
+  providers), or when a finding that fired points at a level `UNFRET_LEVEL_JUDGE_DISAGREEMENT_LEVELS` (2) or more
+  above the classifier's (notes and modifiers don't count). `UNFRET_LEVEL_JUDGE` stays the master switch, off.
+* **The card says it:** a judged check's `risk` has `judged` (`unsure` or `disagrees`) and `changed_from` (the
+  classifier's level, when the judge set another); `because` lists the reasons the judge used, as before. The
+  judge's calls are metered like the claim audit's, so a free check's judge draws from the free pool.
+
 ### "Only 3 left" across visits
 
 * **A new check, `scarcity`** (shop pages, deep checks): the page's "only N left" count (`page_facts.stock_left`, read

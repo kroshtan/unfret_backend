@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     # store-level facts) with llm_model, for sharing or selling data for marketing and the company behind it
     # (unfret.graph.skills.privacy_policy). Off: only "no privacy policy linked" is told, from the page itself.
     privacy_policy: bool = True
+    # Which model reads it: "claims" (claim_audit_model, about EUR 0.003 a read on real policies) or "llm"
+    # (llm_model, about EUR 0.0002, but more often mistakes payment and delivery providers for marketing partners).
+    privacy_policy_model: Literal["claims", "llm"] = "claims"
     # The policy's visible text sent to the model, at most (its lines about sharing, selling and who is responsible).
     privacy_policy_chars: int = Field(default=6_000, ge=1_000)
     # Pages the server fetches per account per minute for requests that send only a URL (the web link checker);

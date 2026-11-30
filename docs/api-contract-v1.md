@@ -2069,3 +2069,15 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   a free one, with its proof of work. A pass or a wallet's session that an older `/check` kept in `localStorage`
   (`unfret-account`) is moved once to the developer pages' key, `unfret-developer-sign-in`, and removed.
 - Nothing changes for the API: older extensions and apps that send a pass to `/v1/analyze` get a free check as before.
+
+## Changes ("Are you the product?", backwards-compatible)
+
+- `PageFacts` (`/v1/check`, `/v1/analyze` `page_facts`; `GET /v1/schema/page-facts`) has two optional fields:
+  `signup_forms` (up to 10: `fields` and `required` as kinds such as `email`, `phone`, `card`; `checkboxes` as the
+  page ticks them; `text`, the visible text around the form, at most 600 characters; `links`: `privacy`, `terms`,
+  `unsubscribe`; `popup`) and `cookie_banner` (`text`, `buttons`). Older clients send neither: the new checks then
+  have nothing to read.
+- The result card's checklist has an area `data` ("Are you the product?") on shop pages, and reasons of the types
+  `gift_signup`, `preticked_consent`, `signup_phone`, `tied_to_order`, `partner_signup`, `signup_no_privacy`,
+  `cookie_no_reject`, `policy_shares_data`, `no_privacy_policy`, `privacy_no_company` and `data_grab` (listed in
+  `GET /v1/catalogue/findings`), with the evidence source `privacy_policy` ("The shop's privacy policy").

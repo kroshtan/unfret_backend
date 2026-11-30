@@ -449,7 +449,7 @@ async def test_the_privacy_policies_are_read_from_what_they_show(
         return privacy_policy.PolicyAnswer(shares_for_marketing=False, company="Brackenfold Lighting LLC")
 
     monkeypatch.setattr(privacy_policy, "fetch_public", fetch)
-    monkeypatch.setattr(privacy_policy, "get_structured_llm", lambda schema, **_: RunnableLambda(read))
+    monkeypatch.setattr(privacy_policy, "policy_model", lambda: RunnableLambda(read))
     url = URL if page == "product.html" else f"{URL}/clean-shop"
     facts, _ = parse_page(render(page), url)
     out = await privacy_policy.PrivacyPolicySkill().run({"facts": facts, "url": url, "page_type": "storefront"})  # type: ignore[typeddict-item]

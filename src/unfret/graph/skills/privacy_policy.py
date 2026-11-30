@@ -12,13 +12,14 @@ Three facts, each with its source:
 
 Deep checks only read the policy: once per policy address, cached like the other store-level facts
 (:mod:`unfret.fact_cache`, a week; only the answer and the quoted sentence are kept, never the policy's text), on the
-shop's own site (:func:`unfret.shop_pages.page_urls`), through :func:`unfret.net.fetch_public`. One small call to
-``settings.llm_model`` reads it: only the policy's **visible** text (no hidden elements, whatever hides them: the
-``hidden`` attribute, an inline style, ``aria-hidden`` or a hiding class), wrapped as untrusted data, at most
-``settings.privacy_policy_chars`` (its sentences about sharing, selling and who is responsible). Its answer counts
-only when the quoted sentence and the company name are really in that text (a model that misquotes, or a page that
-tries to plant a sentence, is dropped), as the claim audit does. A policy that couldn't be read (an error, a bot
-check, a page its scripts fill in) says nothing. Off with ``settings.privacy_policy`` or network lookups.
+shop's own site (:func:`unfret.shop_pages.page_urls`), through :func:`unfret.net.fetch_public`. One call to a model
+(``settings.privacy_policy_model``: the claim audit's, by default) reads only the policy's **visible** text (no
+hidden elements, whatever hides them: the ``hidden`` attribute, an inline style, ``aria-hidden`` or a hiding class),
+wrapped as untrusted data, at most ``settings.privacy_policy_chars`` (its sentences about sharing, selling and who
+is responsible). Its answer counts only when the quoted sentence and the company name are really in that text (a
+model that misquotes, or a page that tries to plant a sentence, is dropped), as the claim audit does. A policy that
+couldn't be read (an error, a bot check, a page its scripts fill in) says nothing. Off with
+``settings.privacy_policy`` or network lookups.
 """
 
 import asyncio
@@ -31,6 +32,7 @@ from urllib.parse import urldefrag
 import structlog
 from bs4 import BeautifulSoup, Tag
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable, RunnableLambda
 from pydantic import BaseModel, Field
 
 from unfret.config import settings
@@ -39,7 +41,7 @@ from unfret.facts.business import is_hidden
 from unfret.facts.signup import visible_text
 from unfret.graph.skills import STOREFRONTS, Observation, Skill, SkillOutput
 from unfret.graph.state import AnalysisState
-from unfret.llm import UNTRUSTED_NOTICE, get_structured_llm, untrusted
+from unfret.llm import UNTRUSTED_NOTICE, get_structured_claims_llm, get_structured_llm, untrusted
 from unfret.net import fetch_public
 from unfret.shop_pages import OWN_SITE_PLATFORMS, page_urls
 
@@ -71,17 +73,26 @@ _COMPANY_RE = re.compile(
     r"\b[A-Z][\w&.'-]*(?: [A-Z&][\w&.'-]*){0,5},? (?:B\.?V\.?|N\.?V\.?|LLC|L\.L\.C\.|Inc\.?|Ltd\.?|Limited|GmbH|AG"
     r"|S\.?A\.?S?|S\.?r\.?l\.?|SL|Oy|AB|ApS|Corp\.?|Corporation|PLC|plc|LLP|UG|KG|SARL|SAS)(?![\w])"
 )
+# A quoted sentence must speak of other companies or of selling: the model's "yes" about the shop's own marketing is
+# dropped.
+_OTHERS_RE = re.compile(
+    r"partner|third|affiliat|advertis|(?<![a-z])sell|(?<![a-z])sold|sale of|broker|other compan|dritte|derde|tiers"
+    r"|terzi|terceros|verkauf|verkoop|vend|weitergabe",
+    re.IGNORECASE,
+)
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
 
 _SYSTEM = f"""\
 You read a web shop's privacy policy and answer two questions about it, quoting it word for word.
 
-1. shares_for_marketing: true only if the policy says the shop SELLS personal data, or SHARES or DISCLOSES it with \
-partners, affiliates, advertisers or other third parties for THEIR OWN marketing or advertising, or for targeted \
-or cross-context behavioural advertising. False for sharing with service providers or processors that act for the \
-shop (delivery, payment, hosting, sending the shop's own e-mail, customer service, analytics for the shop), with \
-authorities, or in a sale of the business; false when the policy says it does NOT sell or share data. \
-quote: the one sentence that says it, copied exactly from the policy; empty when false.
+1. shares_for_marketing: true only if one sentence of the policy itself says that the shop SELLS personal data, or \
+gives it to partners, affiliates, advertisers or other companies for THOSE companies' own marketing or advertising \
+(including targeted or cross-context behavioural advertising by advertising partners). \
+False for: service providers or processors working for the shop (payment, delivery, warehouses, IT, hosting, \
+customer service, sending the shop's own e-mail, advertising agencies running the shop's own ads), the shop's own \
+cookies or analytics, the shop's own marketing to you, authorities, a sale of the business, sharing "in individual \
+cases" without a marketing purpose, and a policy that says it does NOT sell or share data. When unsure, false. \
+quote: that one sentence, copied exactly from the policy; empty when false.
 2. company: the name of the company the policy gives as responsible for the data (the controller, or the company \
 that runs the shop), copied exactly; empty when the policy names none.
 
@@ -193,6 +204,28 @@ async def read_policy(url: str) -> dict[str, Any] | None:
     return await judge_policy(text)
 
 
+def policy_model() -> Runnable:
+    """
+    The model that reads the policy.
+
+    The claim audit's stronger model (``settings.privacy_policy_model`` "claims", the default: on a sample of real
+    policies it mistook payment and delivery providers for marketing partners far less often), or
+    ``settings.llm_model`` ("llm", about a tenth of the cost).
+
+    :return: A runnable whose ``ainvoke`` returns a :class:`PolicyAnswer`.
+    """
+    if settings.privacy_policy_model == "llm":
+        return get_structured_llm(PolicyAnswer)
+    claims = get_structured_claims_llm(PolicyAnswer)
+
+    async def parsed(messages: Any) -> PolicyAnswer:
+        out = await claims.ainvoke(messages)
+        answer = out.get("parsed")
+        return answer if isinstance(answer, PolicyAnswer) else PolicyAnswer(shares_for_marketing=False)
+
+    return RunnableLambda(parsed)
+
+
 async def judge_policy(text: str) -> dict[str, Any]:
     """
     Ask the model about a policy's visible text, and keep only what is really in it.
@@ -202,13 +235,15 @@ async def judge_policy(text: str) -> dict[str, Any]:
     """
     sent = excerpt(text, settings.privacy_policy_chars)
     started = time.monotonic()
-    answer: PolicyAnswer = await get_structured_llm(PolicyAnswer).ainvoke(
+    answer: PolicyAnswer = await policy_model().ainvoke(
         [SystemMessage(content=_SYSTEM), HumanMessage(content=untrusted(sent))]
     )
     logger.info("privacy_policy_read", chars=len(sent), seconds=round(time.monotonic() - started, 2))
     whole = _norm(text)
     quote = answer.quote.strip().strip('"').strip()
-    shares = answer.shares_for_marketing and len(quote) >= 20 and _norm(quote) in whole
+    shares = (
+        answer.shares_for_marketing and len(quote) >= 20 and _norm(quote) in whole and bool(_OTHERS_RE.search(quote))
+    )
     company = answer.company.strip()
     if not company or _norm(company) not in whole:
         company = company_in(text)

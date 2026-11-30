@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### "Are you the product?" (held until after the follow-up release)
+
+* New check area on the result card, "Are you the product?" (checklist key `data`): what the shop does with the
+  shopper's details. Findings, each a fact with its source, never a verdict; level 1 (manipulation) unless noted:
+  `gift_signup` (a free gift, prize or giveaway that needs an email address or phone number), `preticked_consent`
+  (a marketing box ticked for you), `signup_phone` (a discount sign-up that needs a phone number or consent to
+  texts), `tied_to_order` (one box for the terms and the marketing, or small print tying it to the order),
+  `partner_signup` (signing up also covers partners' marketing or texts), `signup_no_privacy`, `cookie_no_reject`,
+  `policy_shares_data` (the privacy policy's own sentence), `no_privacy_policy` (a thing missing: never lifts "Looks
+  fine" by itself), `privacy_no_company`; and `data_grab` (level 4: a form outside the checkout that asks for card or
+  ID details). All in `/v1/catalogue/findings`.
+* `PageFacts.signup_forms` and `PageFacts.cookie_banner` (`facts/signup.py`; the extension's reader ports it): what
+  each visible sign-up form outside checkout, billing, delivery, account and login areas asks for (by kind, never a
+  value), its checkboxes as the page ticks them, its links and the visible text around it; the cookie banner's text
+  and buttons. Pages that are a checkout, basket, account or login page have none.
+* `data_practices` (rules, both tiers) and `privacy_policy` (deep checks read the shop's own privacy policy once per
+  policy address, cached a week like the other store-level facts: only the answer, the quoted sentence and the
+  company; the quick tier only tells whether one is linked). The policy's visible text only, as untrusted data, in one call
+  to the claim audit's model (`UNFRET_PRIVACY_POLICY_MODEL`); a quote or a company not in that text is dropped. Settings `UNFRET_PRIVACY_POLICY`,
+  `UNFRET_PRIVACY_POLICY_MODEL`, `UNFRET_PRIVACY_POLICY_CHARS`.
+* The test shop has a "free gift" pop-up that needs an email address and a phone number, a pre-ticked partners'
+  box, an accept-only cookie banner and a privacy policy that passes data to marketing partners
+  (`/test-shop/privacy`); the clean shop has the honest versions (`/test-shop/clean-shop/privacy`).
+* Privacy page: what a check now sends about sign-up forms, and what is kept about a shop's privacy policy.
+
 ### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
 
 * `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first

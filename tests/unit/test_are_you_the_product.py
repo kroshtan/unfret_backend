@@ -319,7 +319,7 @@ def stub_model(monkeypatch: pytest.MonkeyPatch, answer: PolicyAnswer, seen: list
             seen.append(messages[-1].content)
         return answer
 
-    monkeypatch.setattr(privacy_policy, "get_structured_llm", lambda schema, **_: RunnableLambda(read))
+    monkeypatch.setattr(privacy_policy, "policy_model", lambda: RunnableLambda(read))
 
 
 def stub_fetch(monkeypatch: pytest.MonkeyPatch, html: str, calls: list[str]) -> None:

@@ -73,7 +73,24 @@ recyclable", take-back programmes, EPD or footprint citations.
 
 ## Cost
 
-No LLM call: €0.000 of the public €0.03 per deep check. CPU: 4.6 ms per page on average over the 4,103 corpus pages
+No LLM call: €0.000 of the public €0.03 per deep check. CPU: 4.2–4.7 ms per page on average over the 4,103 corpus pages
 (the EPREL lookups included). The one network call (EPREL, only with a registration number on the page) took
 0.05–0.12 s, runs alongside the level judge and is bounded by `UNFRET_VALUES_EPREL_TIMEOUT_S` (5 s). The local copies
 take 0.5 MB on disk and about 40 MB of memory once loaded (1.4 s, on the first deep check of a process).
+
+## On the corpus (2026-11-30, 4,103 pages, 3,048 product pages)
+
+| Sub-topic | Pages with a finding | Raising |
+| --- | --- | --- |
+| Materials stated | 451 | never (note) |
+| Generic green claim | 93 | 93 (about 9 in 10 of a 30-page sample are the shop's own generic claim) |
+| Certification named, not verified | 34 | never |
+| EU energy label (EPREL) | 3 | 0 (all class A or B) |
+| EU repairability class (EPREL) | 3 | 0 (all C) |
+| EU Ecolabel verified | 0 | — |
+| Ship-from on another continent | 0 | — (few pages state a ship-from) |
+| UFLPA / OFAC SDN | 0 | — (76 of 800 sampled pages give a legal name; none listed) |
+
+One Environment finding or more on 543 pages (13%); a raising one on 93 (2%). Human rights: none. Entity matching on
+200 sampled list names written into a copyright line: 198 found, none matched another entity; the same names with
+one letter changed, or with a word in front, matched nothing.

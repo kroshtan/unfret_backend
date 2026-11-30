@@ -1041,9 +1041,9 @@ def charge_note(
     free_left: int | None = None,
     bought_left: int | None = None,
     shopper: bool = False,
-) -> str:
+) -> str | None:
     """
-    What this check cost the caller, as one sentence every client shows under the result.
+    What this check cost the caller, as one sentence every client shows under the result (none for a shopper's).
 
     :param tier: ``quick`` or ``deep``.
     :param score: The score (-1: the page couldn't be assessed).
@@ -1051,7 +1051,8 @@ def charge_note(
     :param free_check: Whether that was one of the free ones.
     :param free_left: The free checks left after it, when known.
     :param bought_left: The bought checks left after it, when known.
-    :param shopper: No account paid: a shopper's free deep check.
+    :param shopper: No account paid: a shopper's free deep check, which says nothing (checks are free for shoppers,
+        which the clients say once, where a check starts; under a result it read as part of the findings).
     :return: The sentence: "This check used one of your free checks; 4 are left.", "Quick checks are free.", …
     """
     copy: dict[str, str] = catalogue()["charge"]
@@ -1060,7 +1061,7 @@ def charge_note(
     if score < 0:
         return copy["not_assessed"]
     if shopper:
-        return copy["shopper"]
+        return None
     if not charged:
         return copy["repeat"]
     kind, left = ("free", free_left) if free_check else ("bought", bought_left)
@@ -1122,6 +1123,51 @@ def _fired_for_level(state: AnalysisState, band: str, kind: str) -> tuple[list[s
     return fired, told
 
 
+def concerns_as_counted(verdict: dict[str, Any], page_type: str) -> dict[str, Any]:
+    """
+    Make "What we checked" agree with the risk level: an area is marked (``concern``, "!") only for what it counts.
+
+    The checklist marks the areas of every reason that fired and of the scorer's small signs (:func:`complete`); the
+    level may count fewer (the level judge names the findings it used, and may find no concern at all). A mark the
+    summary doesn't count is a contradiction on the card ("No concerns found" above two "!"), so:
+
+    - at level 0 nothing is marked: the areas are ticked as checked (their findings stay on the card as notes);
+    - with findings behind the level (``because``, and the modifier's reason), only their areas are marked, each with
+      the worst such finding's title as its note;
+    - a level without findings behind it (only the scorer's small signs: the card's "overall" reason) keeps the marks,
+      which are those signs' areas.
+
+    :param verdict: The completed verdict, with its final risk (the band's or the level judge's).
+    :param page_type: The page's type (its checklist's areas).
+    :return: The verdict, its checklist made to agree.
+    """
+    risk = verdict.get("risk") or {}
+    checklist_items = verdict.get("checklist") or []
+    if not risk or not checklist_items:
+        return verdict
+    kind = kind_of(page_type)
+    because = sorted(risk.get("because") or [], key=lambda b: levels.order_key(str(b.get("type", ""))))
+    counted: dict[str, str] = {}
+    for b in because:
+        if (area := area_of(str(b.get("type", "")), kind)) is not None:
+            counted.setdefault(area, str(b.get("title", "")))
+    modifier = risk.get("modifier") or {}
+    if modifier.get("direction") == "raised" and (area := area_of(str(modifier.get("type", "")), kind)) is not None:
+        counted.setdefault(area, levels.title_of(str(modifier["type"])))
+    level = int(risk.get("level", levels.NONE))
+    keep_all = level != levels.NONE and not because
+    items = []
+    for original in checklist_items:
+        item = dict(original)
+        if item.get("status") == "concern" and not keep_all:
+            if item.get("key") in counted:
+                item["note"] = counted[str(item["key"])] or item.get("note", "")
+            else:
+                item["status"], item["note"] = "checked", ""
+        items.append(item)
+    return {**verdict, "checklist": items}
+
+
 def complete(
     verdict: dict[str, Any], state: AnalysisState, *, available: Iterable[Skill], applicable: Iterable[Skill]
 ) -> dict[str, Any]:
@@ -1161,6 +1207,7 @@ def complete(
             titles=every,
             told_only=told,
             degraded=incomplete(features) is not None,
+            signs=[shopper.sign_text(sign) for sign in small_signs(state)],
         )
     _because_sources(parsed, features)
     concerns: dict[str, str] = {}
@@ -1185,4 +1232,4 @@ def complete(
     if {s.name for s in applicable} - ran:  # a quick check: everything above is its verdict, unchanged
         marked = {i.key for i in parsed.checklist if i.status == "concern"}
         parsed.deep_check = deep_check(parsed, state, concerns=marked, available=ran)
-    return parsed.model_dump()
+    return concerns_as_counted(parsed.model_dump(), page_type)

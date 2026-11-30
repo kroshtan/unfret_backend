@@ -1816,8 +1816,8 @@ or anything else that names the user with a free check.
    `{...page, "proof_of_work": {"challenge": str, "solution": str}}`. A challenge works once, until `expires_at`
    (5 minutes); get a new one per check.
 
-The result is the usual `AnalyzeResponse` with `"charged": false`, `"free_check": true`, `"charge_note": "Deep checks
-are free."`, a `share_token` and a `label_token` (`POST /v1/labels`); **no `report_token`** and no balance. A cached
+The result is the usual `AnalyzeResponse` with `"charged": false`, `"free_check": true`, no `charge_note`, a
+`share_token` and a `label_token` (`POST /v1/labels`); **no `report_token`** and no balance. A cached
 result (the same input within the hour) is answered the same way and still needs its proof of work.
 
 Errors (all JSON `{"detail", "error_code", "metadata"?}`):
@@ -2081,3 +2081,25 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   `gift_signup`, `preticked_consent`, `signup_phone`, `tied_to_order`, `partner_signup`, `signup_no_privacy`,
   `cookie_no_reject`, `policy_shares_data`, `no_privacy_policy`, `privacy_no_company` and `data_grab` (listed in
   `GET /v1/catalogue/findings`), with the evidence source `privacy_policy` ("The shop's privacy policy").
+
+## Changes (the card's marks follow the risk level; no charge note on a shopper's check; backwards-compatible)
+
+- `risk.explanation` names what the level rests on, in the catalogue's words, worst first: at most two, then how many
+  more ("Level 1 because: fake countdown, pushy sales talk and 1 more."; titles lower-cased mid-sentence unless they
+  start with an acronym or a quote). A combined level 4 names its three findings ("…, unknown brand and fake
+  countdown together"). A level from the scorer's small signs alone names those signs ("Level 1 because: a brand we
+  don't know and little information about the seller."), never "small signs". With nothing to name (the level judge
+  named no finding), `explanation` is empty, or only the protection step: show the headline then.
+- The `overall` reason names the small signs in its `title` the same way ("A sizeable discount and some pushy sales
+  talk"), no longer "Two small signs" / "One sign"; without signs its title is "Scored lower than most pages" (was
+  "Nothing clear-cut"). `detail` is unchanged.
+
+- `verdict.checklist[].status` is `concern` only for what the risk level counts: the areas of `risk.because` (and of
+  a `raised` modifier's reason), with `note` the worst such finding's title. At level 0 ("No concerns found") no area
+  is `concern`. A level with no findings behind it (only the scorer's small signs, the card's `overall` reason) keeps
+  its signs' areas marked. Before, the checklist marked every reason that fired and every small sign's area, so the
+  level judge's answer ("No concerns found", or fewer findings) could sit above areas marked "!". Clients render the
+  statuses as before.
+- `charge_note` is absent on a shopper's deep check (no pass): it said "Deep checks are free." under every result.
+  Quick checks still say "Quick checks are free."; a page that couldn't be assessed still says no check was used.
+  Clients say once, where a check starts, that checks are free.

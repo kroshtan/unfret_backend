@@ -131,7 +131,7 @@
         "type": "null"
        }
       ],
-      "description": "What this check cost, as one sentence to show under the result: \"This check used one of your free checks; 4 are left.\", \"This check used one of your checks; 23 are left.\", \"Quick checks are free.\", \"You checked this page recently, so no new check was used.\", \"This page couldn't be assessed, so no check was used.\". The count is left out when it isn't known (a free check without a pass).",
+      "description": "What this check cost, as one sentence to show under the result: \"This check used one of your free checks; 4 are left.\", \"This check used one of your checks; 23 are left.\", \"Quick checks are free.\", \"You checked this page recently, so no new check was used.\", \"This page couldn't be assessed, so no check was used.\". The count is left out when it isn't known. None on a shopper's deep check (no pass): those are free, so there is nothing to say under the result.",
       "title": "Charge Note"
      },
      "charged": {
@@ -2287,7 +2287,7 @@
       "title": "Confidence"
      },
      "explanation": {
-      "description": "One line: \"Level 4 because: A claim that doesn't add up + Far below the usual price + Fake countdown. Raised: only payments you can't get back.\"",
+      "description": "One line, naming what the level rests on, worst first, two and how many more: \"Level 4 because: a claim that doesn't add up, far below the usual price and 1 more. Raised: Only payments you can't get back.\" Empty when the level rests on nothing that can be named (clients then show the headline).",
       "title": "Explanation",
       "type": "string"
      },

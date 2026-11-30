@@ -412,7 +412,7 @@ def test_the_result_card_puts_the_same_product_first_and_says_what_was_checked(t
     assert [i["status"] for i in card["checklist"]] == ["concern", "not_checked"]
     assert clean_card["clean"] == "Nothing worrying in 14 checks." and clean_card["positivesFirst"]
     # A result from before the card: its reasons as ever, and no checklist, step or same product.
-    assert older["reasons"][0]["title"] == "Nothing clear-cut"
+    assert older["reasons"][0]["title"] == "Scored lower than most pages"
     assert (older["checklist"], older["nextStep"], older["sameProduct"], older["clean"], older["incomplete"]) == (
         [], None, None, None, None,
     )  # fmt: skip
@@ -439,11 +439,10 @@ def test_the_checklist_heading_adds_up_and_the_charge_line_is_a_sentence(tmp_pat
     charges = [
         {"tier": "deep", "score": 40, "charged": True, "free_check": True,
          "charge_note": "This check used one of your free checks; 4 are left."},
-        {"tier": "deep", "score": 40, "charged": True},
-        {"tier": "deep", "score": 40, "charged": True, "free_check": True},
+        {"tier": "deep", "score": 40, "charged": False, "free_check": True},  # a shopper's: nothing to say
         {"tier": "quick", "score": 40, "charged": False},
-        {"tier": "deep", "score": 40, "charged": False},
-        {"tier": "deep", "score": -1, "charged": False},
+        {"tier": "deep", "score": -1, "charged": False,
+         "charge_note": "This page couldn't be assessed, so no check was used."},
     ]  # fmt: skip
     script = (
         f"import {{ cardOf, chargeNoteOf }} from {json.dumps(render)};"
@@ -464,10 +463,8 @@ def test_the_checklist_heading_adds_up_and_the_charge_line_is_a_sentence(tmp_pat
     assert older_card["checklistHeading"] == {"title": "What we checked", "count": " · 5 checks"}
     assert notes == [
         "This check used one of your free checks; 4 are left.",  # the server's, with the count
-        "This check used one of your checks.",
-        "This check used one of your free checks.",
+        None,  # never "Deep checks are free." under a shopper's result, nor a guess from the other fields
         "Quick checks are free.",
-        "You checked this page recently, so no new check was used.",
         "This page couldn't be assessed, so no check was used.",
     ]
 

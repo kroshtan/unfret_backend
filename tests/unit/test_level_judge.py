@@ -23,9 +23,11 @@ def test_the_answer_becomes_the_cards_risk_with_its_reasons_and_steps() -> None:
     risk = level_judge.to_risk(answer, REASONS, [])
     assert (risk.level, risk.key, risk.source, risk.confidence) == (4, "wont_arrive", "judge", 0.8)
     assert [r.type for r in risk.because] == ["claim_contradicted", "generic_brand", "timer_resets"]  # by level
-    assert risk.combined and "Fake countdown" in risk.combined
+    assert risk.combined and "fake countdown" in risk.combined
     assert risk.modifier and risk.modifier.text == "Raised: Only payments you can't get back."
-    assert risk.explanation.startswith("Level 4 because: smaller problems that add up")
+    assert risk.explanation.startswith(
+        "Level 4 because: a claim that doesn't add up, unknown brand and fake countdown together."
+    )
 
 
 def test_no_concern_lists_no_reasons_and_unknown_modifiers_are_dropped() -> None:
@@ -193,6 +195,31 @@ async def test_the_judge_runs_on_complete_deep_checks_only(monkeypatch: pytest.M
     monkeypatch.setattr(graph.settings, "level_judge", False)  # the master switch
     await graph._carded(class_judge, [s for s in graph.SKILLS if s.page_types & types], types)(state)
     assert calls == []
+
+
+async def test_the_checklist_marks_follow_the_judges_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Production 0.16.1: the judge found no concern (changed from 1) on a card whose checklist had marked two areas
+    # for the scorer's small signs; Android showed "No concerns found" above two "!". The marks follow the judge.
+    async def no_concern(state: Any, verdict: dict[str, Any]) -> dict[str, Any]:
+        return {**verdict, "risk": {"level": 0, "key": "none", "label": "No concerns found", "because": []}}
+
+    marked = [
+        {"key": "who", "label": "Who", "status": "concern", "note": "Little information about the seller"},
+        {"key": "product", "label": "Product", "status": "concern", "note": "A brand we don't know"},
+    ]
+
+    async def class_judge(state: Any) -> dict[str, Any]:
+        return {"verdict": {**_band_verdict("concerns"), "checklist": marked}}
+
+    from unfret import card  # noqa: PLC0415
+
+    monkeypatch.setattr(graph, "_level_judged", no_concern)
+    monkeypatch.setattr(card, "complete", lambda verdict, *_, **__: verdict)
+    monkeypatch.setattr(graph.settings, "level_judge", True)
+    types = graph.PAGE_CLASSES["product"]
+    state: Any = {"findings": [], "features": {}, "page_type": "storefront", "facts": None}
+    update = await graph._carded(class_judge, [s for s in graph.SKILLS if s.page_types & types], types)(state)
+    assert [i["status"] for i in update["verdict"]["checklist"]] == ["checked", "checked"]
 
 
 def test_the_judges_spend_is_free_spend_from_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:

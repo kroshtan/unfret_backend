@@ -242,7 +242,7 @@
       "detail": "The page contains text that addresses AI tools or rating systems."
     },
     "overall": {
-      "title": "Nothing clear-cut",
+      "title": "Scored lower than most pages",
       "detail": "Nothing on the page stands out by itself, but taken together it scored lower than most."
     },
     "returns_abroad": {
@@ -661,9 +661,6 @@
   "charged_none": "on none of them",
   "charged_some": "on only {n} of them",
   "small_signs": {
-    "numbers": ["one", "two", "three", "four", "five", "six"],
-    "title_small": {"one": "One small sign", "many": "{count} small signs"},
-    "title": {"one": "One sign", "many": "{count} signs"},
     "detail": {
       "one": "Not a big problem by itself, but it lowered the score: {signs}.",
       "many": "No single big problem, but together these lowered the score: {signs}."
@@ -1075,7 +1072,6 @@
   },
   "charge": {
     "quick": "Quick checks are free.",
-    "shopper": "Deep checks are free.",
     "not_assessed": "This page couldn't be assessed, so no check was used.",
     "repeat": "You checked this page recently, so no new check was used.",
     "free": "This check used one of your free checks.",
@@ -1134,9 +1130,10 @@
       "none": "No concerns found"
     },
     "because": "Level {level} because: {reasons}.",
-    "small_signs": "small signs",
+    "and": "and",
+    "more": "{count} more",
     "none_explanation": "No concerns found.",
-    "combined": "smaller problems that add up ({reasons})",
+    "combined": "{reasons} together",
     "raised": "Raised: {reason}.",
     "lowered": "Lowered: {reason}."
   }

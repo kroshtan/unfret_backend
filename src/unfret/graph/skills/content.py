@@ -7,6 +7,8 @@ from unfret.config import settings
 from unfret.graph.skills import ANALYSED_PAGES, P2P_PAGES, Observation, Skill, SkillOutput
 from unfret.graph.state import AnalysisState
 from unfret.llm import UNTRUSTED_NOTICE, get_structured_llm, untrusted
+from unfret.net import hostname
+from unfret.price_store import registrable_domain
 
 _MAX_CHARS = 20_000
 
@@ -22,10 +24,16 @@ reads as machine-translated supplier text.
 or synonyms stacked together ("building set, bookend, building blocks kit, home decor"), lists of audiences \
 ("for adults and kids, boys and girls, 8 to 12 years"), occasions or uses. 0 for a normal name, even a long one \
 with specifications ("Sony WH-1000XM5 Wireless Noise Cancelling Headphones, Black").
-- generic_brand: the BRAND is a meaningless or interchangeable white-label name (often random capitals such as \
-"INSOON" or "ZHUIBO") with no recognisable identity of its own. 0 for established brands and for real small \
-makers that clearly have their own identity; 0.5 when you can't tell.
-- brand_recognized: true only if the brand is an established, widely known brand.
+- generic_brand: the BRAND named on the page is a made-up or interchangeable label on factory goods: a name \
+with no identity of its own (often random capitals such as "INSOON" or "ZHUIBO"), or "Generic"/"Unbranded" on a \
+listing. Quote the brand name exactly as the page writes it in brand_quote; with no brand named on the page, \
+leave brand_quote empty and score 0 (a missing brand line is not a generic brand). Score 0 for an established \
+brand (LEGO, Dyson, Bissell, Weber, Sony), also on its own website (the shop domain), for a retailer's own label \
+(Kirkland, Amazon Basics) and for a real small maker with its own identity (its own designs, story or address). \
+A shop named like its brand is not by itself an identity: a made-up name can have a domain too. 0.5 only when a \
+brand is named and you can't tell.
+- brand_recognized: true only if the brand is an established, widely known brand, also when it is only named in \
+the page text or the shop is that brand's own website.
 - implausible_claims: quantified, certification or capability claims that are physically implausible or \
 inconsistent with the price tier (e.g. "120h playtime" earbuds at $19, "FDA approved" phone cases).
 - missing_trust_info: no clear return policy, contact details, company identity or warranty terms. On a \
@@ -59,6 +67,7 @@ class _Signals(BaseModel):
     scam_copy: float = Field(ge=0, le=1)
     generic_product: float = Field(ge=0, le=1)
     title_word_soup: float = Field(default=0.0, ge=0, le=1)
+    brand_quote: str = Field(default="", description="The brand name exactly as the page writes it.")
     generic_brand: float = Field(default=0.0, ge=0, le=1)
     brand_recognized: bool
     implausible_claims: float = Field(ge=0, le=1)
@@ -71,6 +80,11 @@ class _Signals(BaseModel):
 
     # A model that quotes seven lines or scores 1.1 has still read the page: trim and clamp instead of failing the
     # whole skill (a failed content read degrades the assessment).
+    @field_validator("brand_quote", mode="before")
+    @classmethod
+    def _cap_brand(cls, value: object) -> object:
+        return str(value)[:_QUOTE_CHARS] if value is not None else ""
+
     @field_validator("implausible_claim_examples", "evidence", mode="before")
     @classmethod
     def _cap(cls, value: object, info: ValidationInfo) -> object:
@@ -122,6 +136,21 @@ payment on the spot. Quote the sentence in off_platform_quote.
 """
 
 
+_NO_BRAND = frozenset({"", "unknown", "(no brand field)", "no brand field", "n/a", "none"})
+
+
+def _quoted(brand: str, text: str) -> bool:
+    """
+    Whether the content read quoted a brand name that the page (or its brand field) really writes.
+
+    :param brand: The read's ``brand_quote``.
+    :param text: What the read was given: the header and the page text.
+    :return: ``True`` for a name found in ``text`` (case and spacing aside).
+    """
+    name = " ".join(brand.strip().strip("\"'“”‘’").split()).casefold()
+    return name not in _NO_BRAND and name in " ".join(text.split()).casefold()
+
+
 class ContentSkill(Skill):
     """LLM analysis of the listing text: scam copy, white-label branding, implausible claims, missing info."""
 
@@ -149,21 +178,30 @@ class ContentSkill(Skill):
         """
         facts = state["facts"]
         page = _PAGE_LABELS.get(state.get("page_type", "storefront"), "shop's own page")
-        header = f"Page: {page}\nTitle: {facts.title}\nBrand: {facts.brand or 'unknown'}\n"
+        # "Brand: unknown" read as an unknown brand: well-known brands' own shops (no brand field) were called generic.
+        header = f"Page: {page}\nTitle: {facts.title}\nBrand: {facts.brand or '(no brand field)'}\n"
+        host = hostname(state.get("url", ""))
+        if host and page != "private seller's ad on a classifieds marketplace":
+            # Only the shop's domain, never the page address: whose shop it is ("bissell.com" sells Bissell).
+            header += f"Shop domain: {registrable_domain(host)}\n"
         if facts.price is not None:
             header += f"Price: {facts.price} {facts.currency}\n"
         if settings.content_policy_links and page == "shop's own page" and facts.policy_links:
             # The page text has its footer stripped, so say which policy pages the page links to (not what they say).
             header += f"Links to: {', '.join(_POLICY_NAMES.get(k, k) for k in sorted(facts.policy_links))}\n"
+        text = header + "\n" + state["cleaned_content"][:_MAX_CHARS]
         ad = state.get("page_type") in P2P_PAGES
         schema: type[_Signals] = _AdSignals if ad else _Signals
         llm = get_structured_llm(schema, attempt_timeout_s=settings.content_attempt_timeout_s)
         signals: _Signals = await llm.ainvoke(
             [
                 SystemMessage(content=_SYSTEM + _AD_ADDENDUM if ad else _SYSTEM),
-                HumanMessage(content=untrusted(header + "\n" + state["cleaned_content"][:_MAX_CHARS])),
+                HumanMessage(content=untrusted(text)),
             ]
         )
+        # "Generic brand" needs the brand's name, quoted from the page: a score with no name behind it is the model's
+        # guess about a page that names no brand (or names it only in a logo).
+        generic_brand = signals.generic_brand if _quoted(signals.brand_quote, text) else 0.0
         observations = [Observation(type="quote", evidence=e) for e in signals.evidence]
         observations += [Observation(type="implausible_claim", evidence=c) for c in signals.implausible_claim_examples]
         if signals.addresses_the_reader_ai:
@@ -182,7 +220,7 @@ class ContentSkill(Skill):
                 "missing_trust_info": signals.missing_trust_info,
                 "addresses_ai": signals.addresses_the_reader_ai,
                 "title_word_soup": signals.title_word_soup,
-                "generic_brand": signals.generic_brand,
+                "generic_brand": generic_brand,
                 **extra,
             },
             observations,

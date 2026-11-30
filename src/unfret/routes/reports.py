@@ -16,6 +16,7 @@ from unfret import crowd, reports
 from unfret.auth import require_account
 from unfret.config import settings
 from unfret.reports import second_opinion
+from unfret.routes.labels import count_report
 from unfret.schemas.errors import (
     BadRequestError,
     ConflictError,
@@ -99,6 +100,7 @@ async def report(body: ReportRequest, request: Request, account: str = Depends(r
     pool = request.app.db_pool
     if not secret or pool is None:
         raise ServiceUnavailableError("Reports are not available yet.")
+    count_report(request)
     try:
         claim = reports.check_token(
             secret, body.report_token, account=account, body=body.request, explanation=body.explanation

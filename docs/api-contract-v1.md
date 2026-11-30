@@ -1221,7 +1221,8 @@ before this change and older servers have no `deep_check` (or `null`); clients s
   (0–1) and a one-line `reason` (the corpus labeller's field names). It sees only the stored, scrubbed report (facts,
   text, score, explanation and verdict, the reporter's reason), with everything from the page as delimited data. A
   proposal is never a label: it trains nothing and pays nothing until the operator confirms it. A failed call leaves
-  the report for a person; one over the daily cap waits for a later day.
+  the report for a person; one over the daily cap, or while the free pool is used up for the day, waits for a later
+  day.
 - Operator: `GET /v1/admin/reports` takes `order` (`value`, the default, or `confidence`), `agreement` (`reporter`,
   `score`, `neither`, `unsure`, `none`), `min_confidence` and `limit` (up to 1000), and returns `cap`,
   `second_opinions` (count per state) and per item `value` and `second_opinion: {"state", "label", "confidence",
@@ -1732,7 +1733,8 @@ before this change and older servers have no `deep_check` (or `null`); clients s
   "contributor_key"?: str}` → 201 `{"status": "recorded"|"updated", "anonymous": bool}`. `disagree` only names types
   the result showed (`verdict.reasons[].type`, `verdict.risk.because[].type`); a level or a disagreement is required.
   Errors: 400 `BAD_LABEL_TOKEN` / `BAD_LABEL` / `BAD_CONTRIBUTOR_KEY`, 409 `ALREADY_LABELLED` (anonymous: one label per
-  result), 429 `LABEL_LIMIT` (50 a day per key), 503 `LABELS_PAUSED` (anonymous daily cap) / `LABELS_OFF`.
+  result), 429 `LABEL_LIMIT` (50 a day per key, or `UNFRET_REPORTS_PER_NETWORK_PER_DAY`, 30, per visitor network),
+  503 `LABELS_PAUSED` (anonymous daily cap) / `LABELS_OFF`.
 - The contributor key: 32 random bytes in base64url without padding (43 characters), generated and stored on the
   device, sent only with labels and contributor calls, never with a check. Losing it starts a new profile.
 - New `POST /v1/contributors` `{"contributor_key", "handle"?: str ("" removes), "public"?: bool}` → `{"handle",

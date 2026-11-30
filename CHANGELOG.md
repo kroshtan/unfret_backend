@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Abuse limits and small fixes: wallet sessions, reports, unreadable links
+
+* A wallet's session no longer stands in for a free deep check's proof of work: anyone can sign in with a new wallet.
+  Only an older store client's pass (`ufk_…`) still does, a few an hour. Quick checks and server-side fetches now
+  count against the visitor's network as well as the account, so new sessions don't buy more of them.
+* "Wrong result?" reports (`POST /v1/labels` and `POST /v1/reports`) are limited per visitor network a day
+  (`UNFRET_REPORTS_PER_NETWORK_PER_DAY`, default 30; in memory, salted hashes, nothing stored), so one network can't
+  use up the day's anonymous reports or second opinions. Second opinions wait while the free pool is used up for the
+  day, like over their daily cap.
+* A link that can't be read gives the network its free deep check back, as the 422 ("No check was used.") says.
+* A forged token or challenge with a non-ASCII signature is refused instead of answered with a 500.
+* The fact cache keeps a fact's expiry to the hour, not the second.
+
 ### Detectors that don't know a page's language read "not found" as missing
 
 * On a page in a language a detector's word patterns don't cover (Czech, Danish, Polish, Swedish, Portuguese; for

@@ -164,6 +164,23 @@ async def test_anonymous_reports_have_a_daily_cap(
     assert statuses == [201, 201, 503]
 
 
+async def test_reports_from_one_network_have_a_daily_limit(
+    client: httpx.AsyncClient, wallet: Wallet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unfret.routes import labels  # noqa: PLC0415 - as the client fixture does
+    from unfret.visitors import DailyLimit  # noqa: PLC0415 - as above
+
+    monkeypatch.setattr(labels, "_reports_from", DailyLimit(2, 1 << 62))
+    statuses = []
+    for n in range(3):  # a new reporter each time: the network counts, whoever reports
+        headers = await reporter(wallet)
+        body = page(asin=f"B00000000{n}")
+        response = await report(client, headers, body, await check(client, headers, body))
+        statuses.append((response.status_code, response.json().get("error_code")))
+
+    assert statuses == [(201, None), (201, None), (429, "LABEL_LIMIT")]
+
+
 async def test_a_full_queue_gives_up_its_least_valuable_item_for_a_better_one(
     client: httpx.AsyncClient, pool: asyncpg.Pool, graph: FakeGraph, wallet: Wallet, monkeypatch: pytest.MonkeyPatch
 ) -> None:

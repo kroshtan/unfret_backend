@@ -27,3 +27,10 @@ def test_handles_never_pose_as_unfret_or_name_a_scam() -> None:
     for bad in ("ab", "unfret_team", "ScamBuster", "has space"):
         with pytest.raises(crowd.LabelError):
             crowd.valid_handle(bad)
+
+
+def test_a_token_with_a_non_ascii_mac_is_refused_not_an_error() -> None:
+    token = crowd.issue_token("s", "abc", tier="deep", score=30, level=3, types=[], ttl_s=60, now=0)
+    assert token is not None
+    with pytest.raises(crowd.LabelError):
+        crowd.check_token("s", token.rpartition(".")[0] + ".é" * 16, now=30)

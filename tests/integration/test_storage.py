@@ -52,6 +52,14 @@ async def test_postgres_fact_store(pool: asyncpg.Pool) -> None:
     assert await store.get("rdap", "old.test") == (False, None)
 
 
+async def test_a_facts_expiry_is_kept_to_the_hour(pool: asyncpg.Pool) -> None:
+    # Not to the second: next to another table's row it could tell when a shop was first checked.
+    store = PostgresFactStore(pool)
+    await store.put("rdap", "niche.test", {"registered": "2026-09-01"}, ttl_s=24 * 3600)
+    expires = await pool.fetchval("SELECT expires_at FROM fact_cache WHERE key = 'niche.test'")
+    assert (expires.minute, expires.second, expires.microsecond) == (0, 0, 0)
+
+
 async def test_cached_fact_uses_postgres(pool: asyncpg.Pool) -> None:
     calls: list[str] = []
 

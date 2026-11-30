@@ -47,6 +47,9 @@ class PostgresFactStore:
         """
         Store a fact, and now and then purge expired rows.
 
+        An expiry an hour or more away is cut to the hour, so it doesn't record to the second when a shop was first
+        checked.
+
         :param kind: The fact kind.
         :param key: The fact key.
         :param value: A JSON-serialisable value (``None`` records a miss).
@@ -54,7 +57,8 @@ class PostgresFactStore:
         """
         await self.pool.execute(
             "INSERT INTO fact_cache (kind, key, value, expires_at) "
-            "VALUES ($1, $2, $3::jsonb, NOW() + make_interval(secs => $4)) "
+            "VALUES ($1, $2, $3::jsonb, CASE WHEN $4 >= 3600 "
+            "THEN date_trunc('hour', NOW() + make_interval(secs => $4)) ELSE NOW() + make_interval(secs => $4) END) "
             "ON CONFLICT (kind, key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at",
             kind,
             key,

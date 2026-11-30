@@ -352,6 +352,13 @@ class Settings(BaseSettings):
     # The commit the image was built from (the Dockerfile's GIT_SHA build argument), reported by /v1/health so a
     # deploy can tell which build is serving. Empty outside a built image.
     git_sha: str = ""
+    # Optional values checks (unfret.values): every deep check collects the Environment and Human rights & ethics
+    # facts, and a check that ticks a topic shows them (and may be raised one step, never above level 2). Off: none
+    # are collected and ticked topics show nothing. The EU energy label is the one lookup per check (EPREL, only when
+    # the page shows a registration number); off, it isn't looked up.
+    values_checks: bool = True
+    values_eprel_lookup: bool = True
+    values_eprel_timeout_s: float = Field(default=5.0, gt=0)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

@@ -24,6 +24,7 @@ from unfret.config import settings
 from unfret.facts.schema import PageFacts
 from unfret.graph.state import Finding
 from unfret.levels import Risk, level_of, order_key
+from unfret.values import Values
 
 Band = Literal["reliable", "concerns", "careful", "junk_or_scam"]
 Severity = Literal["high", "medium", "low"]
@@ -400,6 +401,12 @@ class Verdict(BaseModel):
         default=None,
         description="Part of the check didn't finish, so the verdict may be milder than it should be (the result's "
         "assessment is degraded).",
+    )
+    values: Values | None = Field(
+        default=None,
+        description="Deep checks with values topics ticked (the request's values): the ticked topics' sourced facts "
+        "(Environment, Human rights & ethics), and whether one raised the level (one step at most, never above 2). "
+        "Absent when no topic is ticked.",
     )
 
 

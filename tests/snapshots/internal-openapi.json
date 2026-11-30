@@ -345,6 +345,19 @@
       "description": "URL of the store or product page (the page's own address after a redirect).",
       "title": "Url",
       "type": "string"
+     },
+     "values": {
+      "description": "Values topics the caller asked for (environment, human_rights): applied to this answer only.",
+      "items": {
+       "enum": [
+        "environment",
+        "human_rights"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Values",
+      "type": "array"
      }
     },
     "required": [
@@ -649,6 +662,172 @@
     "title": "ValidationError",
     "type": "object"
    },
+   "ValueFinding": {
+    "description": "One sourced, dated fact for a values topic.",
+    "properties": {
+     "area": {
+      "description": "The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, production_energy, shipping, recyclability, forced_labour, sanctions.",
+      "title": "Area",
+      "type": "string"
+     },
+     "date": {
+      "default": "",
+      "description": "ISO date of the record (or of the list copy it was matched in).",
+      "maxLength": 10,
+      "title": "Date",
+      "type": "string"
+     },
+     "effect": {
+      "description": "raises (may raise the level one step, never above 2, when the topic is on), positive (shown, never lowers the level) or note (shown, changes nothing).",
+      "enum": [
+       "raises",
+       "positive",
+       "note"
+      ],
+      "title": "Effect",
+      "type": "string"
+     },
+     "source": {
+      "description": "Where it comes from: \"EU energy label database (EPREL)\".",
+      "maxLength": 120,
+      "title": "Source",
+      "type": "string"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A public page with the record.",
+      "title": "Source Url"
+     },
+     "text": {
+      "description": "The fact in words: \"The EU energy label for this model is G.\"",
+      "maxLength": 300,
+      "title": "Text",
+      "type": "string"
+     },
+     "topic": {
+      "description": "environment or human_rights.",
+      "enum": [
+       "environment",
+       "human_rights"
+      ],
+      "title": "Topic",
+      "type": "string"
+     },
+     "type": {
+      "description": "The finding's stable key, e.g. \"energy_label_low\", \"uflpa_entity\".",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic",
+     "area",
+     "type",
+     "effect",
+     "text",
+     "source"
+    ],
+    "title": "ValueFinding",
+    "type": "object"
+   },
+   "Values": {
+    "description": "The values topics of a check: what was ticked, what was found, and whether it moved the level.",
+    "properties": {
+     "findings": {
+      "description": "The ticked topics' findings (a stored result keeps every topic's).",
+      "items": {
+       "$ref": "#/components/schemas/ValueFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "not_found": {
+      "description": "Per ticked topic without a finding: \"Environment: no public data found \u2026\".",
+      "items": {
+       "type": "string"
+      },
+      "title": "Not Found",
+      "type": "array"
+     },
+     "raised": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ValuesRaise"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set when a ticked topic raised the level."
+     },
+     "topics": {
+      "description": "The topics the caller ticked; empty in a stored result (nothing applied).",
+      "items": {
+       "enum": [
+        "environment",
+        "human_rights"
+       ],
+       "type": "string"
+      },
+      "title": "Topics",
+      "type": "array"
+     }
+    },
+    "title": "Values",
+    "type": "object"
+   },
+   "ValuesRaise": {
+    "description": "A ticked topic raised the level.",
+    "properties": {
+     "from_level": {
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "From Level",
+      "type": "integer"
+     },
+     "text": {
+      "description": "\"Raised to 2 because Environment is on: The EU energy label for this model is G.\"",
+      "title": "Text",
+      "type": "string"
+     },
+     "to_level": {
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "To Level",
+      "type": "integer"
+     },
+     "topic": {
+      "enum": [
+       "environment",
+       "human_rights"
+      ],
+      "title": "Topic",
+      "type": "string"
+     },
+     "type": {
+      "description": "The finding behind it.",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic",
+     "type",
+     "from_level",
+     "to_level",
+     "text"
+    ],
+    "title": "ValuesRaise",
+    "type": "object"
+   },
    "Verdict": {
     "description": "The response of ``POST /v1/check``.",
     "properties": {
@@ -801,6 +980,17 @@
       ],
       "title": "Tier",
       "type": "string"
+     },
+     "values": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Values"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Deep checks with values topics requested (values: environment, human_rights): their sourced facts and whether one raised risk.level (one step at most, never above 2). It never changes risk_score or action. Absent when no topic is requested."
      }
     },
     "required": [

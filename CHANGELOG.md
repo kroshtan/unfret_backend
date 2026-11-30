@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Optional values checks: Environment, Human rights & ethics (held until after the follow-up release)
+
+* New request option `values` (`/v1/analyze`, `/v1/analyze/stream`, internal `/v1/check`): `environment`,
+  `human_rights`. Off by default. A ticked topic shows its sourced, dated facts in `verdict.values` and may raise
+  `risk.level` one step, never above 2 ("Raised to 2 because Environment is on: …"); positives never lower it; a topic
+  not ticked changes nothing. `risk_score` and `action` don't change.
+* Sources: the EU energy label (EPREL, by the registration number on the page), the EU Ecolabel catalogue (local copy,
+  CC BY 4.0), the UFLPA Entity List and the OFAC SDN list (local copies, public domain; exact legal names only), and
+  what the page states (generic green claims under Directive 2024/825, certifications, materials, repairability,
+  take-back, ship-from). No LLM call. `make values-data`; see `docs/values-checks.md`.
+* The ticked topics are applied to the response only: the result cache and the label token keep the verdict
+  without them; a share shows what the shopper saw.
+
 ### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
 
 * `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first

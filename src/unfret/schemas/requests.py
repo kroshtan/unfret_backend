@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from unfret.config import settings
 from unfret.facts import PageFacts
+from unfret.values import Topic
 
 
 class ProofOfWork(BaseModel):
@@ -54,6 +55,14 @@ class AnalyzeRequest(BaseModel):
         default="deep",
         description="deep (the default): the full analysis, which uses a check. quick: rule-based checks of the page "
         "itself only (no LLM, no lookups elsewhere; product pages), free for everyone and never charged.",
+    )
+
+    values: list[Topic] = Field(
+        default_factory=list,
+        max_length=2,
+        description="Optional values topics to check as well (deep checks): environment, human_rights. Off by "
+        "default; plain on/off flags, never stored. A ticked topic shows its sourced facts and may raise the level "
+        "one step, never above 2; a topic not ticked changes nothing.",
     )
 
     proof_of_work: ProofOfWork | None = Field(

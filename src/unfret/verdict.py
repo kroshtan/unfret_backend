@@ -13,6 +13,8 @@ from unfret.graph.skills.eu_registry import EuRegistrySkill
 from unfret.graph.skills.pricing import PricingSkill
 from unfret.levels import Risk
 from unfret.shopper import DeepCheck
+from unfret.values import Topic, Values
+from unfret.values import apply as apply_values
 
 Tier = Literal["quick", "deep"]
 Policy = Literal["strict", "balanced", "lenient"]
@@ -141,6 +143,12 @@ class Verdict(BaseModel):
         "would add here (adds) and why (reason). Not suggested at Serious concerns, on a big marketplace's own "
         "listing that looks fine, or when a deep check would add nothing for this page.",
     )
+    values: Values | None = Field(
+        default=None,
+        description="Deep checks with values topics requested (values: environment, human_rights): their sourced "
+        "facts and whether one raised risk.level (one step at most, never above 2). It never changes risk_score or "
+        "action. Absent when no topic is requested.",
+    )
 
 
 # Bands at which a shopper is not warned; only `strict` callers are warned about them.
@@ -247,6 +255,7 @@ def to_verdict(result: dict[str, Any], *, policy: Policy, tier: Tier) -> Verdict
             summary=shopper_verdict.get("headline") or result.get("explanation"),
             page_type=result.get("page_type"),
             deep_check=_deep_check(shopper_verdict, tier),
+            values=shopper_verdict.get("values"),
         )
 
     findings: list[tuple[str, str]] = []
@@ -273,3 +282,19 @@ def to_verdict(result: dict[str, Any], *, policy: Policy, tier: Tier) -> Verdict
         page_type=result.get("page_type"),
         deep_check=_deep_check(result.get("verdict") or {}, tier),
     )
+
+
+def with_values(verdict: Verdict, topics: list[Topic]) -> Verdict:
+    """
+    A verdict with the requested values topics applied (:func:`unfret.values.apply`).
+
+    Their facts shown, ``risk`` raised one step at most (never above 2); ``risk_score`` and ``action`` stay the
+    consumer-protection answer.
+
+    :param verdict: The verdict as analysed or stored (with every topic's facts, or none).
+    :param topics: The requested topics.
+    :return: The verdict for this request: without values when none is requested or none were collected.
+    """
+    if verdict.values is None:
+        return verdict
+    return Verdict.model_validate(apply_values(verdict.model_dump(mode="json"), topics))

@@ -44,3 +44,19 @@ jobs:
             echo "::error::The Safety Gate index is behind (or the source was unreachable): run make safety-gate and commit the result"
             exit 1
           }
+
+  # The EU Ecolabel catalogue, the UFLPA Entity List and the OFAC SDN list change all the time, so this fails once
+  # a copy is over 35 days old: run `make values-data` and commit the refreshed copies in a PR.
+  values-data-check:
+    runs-on: kroshtan-public
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: https://github.com/astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Install dependencies
+        run: uv sync --all-groups --frozen
+      - name: Check the age of the values checks' local copies
+        run: |
+          make values-data-check || {
+            echo "::error::A values checks' copy is out of date: run make values-data and commit the result"
+            exit 1
+          }

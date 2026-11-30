@@ -1,4 +1,4 @@
-.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
+.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check values-data values-data-check deep-review deep-label-test llm-label
 .DEFAULT_GOAL := help
 
 TEST_DB_CONTAINER = unfret-test-postgres
@@ -34,6 +34,12 @@ safety-gate:  ## Add the EU Safety Gate's new weekly reports to the vendored ind
 
 safety-gate-check:  ## Exit 1 when the Commission published Safety Gate reports the vendored index lacks (monthly)
 	uv run scripts/update_safety_gate.py --check
+
+values-data:  ## Refresh the values checks' local copies: EU Ecolabel, UFLPA and OFAC SDN (review the diff, then commit)
+	uv run scripts/update_values_data.py
+
+values-data-check:  ## Exit 1 when a values checks' local copy is more than 35 days old (monthly)
+	uv run scripts/update_values_data.py --check
 
 test-unit:  ## Run unit tests (no external services needed)
 	uv run pytest tests/unit

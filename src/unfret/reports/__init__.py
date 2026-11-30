@@ -48,6 +48,7 @@ from unfret.config import Settings
 from unfret.reports.scrub import page_identity, page_of, scrub_text
 from unfret.schemas.requests import AnalyzeRequest
 from unfret.test_shop import is_test_shop
+from unfret.values import without_topics
 
 logger = structlog.get_logger("unfret")
 
@@ -337,7 +338,8 @@ async def submit(
                 "text": text,
                 "flags": body.flags,
                 "explanation": explanation[:2000],
-                "verdict": verdict,
+                # Without the values topics the reporter ticked (if any), which a report never keeps.
+                "verdict": without_topics(verdict) if verdict else verdict,
                 "tier": shown.tier,  # which check gave the score: quick (rules only) or deep
                 "shown_level": shown.level,
                 "level": level,

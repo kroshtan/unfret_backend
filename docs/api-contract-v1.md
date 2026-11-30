@@ -2069,3 +2069,15 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   a free one, with its proof of work. A pass or a wallet's session that an older `/check` kept in `localStorage`
   (`unfret-account`) is moved once to the developer pages' key, `unfret-developer-sign-in`, and removed.
 - Nothing changes for the API: older extensions and apps that send a pass to `/v1/analyze` get a free check as before.
+
+## Changes (optional values checks; backwards-compatible)
+
+- New optional request field `values` on `POST /v1/analyze` and `/v1/analyze/stream`: a list of `environment` and/or
+  `human_rights` (unknown entries: 422). Plain flags; never stored. Deep checks only (a quick check ignores them).
+- New optional `verdict.values` when a topic is ticked: `topics`, `findings` (each: `topic`, `area`, `type`,
+  `effect` `raises` | `positive` | `note`, `text`, `source`, `source_url`, `date`), `not_found` (per ticked topic
+  without a finding, a sentence to show) and `raised` (`topic`, `type`, `from_level`, `to_level`, `text`) when a
+  ticked topic raised the level. Then `risk.level`, `key`, `label` and `explanation` are the raised ones (one step at
+  most, never above 2); `explanation` ends with `raised.text`. Absent when no topic is ticked.
+- `POST /v1/check` (B2B) takes the same `values` option; `risk` and `values` change as above, `risk_score` and
+  `action` don't.

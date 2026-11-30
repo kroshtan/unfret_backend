@@ -326,6 +326,22 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     return {**verdict, "risk": risk.model_dump()}
 
 
+async def _values(state: AnalysisState) -> dict[str, Any] | None:
+    """
+    Every values topic's findings for the page (:func:`unfret.values.collect.collect`), or none on a failure.
+
+    :param state: The analysis state.
+    :return: The findings, as the verdict keeps them.
+    """
+    from unfret.values.collect import collect  # noqa: PLC0415 - it loads the registry copies
+
+    try:
+        return (await collect(dict(state))).model_dump(exclude_none=True)
+    except Exception:
+        logger.warning("values_failed", exc_info=True)
+        return None
+
+
 def _complete(available: list[Skill], page_types: frozenset[PageType]) -> bool:
     """
     Whether a class's graph runs every registered skill for its page types: a deep check, not the quick tier's.
@@ -364,8 +380,13 @@ def _carded(
             # With the judge's own update (the scorer's assessment): the card marks the areas of its small signs.
             judged = cast(AnalysisState, {**state, **update})
             update["verdict"] = card.complete(update["verdict"], judged, available=available, applicable=SKILLS)
+            # The optional values topics' facts, collected alongside the level judge (unfret.values): kept with the
+            # result for every topic; a request's ticked topics are applied to its response (unfret.values.apply).
+            values = asyncio.create_task(_values(judged)) if deep and settings.values_checks else None
             if settings.level_judge and deep:
                 update["verdict"] = await _level_judged(judged, update["verdict"])
+            if values is not None and (collected := await values) is not None:
+                update["verdict"]["values"] = collected
         return update
 
     return node

@@ -28,7 +28,10 @@ from unfret.schemas.errors import (
 )
 from unfret.schemas.requests import AnalyzeRequest
 from unfret.schemas.responses import AnalyzeResponse, ChallengeResponse, FreePause
+from unfret.shopper import Verdict as ShopperVerdict
 from unfret.usage import note as note_usage
+from unfret.values import Topic, Values
+from unfret.values import apply as apply_values
 from unfret.visitors import RateLimit
 
 logger = structlog.get_logger("unfret")
@@ -366,6 +369,7 @@ def _response(
     free_check: bool = False,
     report_token: str | None = None,
     shared_from: AnalyzeRequest | None = None,
+    values: list[Topic] | None = None,
 ) -> AnalyzeResponse:
     note_usage(payment="pass" if charged and not free_check else "free")
     response = AnalyzeResponse(
@@ -381,6 +385,13 @@ def _response(
         free_check=free_check or None,
         report_token=report_token,
     )
+    # Every values topic's facts, as the result keeps them: out of the response, except the ticked topics' (applied
+    # to this response only; the label token keeps the level without them).
+    collected = response.verdict.values if response.verdict is not None else None
+    if response.verdict is not None:
+        response.verdict.values = None
+        if values:
+            response.verdict = _with_values(response.verdict, collected, values)
     secret = settings.session_secret.get_secret_value()
     verdict = result.get("verdict") or {}
     risk = verdict.get("risk") or {}
@@ -406,6 +417,25 @@ def _response(
             ttl_s=settings.share_token_ttl_s,
         )
     return response
+
+
+def _with_values(verdict: ShopperVerdict, collected: Values | None, topics: list[Topic]) -> ShopperVerdict:
+    """
+    A verdict with the request's ticked values topics applied (:func:`unfret.values.apply`).
+
+    Applied to this response only: the result cache and the label token keep the verdict without them. The share
+    token vouches for the response as shown, so a shopper who makes it public shares what they saw (naming no one).
+
+    :param verdict: The verdict (without values).
+    :param collected: Every topic's findings, as the result keeps them (``None``: a quick check, or none collected).
+    :param topics: The ticked topics.
+    :return: The verdict with the ticked topics' findings, and the level raised when one of them raises it.
+    """
+    if collected is None:
+        return verdict  # a quick check, or values off: nothing was collected, so nothing is shown or changed
+    data = verdict.model_dump(mode="json")
+    data["values"] = collected.model_dump(mode="json")
+    return ShopperVerdict.model_validate(apply_values(data, topics))
 
 
 async def deep_cost(request: Request) -> tuple[str, card.DeepAction | None]:
@@ -486,7 +516,14 @@ async def _cached(
     token = _report_token(sent or body, account, cached)
     shopper = account is None and body.tier == "deep" and cached["score"] != -1
     response = _response(
-        cached, balance, charged=False, tier=body.tier, free_check=shopper, report_token=token, shared_from=body
+        cached,
+        balance,
+        charged=False,
+        tier=body.tier,
+        free_check=shopper,
+        report_token=token,
+        shared_from=body,
+        values=body.values,
     )
     return await _offered(request, account, response)
 
@@ -524,6 +561,7 @@ async def _finished(
         free_check=charge.account is None and body.tier == "deep",
         report_token=_report_token(sent or body, charge.account, result),
         shared_from=body,
+        values=body.values,
     )
     return await _offered(request, charge.account, response)
 

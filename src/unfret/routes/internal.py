@@ -39,7 +39,8 @@ from unfret.net import fetch_public_page
 from unfret.page_fetch import final_address, is_challenge_page
 from unfret.routes.analyze import paused_metadata
 from unfret.schemas.errors import NotFoundError, TooManyRequestsError
-from unfret.verdict import Policy, Tier, Verdict, to_verdict
+from unfret.values import Topic
+from unfret.verdict import Policy, Tier, Verdict, to_verdict, with_values
 
 logger = structlog.get_logger("unfret")
 
@@ -108,6 +109,11 @@ class InternalCheckRequest(BaseModel):
     )
     client: str | None = Field(
         default=None, max_length=64, description="The visitor's address, in memory only (its network, hashed)."
+    )
+    values: list[Topic] = Field(
+        default_factory=list,
+        max_length=2,
+        description="Values topics the caller asked for (environment, human_rights): applied to this answer only.",
     )
 
 
@@ -228,7 +234,9 @@ async def internal_check(body: InternalCheckRequest, request: Request) -> Respon
         fast = await verdict_store.recall(body.url, body.tier, body.policy)
         if fast is not None or body.recall_only:
             return InternalCheckResponse(
-                verdict=fast, assessed=fast is None or fast.assessed, meter=Meter(source="store")
+                verdict=with_values(fast, body.values) if fast is not None else None,
+                assessed=fast is None or fast.assessed,
+                meter=Meter(source="store"),
             )
     elif body.recall_only:
         return InternalCheckResponse(verdict=None, assessed=True, meter=Meter(source="store"))
@@ -283,4 +291,6 @@ async def internal_check(body: InternalCheckRequest, request: Request) -> Respon
         await verdict_store.remember(url, result, verdict, fetched_by_us=fetched_by_us)
     else:
         usage.note(unreadable=True)
-    return InternalCheckResponse(verdict=verdict, assessed=assessed, meter=Meter(llm_micro_eur=meter.micro_eur))
+    return InternalCheckResponse(
+        verdict=with_values(verdict, body.values), assessed=assessed, meter=Meter(llm_micro_eur=meter.micro_eur)
+    )

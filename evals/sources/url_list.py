@@ -16,8 +16,9 @@ were never trained on. Base entries are pinned to train, except a seeded random 
   :func:`unfret.net.fetch_public`), only where ``robots.txt`` lets Unfret in, then one product page found among the
   home page's own links (a page with a price: :func:`evals.sources.us_shops.is_product_page`);
 - **dead-archived**: when the site can't be reached at all (no such host, no answer, an error status), the Internet
-  Archive's newest capture of the home page, and of a product page it links to when that was archived too;
-- **dead-no-archive**: neither;
+  Archive's newest capture of the home page (or, with ``--archive-date``, the one closest to that date: a fake shop's
+  domain is often parked once it is taken down), and of a product page it links to when that was archived too;
+- **dead-no-archive**: neither (``--archive-only`` skips the live fetch, for sites taken down long ago);
 - **robots**: ``robots.txt`` disallows the home page (nothing fetched); **error**: the site answers but can't be read
   (a bot wall, a page that needs a browser).
 
@@ -568,7 +569,7 @@ class Run:
         self.semaphore = asyncio.Semaphore(args.concurrency)
         self.lock = asyncio.Lock()
         self.archive = PoliteClient(interval=args.pause)
-        self.newest = datetime.now(UTC).strftime("%Y%m%d")
+        self.newest = args.archive_date or datetime.now(UTC).strftime("%Y%m%d")
 
     def records(self, outcome: Outcome, first_seen: str, split: Split) -> list[tuple[LabelRecord, str]]:
         """
@@ -617,7 +618,10 @@ class Run:
         """
         async with self.semaphore:
             try:
-                outcome = await collect_live(Host(self.args.pause), entry)
+                if self.args.archive_only:
+                    outcome = Outcome(entry, "dead", "ARCHIVE_ONLY")
+                else:
+                    outcome = await collect_live(Host(self.args.pause), entry)
                 if outcome.status == "dead":
                     outcome = await collect_archived(self.archive, entry, self.newest)
             except Exception as exc:  # noqa: BLE001 - one bad site must not end the run
@@ -749,6 +753,16 @@ def main() -> None:
     col.add_argument("--concurrency", type=int, default=8, help="sites at once")
     col.add_argument("--limit", type=int, default=None)
     col.add_argument("--retry", action="store_true", help="try entries that weren't live again")
+    col.add_argument(
+        "--archive-only",
+        action="store_true",
+        help="never fetch live: for sites taken down long ago, whose domains may hold someone else's site now",
+    )
+    col.add_argument(
+        "--archive-date",
+        default=None,
+        help="YYYYMMDD: a dead entry's capture closest to this date (default today), e.g. when a warning was issued",
+    )
     col.add_argument("--retry-products", action="store_true", help="look again for live entries' product pages")
     args = parser.parse_args()
     corpus = Corpus()

@@ -65,7 +65,7 @@ async def test_a_deep_check_is_free_without_a_pass_with_a_solved_challenge(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["tier"] == "deep" and body["charged"] is False and body["free_check"] is True
-    assert body["charge_note"] == "Deep checks are free."
+    assert "charge_note" not in body  # nothing under the result: shoppers' checks are free, said where they start
     assert "report_token" not in body and "balance_usd_micros" not in body  # tied to no one
     assert body["share_token"]  # anyone holding the result can still share it
     assert len(graph.calls) == 1

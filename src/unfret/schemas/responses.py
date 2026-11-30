@@ -99,7 +99,8 @@ class AnalyzeResponse(BaseModel):
         description='What this check cost, as one sentence to show under the result: "This check used one of your '
         'free checks; 4 are left.", "This check used one of your checks; 23 are left.", "Quick checks are '
         'free.", "You checked this page recently, so no new check was used.", "This page couldn\'t be assessed, '
-        "so no check was used.\". The count is left out when it isn't known (a free check without a pass).",
+        "so no check was used.\". The count is left out when it isn't known. None on a shopper's deep check (no "
+        "pass): those are free, so there is nothing to say under the result.",
     )
     report_token: str | None = Field(
         default=None,

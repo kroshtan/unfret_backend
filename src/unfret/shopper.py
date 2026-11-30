@@ -24,6 +24,7 @@ from unfret.config import settings
 from unfret.facts.schema import PageFacts
 from unfret.graph.state import Finding
 from unfret.levels import Risk, level_of, order_key
+from unfret.levels import named as named_findings
 from unfret.values import Values
 
 Band = Literal["reliable", "concerns", "careful", "junk_or_scam"]
@@ -610,22 +611,23 @@ def _joined_words(texts: list[str]) -> str:
 
 def _small_signs_reason(band: Band, signs: list[str]) -> Reason:
     """
-    The reason when no single reason fired: the scorer's small signs, counted and named (or the plain "overall").
+    The reason when no single reason fired: the scorer's small signs, by name (or the plain "overall").
 
-    :param band: The verdict band ("small" only at "Worth a look").
+    The title names them as the level's explanation does (:func:`unfret.levels.named`: two, then how many more), never
+    a count of "small signs"; the detail names them all and says they lowered the score together.
+
+    :param band: The verdict band (unused: the words are the same on every band).
     :param signs: :func:`small_signs`.
     :return: The reason (type ``overall``).
     """
+    del band
     if not signs:
         return _reason("overall", {})
     copy = catalogue()["small_signs"]
-    count = len(signs)
-    numbers: list[str] = copy["numbers"]
-    number = numbers[count - 1] if count <= len(numbers) else str(count)
-    one = count == 1
-    title = str(copy["title_small" if band == "concerns" else "title"]["one" if one else "many"]).format(count=number)
-    named = _joined_words([_lower(sign_text(s)) for s in signs])
-    detail = str(copy["detail"]["one" if one else "many"]).format(signs=named)
+    texts = [sign_text(s) for s in signs]
+    title = named_findings(texts)
+    listed = _joined_words([_lower(t) for t in texts])
+    detail = str(copy["detail"]["one" if len(signs) == 1 else "many"]).format(signs=listed)
     return Reason(type="overall", title=title[0].upper() + title[1:], detail=detail, severity="low")
 
 
@@ -1491,9 +1493,9 @@ def build(
 
     Reliable pages lead with what looks good and show at most one note; the other bands show up to three reasons,
     strongest first, and at most two positives. When the score is low but no single reason fired, the scorer's small
-    signs stand in as one reason that counts and names them ("Two small signs": a sizeable discount and some pushy
-    sales talk), so what set the band is on the screen; the headline names them too. Without any (the score rests on
-    what the page doesn't show), the catalogue's plain "overall" reason does.
+    signs stand in as one reason that names them ("A sizeable discount and some pushy sales talk"), so what set the
+    band is on the screen; the headline names them too. Without any (the score rests on what the page doesn't show),
+    the catalogue's plain "overall" reason does.
 
     "Serious concerns" (``junk_or_scam``) only at high confidence: when the scorer set the score and its confidence
     is below ``verdict_serious_min_confidence`` (``verdict_serious_min_confidence_quick`` with ``concrete_only``, the

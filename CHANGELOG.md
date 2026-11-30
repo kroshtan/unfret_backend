@@ -15,6 +15,35 @@
 * The ticked topics are applied to the response only: the result cache and the label token keep the verdict
   without them; a share shows what the shopper saw.
 
+### Risk levels agree with the findings they name
+
+* The level judge names the findings its level rests on before the level (`used` is required and comes first in its
+  answer; prompt `level-judge-v3`). With `used` optional the model left it out and answered a bare number between
+  the scorer's "fine" and the findings' level: on dev, brand-new web shops the scorer liked got "May not work as
+  described" or "May cost more than it's worth" with no finding behind it, and an empty explanation.
+* The judge's level is the one its findings support (`levels.supported`: the worst finding it names, one step up for
+  problems that combine or payment you can't get back, one step down for recourse, never from level 4). A lower
+  level for a finding it keeps is moved up to that finding's level; a level above 0 that rests on no listed finding
+  is no answer, and the band's level (with its reasons) stays.
+* The band translation no longer caps "Worth a look" at level 3 below a level-4 finding it names ("Level 3 because:
+  brand-new web shop"): the level is the finding's, and the level judge decides whether that finding matters.
+
+### The result card: marks that agree with the level, named reasons, no "Deep checks are free." in the result
+
+* "What we checked" marks an area "!" only for what the risk level counts (`card.concerns_as_counted`, after the
+  level judge too). A deep check on production 0.16.1 showed "No concerns found" (the judge, changed from level 1)
+  with one card under "What we noticed" ("Two small signs") and two areas marked "!" for those signs: at level 0
+  nothing is marked now, and with findings behind the level only their areas are, named as the level names them.
+* The level's explanation names what it rests on, in the catalogue's words, worst first, two and how many more:
+  "Level 1 because: fake countdown, pushy sales talk and 1 more." A level from the scorer's small signs alone names
+  them ("a brand we don't know and little information about the seller"), never "Level 1 because: small signs"; with
+  nothing to name there is no explanation (clients show the headline). The `overall` reason's title names the signs
+  the same way (was "Two small signs"); without signs it reads "Scored lower than most pages" (was "Nothing
+  clear-cut"). A combined level 4 reads "…, unknown brand and fake countdown together".
+* No `charge_note` on a shopper's deep check: "Deep checks are free." showed under every result (in the Android app
+  right under the level's explanation, as if it were a finding). The link checker no longer guesses a charge line
+  from the other fields either (it said "You checked this page recently" for a free check without a note).
+
 ### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
 
 * `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first

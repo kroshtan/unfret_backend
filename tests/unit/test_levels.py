@@ -1,3 +1,5 @@
+import json
+
 from unfret import levels
 from unfret.shopper import catalogue
 
@@ -17,15 +19,35 @@ def test_the_level_is_the_most_serious_finding_with_its_reasons_in_level_order()
     risk = levels.from_band("careful", ["timer_resets", "claim_contradicted", "big_discount"])
     assert risk.level == 3 and risk.key == "doesnt_work"
     assert [r.type for r in risk.because] == ["claim_contradicted", "timer_resets", "big_discount"]
-    assert risk.explanation.startswith("Level 3 because: A claim that doesn't add up + Fake countdown")
+    # Worst first, at most two by name, then how many more, in the catalogue's words.
+    assert risk.explanation == "Level 3 because: a claim that doesn't add up, fake countdown and 1 more."
     assert risk.combined is None and risk.modifier is None
 
 
 def test_smaller_problems_combine_upward_and_say_so() -> None:
     risk = levels.from_band("careful", ["claim_contradicted", "generic_brand", "timer_resets"])
     assert risk.level == 4 and risk.key == "wont_arrive"
-    assert risk.combined and "A claim that doesn't add up" in risk.combined and "Fake countdown" in risk.combined
-    assert "add up" in risk.explanation
+    assert risk.combined == "a claim that doesn't add up, unknown brand and fake countdown together"
+    assert risk.explanation == f"Level 4 because: {risk.combined}."
+
+
+def test_the_explanation_names_what_the_level_rests_on_or_says_nothing() -> None:
+    # Floris, production 0.16.1: "Level 1 because: small signs". Only the scorer's signs: they are named.
+    signs = ["A brand we don't know", "Little information about the seller", "A sizeable discount"]
+    risk = levels.from_band("concerns", [], signs=signs)
+    assert (
+        risk.explanation == "Level 1 because: a brand we don't know, little information about the seller and 1 more."
+    )
+    # Nothing to name: no "because" line rather than a vague one.
+    assert levels.from_band("careful", []).explanation == ""
+    assert "sign" not in json.dumps(levels.level_copy()).lower()
+    one = levels.from_band("careful", ["timer_resets"])
+    assert one.explanation == "Level 1 because: fake countdown."
+    # Acronyms and quotes keep their case.
+    assert (
+        levels.named(["EU register: no match", "'Made in USA' doubtful"])
+        == "EU register: no match and 'Made in USA' doubtful"
+    )
 
 
 def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
@@ -39,8 +61,9 @@ def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
     assert kept.level == 4 and kept.modifier is None
 
 
-def test_the_translation_is_as_mild_as_the_band() -> None:
-    assert levels.from_band("concerns", ["new_domain"]).level == 3  # "Worth a look" is never level 4
+def test_the_translation_follows_the_findings_it_names() -> None:
+    worth_a_look = levels.from_band("concerns", ["new_domain"])  # never "Level 3 because: brand-new web shop"
+    assert worth_a_look.level == 4 and worth_a_look.explanation == "Level 4 because: brand-new web shop."
     assert levels.from_band("junk_or_scam", ["countdown"]).level == 4  # the scorer is sure
     assert levels.from_band("careful", []).level == 1  # only small signs
     assert levels.from_band("careful", ["data_inconsistency"]).level == 1  # a note is never the reason

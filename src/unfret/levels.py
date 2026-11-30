@@ -31,7 +31,7 @@ The level always comes with its reasons (``because``): the findings that drove i
 protection step in words when one applied. The texts never call a shop a scam.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, Literal
@@ -193,8 +193,9 @@ class Risk(BaseModel):
     )
     modifier: LevelModifier | None = Field(default=None, description="Set when protection raised or lowered it.")
     explanation: str = Field(
-        description="One line: \"Level 4 because: A claim that doesn't add up + Far below the usual price + Fake "
-        "countdown. Raised: only payments you can't get back.\""
+        description='One line, naming what the level rests on, worst first, two and how many more: "Level 4 '
+        "because: a claim that doesn't add up, far below the usual price and 1 more. Raised: Only payments you can't "
+        'get back." Empty when the level rests on nothing that can be named (clients then show the headline).'
     )
     source: LevelSource = Field(
         description="Who set it: band (translated from the scorer's band, until a level model is on), judge (the "
@@ -254,33 +255,92 @@ def combine(levels: Iterable[int]) -> int | None:
     return 4 if 4 not in found and {1, 2, 3} <= found else None
 
 
+def supported(
+    level: int, used: Iterable[str], *, combined: Iterable[str] = (), modifier: Direction | None = None
+) -> int:
+    """
+    The level the findings it rests on support: the answer's own level when they bear it out, else the nearest one.
+
+    The level is a kind of problem, not a degree of worry: it is the most serious level among the findings it rests on
+    (:func:`level_of`; notes and modifiers carry none), one step more for each lower-level problem combining upward
+    (:func:`combine` reaches 4 from levels 1, 2 and 3) and for payment you can't get back, one step less for recourse
+    (never from level 4 or to 0). A level outside that range would say "may not work as described" because of a
+    brand-new web shop, so it is moved to the nearest level the findings support. Without any finding there is no
+    concern.
+
+    :param level: The level as answered (0-4).
+    :param used: The finding types it rests on.
+    :param combined: The finding types that combined upward, if any.
+    :param modifier: The protection step, if any.
+    :return: The level, 0-4.
+    """
+    found = [lv for t in used if t not in NOTES and (lv := level_of(t)) is not None]
+    if not found:
+        return NONE
+    base = max(found)
+    combining = [lv for t in combined if (lv := level_of(t)) is not None]
+    high = 4 if combine([*found, *combining]) is not None else base + (1 if len(set(combining)) >= 2 else 0)
+    if modifier == "raised":
+        high += 1
+    low = base - 1 if modifier == "lowered" and 1 < base < 4 else base
+    return min(max(level, low), high, 4)
+
+
+def _lowered(title: str) -> str:
+    """A title inside a sentence: "Fake countdown" → "fake countdown"; "EU…" and "'Made in USA'…" stay as they are."""
+    first = title.split(" ", 1)[0]
+    return title[0].lower() + title[1:] if first[:1].isupper() and first[1:] == first[1:].lower() else title
+
+
+def named(titles: Sequence[str], *, most: int = 2) -> str:
+    """
+    Findings in a sentence, worst first as given: at most two by name, then how many more.
+
+    "fake countdown", "fake countdown and unknown brand", "brand-new web shop, hidden text to fool checks and 3 more".
+
+    :param titles: The findings' titles (catalogue wording), worst first.
+    :param most: How many to name before "and N more".
+    :return: The words; empty without any.
+    """
+    words = [_lowered(t) for t in dict.fromkeys(titles) if t]
+    copy = level_copy()
+    if len(words) > most:
+        words = [*words[:most], str(copy["more"]).format(count=len(words) - most)]
+    if len(words) <= 2:
+        return f" {copy['and']} ".join(words)
+    return f"{', '.join(words[:-1])} {copy['and']} {words[-1]}"
+
+
 def explain(
     level: int,
     because: list[LevelReason],
     *,
     combined: str | None,
     modifier: LevelModifier | None,
+    signs: Sequence[str] = (),
 ) -> str:
     """
-    The level's one-line explanation.
+    The level's one-line explanation, naming what it rests on ("Level 1 because: fake countdown and 2 more.").
+
+    The findings behind the level, worst first (:func:`named`); without any, the scorer's small signs it rests on, by
+    name ("a brand we don't know"). With neither, no "because" line at all (never a vague "small signs"): only the
+    protection step, if any, else nothing (clients then show the verdict's headline).
 
     :param level: 0–4.
-    :param because: The findings behind it.
+    :param because: The findings behind it, worst first.
     :param combined: The combining step in words, if any.
     :param modifier: The protection step, if any.
-    :return: The line.
+    :param signs: The scorer's small signs in words (:func:`unfret.shopper.sign_text`), strongest first.
+    :return: The line, or ``""``.
     """
     copy = level_copy()
     if level == NONE:
         return str(copy["none_explanation"])
-    if combined:
-        text = str(copy["because"]).format(level=level, reasons=combined)
-    else:
-        leveled = [r.title for r in because if r.level is not None][:4]
-        text = str(copy["because"]).format(level=level, reasons=" + ".join(leveled) or str(copy["small_signs"]))
+    reasons = combined or named([r.title for r in because if r.level is not None]) or named(list(signs))
+    parts = [str(copy["because"]).format(level=level, reasons=reasons)] if reasons else []
     if modifier:
-        text += " " + modifier.text
-    return text
+        parts.append(modifier.text)
+    return " ".join(parts)
 
 
 def from_band(
@@ -291,14 +351,17 @@ def from_band(
     titles: dict[str, str] | None = None,
     told_only: Iterable[str] = (),
     degraded: bool = False,
+    signs: Sequence[str] = (),
 ) -> Risk:
     """
     The level as a translation of the scorer's band, until a level model sets it (``source="band"``).
 
     The most serious level the findings point at (level 4 at "Serious concerns", which the scorer reserves for pages
-    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Two caps keep
-    the translation as mild as the band: "Worth a look" is never level 4 (it is a thing to look at, not a warning),
-    and recourse never lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product).
+    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Recourse never
+    lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product). The band never caps the
+    level below the findings it names: "Level 3 because: brand-new web shop" would contradict itself (a brand-new
+    shop is evidence for level 4), so a "Worth a look" page with a level-4 finding is level 4, and the level judge
+    (when on) decides whether that finding matters.
 
     "Looks fine" is no concern, unless a finding seen on the page or elsewhere points at level 3 or 4 (not a thing
     missing from the page, :data:`ABSENCES`, nor one the verdict only tells, ``told_only``): the scorer may weigh it
@@ -312,6 +375,7 @@ def from_band(
     :param titles: Reason titles as the card shows them (by type); the catalogue's otherwise.
     :param told_only: Reasons the verdict shows but doesn't weigh (a claim that only contradicts the page).
     :param degraded: A key step didn't finish (:attr:`unfret.scoring.Assessment.degraded`).
+    :param signs: The scorer's small signs in words, strongest first: what a level without findings rests on.
     :return: The risk.
     """
     titles = titles or {}
@@ -336,7 +400,7 @@ def from_band(
     if combine(found) is not None:
         level = 4
         parts = [title_of(next(t for t in weighed if level_of(t) == lv), titles) for lv in (3, 2, 1)]
-        combined_text = str(copy["combined"]).format(reasons=" + ".join(parts))
+        combined_text = str(copy["combined"]).format(reasons=named(parts, most=len(parts)))
     if band == "junk_or_scam":
         level = 4
     modifier: LevelModifier | None = None
@@ -352,8 +416,6 @@ def from_band(
         modifier = LevelModifier(
             direction="lowered", type=lowering, text=str(copy["lowered"]).format(reason=title_of(lowering, titles))
         )
-    if band == "concerns" and level == 4:
-        level = 3
     because = sorted(
         (LevelReason(type=t, level=level_of(t), title=title_of(t, titles)) for t in types if t != "overall"),
         key=lambda r: order_key(r.type),
@@ -365,6 +427,6 @@ def from_band(
         because=because,
         combined=combined_text,
         modifier=modifier,
-        explanation=explain(level, because, combined=combined_text, modifier=modifier),
+        explanation=explain(level, because, combined=combined_text, modifier=modifier, signs=signs),
         source="band",
     )

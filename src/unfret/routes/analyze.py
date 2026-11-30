@@ -450,13 +450,13 @@ async def deep_cost(request: Request) -> tuple[str, card.DeepAction | None]:
     return card.shopper_deep_check_cost(paused=paused, donate=donate_allowed(request))
 
 
-def _charge_note(account: str | None, response: AnalyzeResponse) -> str:
+def _charge_note(account: str | None, response: AnalyzeResponse) -> str | None:
     """
-    What the check cost this caller, in one sentence (:func:`unfret.card.charge_note`): nothing.
+    What the check cost this caller (:func:`unfret.card.charge_note`); none on a shopper's deep check.
 
     :param account: The account, or ``None``.
     :param response: The response (tier, score).
-    :return: The sentence.
+    :return: The sentence, or ``None``.
     """
     return card.charge_note(
         tier=response.tier or "deep",

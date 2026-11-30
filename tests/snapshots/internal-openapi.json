@@ -546,7 +546,7 @@
       "title": "Confidence"
      },
      "explanation": {
-      "description": "One line: \"Level 4 because: A claim that doesn't add up + Far below the usual price + Fake countdown. Raised: only payments you can't get back.\"",
+      "description": "One line, naming what the level rests on, worst first, two and how many more: \"Level 4 because: a claim that doesn't add up, far below the usual price and 1 more. Raised: Only payments you can't get back.\" Empty when the level rests on nothing that can be named (clients then show the headline).",
       "title": "Explanation",
       "type": "string"
      },

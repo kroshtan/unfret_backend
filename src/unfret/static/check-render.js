@@ -97,11 +97,11 @@ export function headlineOf(headline, label) {
   return rest.split(/\s+/).length >= 2 ? rest[0].toUpperCase() + rest.slice(1) : text;
 }
 
-// Every verdict below "Looks fine" names at least one reason. The server always sends one (its small signs, or "Nothing
-// clear-cut" when nothing else fired); a result without any (from before verdicts had reasons) gets the same words.
+// Every verdict below "Looks fine" names at least one reason. The server always sends one (its small signs by name, or
+// "Scored lower than most pages" when nothing else fired); a result without any (from before verdicts had reasons) gets the same words.
 const OVERALL_REASON = {
   severity: "low",
-  title: "Nothing clear-cut",
+  title: "Scored lower than most pages",
   detail: "Nothing on the page stands out by itself, but taken together it scored lower than most.",
 };
 
@@ -338,16 +338,13 @@ export function resultNodes(result, { band, label, symbol }) {
 }
 
 /**
- * What the check cost, as one sentence under the result: the server's (`charge_note`, with the checks left), or the
- * same words without the count from an older server's fields.
+ * What the check cost, as one sentence under the result: the server's (`charge_note`), or for a quick result without
+ * one, that quick checks are free. A shopper's deep check has none: checks are free, which the page says once, by the
+ * Check button, not under every result.
  */
 export function chargeNoteOf(result) {
   if (result?.charge_note) return result.charge_note;
-  if (result?.tier === "quick") return "Quick checks are free.";
-  if (result?.score < 0) return "This page couldn't be assessed, so no check was used.";
-  if (result?.charged === false) return "You checked this page recently, so no new check was used.";
-  if (result?.free_check) return "This check used one of your free checks.";
-  return result?.charged ? "This check used one of your checks." : null;
+  return result?.tier === "quick" ? "Quick checks are free." : null;
 }
 
 /**

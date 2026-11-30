@@ -385,6 +385,10 @@ def _carded(
             values = asyncio.create_task(_values(judged)) if deep and settings.values_checks else None
             if settings.level_judge and deep:
                 update["verdict"] = await _level_judged(judged, update["verdict"])
+                # The judge may count fewer findings than the checklist marked: the marks follow its level.
+                update["verdict"] = card.concerns_as_counted(
+                    update["verdict"], str(judged.get("page_type") or "storefront")
+                )
             if values is not None and (collected := await values) is not None:
                 update["verdict"]["values"] = collected
         return update

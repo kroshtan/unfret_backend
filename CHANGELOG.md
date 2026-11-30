@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.16.2](https://github.com/kroshtan/unfret_backend/compare/0.16.1...0.16.2) (2026-11-30)
+
 ### Findings' strength behind a setting (off in production)
 
 * `UNFRET_FINDING_STRENGTH` (`settings.finding_strength`, default on) switches the strong and weak findings below.

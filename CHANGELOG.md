@@ -11,6 +11,23 @@
   every finding's area. Production sets it off (`config/deploy.production.yml`) until the retrain settles the
   fallback for a level with no supported finding, which moved many scam pages on the corpus to level 1; dev keeps it on.
 
+### Phones get the right way in: Google Play on Android, the link checker on iPhone
+
+* On Android the home page's main button is **Get it on Google Play** (the app's listing,
+  `play_store_url`), with "No Google Play? Download the app from Unfret" (`/android#download`, the APK) one line
+  below, and in Firefox for Android the Firefox add-on there too. It used to offer "Add to Chrome", which Chrome on
+  Android can't install.
+* On an iPhone or iPad (an iPad asking for desktop pages as a Mac included) there's no app and no add-on: the link
+  checker is the only button, with a line to the extension for a computer.
+* Computers are unchanged: Chrome's store for Chrome, Edge, Brave and Opera, Firefox Add-ons for Firefox, the link
+  checker first in a narrow window.
+* Detected in the browser only (`install-button.js`): User-Agent Client Hints' low-entropy platform and mobile flag
+  where the browser has them (so Chrome on Android asking for desktop pages still counts as Android), the
+  User-Agent otherwise. Nothing is asked for or sent. Without JavaScript the page lists every way: Chrome, Firefox,
+  Google Play and the APK.
+* /extension's phone section names the Android app too (Google Play, or the APK). The Play app's own pages
+  (`?app=play`) don't have this part at all.
+
 ### Corpus tooling: leave a source out of training, or remove it completely
 
 * A corpus can list sources (`origin_dataset`) that training and evaluation leave out, with the reason, in

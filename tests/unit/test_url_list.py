@@ -109,3 +109,8 @@ def test_product_links_prefer_product_hints() -> None:
     links = url_list.product_links(html, "https://shop.example/")
     assert links[0] == "https://shop.example/products/blue-mug"
     assert "https://shop.example/about" not in links
+
+
+def test_malformed_links_are_skipped() -> None:
+    html = '<a href="http://[broken/x">a</a><a href="/products/blue-mug">b</a>'
+    assert url_list.product_links(html, "https://shop.example/") == ["https://shop.example/products/blue-mug"]

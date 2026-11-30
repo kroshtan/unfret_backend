@@ -177,6 +177,13 @@ async def test_the_home_page_keeps_what_it_had(client: httpx.AsyncClient) -> Non
     # The main button for the visitor's browser, and the link checker (first on a phone: install-button.js).
     assert page.count('data-get="main"') == 1 and page.count('data-get="link"') == 1
     assert f'href="{settings.chrome_store_url}"' in page and f'href="{settings.firefox_store_url}"' in page
+    # Without JavaScript every way is there: Chrome, Firefox, the app on Google Play and its APK for phones without.
+    get = page[page.index('class="buttons get-buttons"') : page.index("</p>", page.index('data-get="also"'))]
+    for store in ("chrome", "firefox", "play"):
+        assert f'data-store="{store}"' in get, store
+    assert settings.play_store_url == "https://play.google.com/store/apps/details?id=net.unfret.android"
+    assert f'href="{settings.play_store_url}"' in get and 'href="/android#download"' in get
+    assert "donat" not in get.lower()
     home = (STATIC_DIR / "home.js").read_text()
     assert "chooseButtons()" in home
     # The honest note about the big shops that only the extension and the app can read.

@@ -214,13 +214,15 @@ def dutch() -> HTMLResponse:
 
 def with_store_links(template: str) -> str:
     """
-    Fill in the extension's store listings (Chrome Web Store, Firefox Add-ons).
+    Fill in the store listings: the extension's (Chrome Web Store, Firefox Add-ons) and the app's (Google Play).
 
-    :param template: A page's HTML with ``{{store_url}}`` and ``{{firefox_url}}``.
-    :return: The HTML with both filled in.
+    :param template: A page's HTML with ``{{store_url}}``, ``{{firefox_url}}`` and ``{{play_url}}``.
+    :return: The HTML with all three filled in.
     """
-    return template.replace("{{store_url}}", html.escape(settings.chrome_store_url)).replace(
-        "{{firefox_url}}", html.escape(settings.firefox_store_url)
+    return (
+        template.replace("{{store_url}}", html.escape(settings.chrome_store_url))
+        .replace("{{firefox_url}}", html.escape(settings.firefox_store_url))
+        .replace("{{play_url}}", html.escape(settings.play_store_url))
     )
 
 

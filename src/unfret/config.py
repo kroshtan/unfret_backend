@@ -345,7 +345,9 @@ class Settings(BaseSettings):
         ("Its sister shop: the same product under another brand, for less", "/test-shop/sister-shop"),
         ("A made-up shop with none of the tricks, to compare", "/test-shop/clean-shop"),
     ]
-    # Where the home page and /extension send people to install the extension.
+    # Where the home page and /extension send people to install the extension, and the Android app's Play listing
+    # (the package ID is the app's applicationId, net.unfret.android).
+    play_store_url: str = "https://play.google.com/store/apps/details?id=net.unfret.android"
     chrome_store_url: str = "https://chromewebstore.google.com/detail/unfret/giiengbpechhnphignbicmlcbklmcpjo"
     firefox_store_url: str = "https://addons.mozilla.org/en-US/firefox/addon/unfret/"
     log_json: bool = True  # one JSON object per line (False: human-readable, for local development)

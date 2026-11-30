@@ -6,6 +6,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -328,36 +329,102 @@ async def test_the_home_page_says_which_shops_need_the_extension_or_app(client: 
     assert 'href="/check"' in note  # where the list is
 
 
-def _button_plans(tmp_path: Path, cases: list[tuple[str, bool]]) -> list[dict[str, object]]:
+def _run_install_button(tmp_path: Path, calls: list[str]) -> list[Any]:
     module = tmp_path / "install-button.mjs"
     module.write_text((STATIC_DIR / "install-button.js").read_text())
-    calls = ",".join(
-        f"m.buttonPlan(m.browserChoice({json.dumps(agent)}, false), {json.dumps(small)})" for agent, small in cases
+    script = (
+        f"import * as m from {json.dumps(module.as_uri())}; process.stdout.write(JSON.stringify([{','.join(calls)}]));"
     )
-    script = f"import * as m from {json.dumps(module.as_uri())}; process.stdout.write(JSON.stringify([{calls}]));"
     run = subprocess.run(
         ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True, timeout=30
     )
-    plans: list[dict[str, object]] = json.loads(run.stdout)
+    results: list[Any] = json.loads(run.stdout)
+    return results
+
+
+def _button_plans(tmp_path: Path, cases: list[tuple[str, bool]]) -> list[dict[str, object]]:
+    calls = [
+        f"m.buttonPlan(m.browserChoice({json.dumps(agent)}, undefined, 0), {json.dumps(small)})"
+        for agent, small in cases
+    ]
+    plans: list[dict[str, object]] = _run_install_button(tmp_path, calls)
     return plans
 
 
+ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36"
+ANDROID_FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"
+IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1"
+    " Mobile/15E148 Safari/604.1"
+)
+IPHONE_CHROME = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0"
+    " Mobile/15E148 Safari/604.1"
+)
+MAC_SAFARI = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1"
+    " Safari/605.1.15"
+)
+DESKTOP_CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+DESKTOP_FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+DESKTOP_EDGE = DESKTOP_CHROME + " Edg/130.0"
+
+
 @pytest.mark.usefixtures("node")
-def test_on_a_phone_or_narrow_screen_check_a_link_is_the_main_button(tmp_path: Path) -> None:
-    android = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36"
-    chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-    firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+def test_android_gets_google_play_and_iphones_the_link_checker(tmp_path: Path) -> None:
+    android, android_narrow, firefox_android, iphone, iphone_chrome = _button_plans(
+        tmp_path, [(ANDROID_CHROME, False), (ANDROID_CHROME, True), (ANDROID_FIREFOX, True), (IPHONE, True),
+                   (IPHONE_CHROME, True)]
+    )  # fmt: skip
 
-    phone, narrow, narrow_firefox, desktop, desktop_firefox = _button_plans(
-        tmp_path, [(android, False), (chrome, True), (firefox, True), (chrome, False), (firefox, False)]
-    )
+    # Android: the app on Google Play is the main button, on any width; the APK (and in Firefox the add-on) below.
+    play = {"linkFirst": False, "store": "play", "mainText": "Get it on Google Play",
+            "linkText": "Check a link instead", "also": "android"}  # fmt: skip
+    assert android == android_narrow == play
+    assert firefox_android == {**play, "also": "android-firefox"}
+    # iPhone and iPad: no app and no add-on, so the link checker alone (no store button at all).
+    assert iphone == iphone_chrome == {"linkFirst": True, "store": None, "mainText": "", "linkText": "Check a link",
+                                       "also": "computer"}  # fmt: skip
+    script = (STATIC_DIR / "install-button.js").read_text()
+    assert '"/android#download"' in script and "Firefox add-on" in script
+    assert "donat" not in script.lower()  # nothing about money next to the Play button
 
-    assert phone == {"linkFirst": True, "store": "chrome", "mainText": "Add to Chrome", "linkText": "Check a link",
-                     "also": "computer"}  # fmt: skip
+
+@pytest.mark.usefixtures("node")
+def test_the_device_comes_from_client_hints_first_then_the_user_agent(tmp_path: Path) -> None:
+    calls = [
+        # Chrome on Android asking for desktop pages: a desktop User-Agent, but Client Hints still say Android.
+        f"m.browserChoice({json.dumps(DESKTOP_CHROME)}, {{platform: 'Android', mobile: false}}, 5)",
+        # An iPad asks for desktop pages as a Mac, with touch; a Mac has none.
+        f"m.browserChoice({json.dumps(MAC_SAFARI)}, undefined, 5)",
+        f"m.browserChoice({json.dumps(MAC_SAFARI)}, undefined, 0)",
+        f"m.browserChoice({json.dumps(DESKTOP_CHROME)}, {{platform: 'Linux', mobile: true}}, 5)",
+        f"m.browserChoice({json.dumps(DESKTOP_CHROME)}, {{platform: 'Windows', mobile: false}}, 0)",
+        f"m.browserChoice({json.dumps(DESKTOP_EDGE)}, {{platform: 'Windows', mobile: false}}, 0)",
+        f"m.browserChoice({json.dumps(DESKTOP_FIREFOX)}, undefined, 0)",
+    ]
+    assert _run_install_button(tmp_path, calls) == [
+        "android", "ios", "chrome", "phone", "chrome", "edge", "firefox"
+    ]  # fmt: skip
+    script = (STATIC_DIR / "install-button.js").read_text()
+    # Only what the browser already has: no high-entropy hints asked for, nothing fetched or sent.
+    assert "getHighEntropyValues" not in script and "fetch(" not in script and "sendBeacon" not in script
+
+
+@pytest.mark.usefixtures("node")
+def test_a_computer_keeps_its_browsers_store(tmp_path: Path) -> None:
+    narrow, narrow_firefox, desktop, desktop_firefox, edge = _button_plans(
+        tmp_path, [(DESKTOP_CHROME, True), (DESKTOP_FIREFOX, True), (DESKTOP_CHROME, False),
+                   (DESKTOP_FIREFOX, False), (DESKTOP_EDGE, False)]
+    )  # fmt: skip
+
+    assert desktop == {"linkFirst": False, "store": "chrome", "mainText": "Add to Chrome",
+                       "linkText": "Check a link instead", "also": "firefox"}  # fmt: skip
+    assert desktop_firefox["store"] == "firefox" and desktop_firefox["also"] == "chrome"
+    assert edge["store"] == "chrome" and edge["mainText"] == "Add to Edge"
+    # A narrow window on a computer: the link checker first, the store button second.
     assert narrow["linkFirst"] and narrow["linkText"] == "Check a link" and narrow["mainText"] == "Add to Chrome"
     assert narrow_firefox["linkFirst"] and narrow_firefox["mainText"] == "Add to Firefox"
-    assert not desktop["linkFirst"] and desktop["linkText"] == "Check a link instead"
-    assert desktop_firefox["store"] == "firefox" and desktop_firefox["also"] == "chrome"
     script = (STATIC_DIR / "install-button.js").read_text()
     assert '"(max-width: 40rem)", "(pointer: coarse)"' in script  # narrow or touch, the same rule on every page
 

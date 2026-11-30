@@ -247,9 +247,19 @@ def test_no_release_is_published_in_the_repository_yet() -> None:
     assert not path.exists() or android_release.load(path) is not None
 
 
-@pytest.mark.parametrize("path", ["/", "/nl", "/extension", "/check"])
-async def test_the_page_is_not_linked_from_the_ways_to_get_unfret(client: httpx.AsyncClient, path: str) -> None:
-    # Floris's call (2026-11-18): reachable by its address, not yet next to the other ways to get Unfret.
+@pytest.mark.parametrize("path", ["/", "/extension"])
+async def test_the_ways_to_get_unfret_link_it_only_for_phones_without_play(
+    client: httpx.AsyncClient, path: str
+) -> None:
+    # Since the app is on Google Play (0.2.0, 2026-11-30): Play first, /android's APK as the way without Play. The
+    # file itself is only linked from /android.
+    page = (await client.get(path)).text
+    assert page.index(f'href="{settings.play_store_url}"') < page.index('href="/android#download"')
+    assert re.findall(r'href="/android[^"]*"', page) == ['href="/android#download"'] and ".apk" not in page
+
+
+@pytest.mark.parametrize("path", ["/nl", "/check"])
+async def test_the_other_pages_do_not_link_it(client: httpx.AsyncClient, path: str) -> None:
     page = (await client.get(path)).text
     assert 'href="/android' not in page and ".apk" not in page
 

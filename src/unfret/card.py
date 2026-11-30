@@ -1212,7 +1212,7 @@ def complete(
     _because_sources(parsed, features)
     concerns: dict[str, str] = {}
     for key, title in titles.items():
-        if (area := area_of(key, kind)) is not None:
+        if key not in levels.INFO and (area := area_of(key, kind)) is not None:  # info only: never a mark
             concerns.setdefault(area, title)
     if parsed.band != "reliable":
         concerns |= _sign_concerns(small_signs(state), kind, set(concerns))

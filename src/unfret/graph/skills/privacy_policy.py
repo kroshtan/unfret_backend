@@ -273,7 +273,8 @@ class PrivacyPolicySkill(Skill):
     )
     page_types = STOREFRONTS
     retry = True
-    features = ("linked", "read", "shares_for_marketing", "names_company")
+    # Whether a policy is linked is no feature: it is info only (unfret.levels.INFO), as common on honest shops.
+    features = ("read", "shares_for_marketing", "names_company")
 
     def __init__(self, *, read: bool = True) -> None:
         """
@@ -318,7 +319,6 @@ class PrivacyPolicySkill(Skill):
                 )
         return self.output(
             {
-                "linked": linked,
                 "read": result is not None,
                 "shares_for_marketing": bool(result and result.get("shares")),
                 "names_company": bool(result and result.get("company")),

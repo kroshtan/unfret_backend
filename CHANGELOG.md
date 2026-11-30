@@ -9,10 +9,13 @@
   `gift_signup` (a free gift, prize or giveaway that needs an email address or phone number), `preticked_consent`
   (a marketing box ticked for you), `signup_phone` (a discount sign-up that needs a phone number or consent to
   texts), `tied_to_order` (one box for the terms and the marketing, or small print tying it to the order),
-  `partner_signup` (signing up also covers partners' marketing or texts), `signup_no_privacy`, `cookie_no_reject`,
-  `policy_shares_data` (the privacy policy's own sentence), `no_privacy_policy` (a thing missing: never lifts "Looks
-  fine" by itself), `privacy_no_company`; and `data_grab` (level 4: a form outside the checkout that asks for card or
-  ID details). All in `/v1/catalogue/findings`.
+  `partner_signup` (signing up also covers partners' marketing or texts), `cookie_no_reject`, `policy_shares_data`
+  (the privacy policy's own sentence), `privacy_no_company`; and `data_grab` (level 4: a form outside the checkout
+  that asks for card or ID details). Info only (`levels.INFO`, no level, Floris 2026-11-30): `signup_no_privacy` and
+  `no_privacy_policy` are shown as plain facts but never count toward the level, are never named in its explanation,
+  never mark the checklist, never reach the level judge and are no scorer features (the corpus replay: as common on
+  honest shops, 15% and 23%, as on the others, 15% and 26%). All in `/v1/catalogue/findings` (info only: `level`
+  null).
 * `PageFacts.signup_forms` and `PageFacts.cookie_banner` (`facts/signup.py`; the extension's reader ports it): what
   each visible sign-up form outside checkout, billing, delivery, account and login areas asks for (by kind, never a
   value), its checkboxes as the page ticks them, its links and the visible text around it; the cookie banner's text

@@ -211,8 +211,8 @@ class CatalogueFinding(BaseModel):
     title: str = Field(description='A short title in US English: "Fake countdown".')
     level: int | None = Field(
         description="The risk level this finding is evidence for by default (1 manipulation, 2 overpaying, 3 doesn't "
-        "work, 4 won't arrive; higher is worse), or null for a payment modifier. Data, not a rule: the result's "
-        "level is set by the whole page."
+        "work, 4 won't arrive; higher is worse), or null for a payment modifier or an info-only fact (shown on the "
+        "card, never counted toward the level). Data, not a rule: the result's level is set by the whole page."
     )
     key: levels.LevelKey | None = Field(description="The level's key, or null with the level.")
 

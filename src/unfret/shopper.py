@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from unfret.config import settings
 from unfret.facts.schema import PageFacts
 from unfret.graph.state import Finding
-from unfret.levels import Risk, level_of, order_key
+from unfret.levels import INFO, Risk, level_of, order_key
 from unfret.levels import named as named_findings
 
 Band = Literal["reliable", "concerns", "careful", "junk_or_scam"]
@@ -186,7 +186,7 @@ CONTEXT_FEATURES = frozenset(
 )
 # Reasons that only say something is missing from the page (which a page fetched without its footer, or a shop
 # outside the EU, can lack without being any less reliable).
-ABSENCE_REASONS = ("no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info", "no_privacy_policy")
+ABSENCE_REASONS = ("no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info")
 
 
 def evidence_rank(reason_type: str) -> tuple[int, int]:
@@ -199,7 +199,7 @@ def evidence_rank(reason_type: str) -> tuple[int, int]:
     :param reason_type: A card reason's type.
     :return: A sort key.
     """
-    missing = 1 if reason_type in ABSENCE_REASONS else 0
+    missing = 2 if reason_type in INFO else 1 if reason_type in ABSENCE_REASONS else 0
     return missing, _SEVERITY_RANK[REASON_SEVERITY.get(reason_type, "medium")]
 
 
@@ -1289,7 +1289,6 @@ DATA_REASONS: dict[str, str] = {
     "signup_phone": "data_practices.signup_phone",
     "partner_signup": "data_practices.partner_signup",
     "cookie_no_reject": "data_practices.cookie_no_reject",
-    "signup_no_privacy": "data_practices.signup_no_privacy",
     "policy_shares_data": "privacy_policy.shares_for_marketing",
 }
 
@@ -1301,7 +1300,10 @@ def _your_data(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
     for reason, feature in DATA_REASONS.items():
         if e.f(feature) >= 1 and (found := e.first(reason)):
             fired[reason] = {"what": found.evidence}
-    if e.has("privacy_policy.linked") and e.f("privacy_policy.linked") < 1 and e.first("no_privacy_policy"):
+    # Info only (unfret.levels.INFO): told from the finding alone, with no scorer feature behind it.
+    if found := e.first("signup_no_privacy"):
+        fired["signup_no_privacy"] = {"what": found.evidence}
+    if e.first("no_privacy_policy"):
         fired["no_privacy_policy"] = {}
     if e.f("privacy_policy.read") >= 1 and e.f("privacy_policy.names_company") < 1 and e.first("privacy_no_company"):
         fired["privacy_no_company"] = {}
@@ -1582,6 +1584,7 @@ def build(
     weighed.discard("variants_grouped")  # a note: options grouped under one rating are told, never a warning alone
     weighed.discard("marketplace_reference")  # a note: the marketplace's own reference price, never a warning alone
     weighed -= {"brand_reference", "disclosed_reference"}  # notes too: the maker's price, or one the 30-day low backs
+    weighed -= INFO  # info only: told, never part of the band
     band = _with_reasons(band, score, weighed, confidence, concrete_only=concrete_only, needs_reason=needs_reason)
     if band in {"reliable", "concerns"} and evidence.storefront and evidence.first("vat_fake"):
         band = "careful"  # a made-up VAT number is a false statement about who the seller is, whatever the score

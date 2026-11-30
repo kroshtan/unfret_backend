@@ -10,12 +10,14 @@ from typing import Any
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from unfret import fact_cache, levels
+from unfret import card, fact_cache, levels, shopper
 from unfret.config import settings
 from unfret.facts import parse_page
+from unfret.graph import SKILLS
 from unfret.graph.skills import privacy_policy
 from unfret.graph.skills.data_practices import DataPracticesSkill
 from unfret.graph.skills.privacy_policy import PolicyAnswer, PrivacyPolicySkill, policy_text
+from unfret.graph.state import Finding
 from unfret.shopper import fired_reasons
 
 URL = "https://shop.example/products/lamp"
@@ -277,14 +279,44 @@ async def test_a_gift_card_balance_check_or_a_picker_is_not() -> None:
 # ── The level model and the shopper's reasons ────────────────────────────────────────────────────────────────────
 
 
-def test_the_findings_are_level_1_but_a_data_grab() -> None:
+def test_the_findings_are_level_1_but_a_data_grab_and_two_info_only_facts() -> None:
     level_1 = (
-        "gift_signup preticked_consent signup_phone tied_to_order partner_signup signup_no_privacy cookie_no_reject "
-        "policy_shares_data no_privacy_policy privacy_no_company"
+        "gift_signup preticked_consent signup_phone tied_to_order partner_signup cookie_no_reject policy_shares_data "
+        "privacy_no_company"
     )
     for t in level_1.split():
         assert levels.level_of(t) == 1, t
         assert t in levels.MARKABLE
+    for t in ("signup_no_privacy", "no_privacy_policy"):  # info only (Floris, 2026-11-30)
+        assert t in levels.INFO and t in levels.MARKABLE
+        assert levels.level_of(t) is None and levels.FINDING_LEVELS[t].modifier is None
+        assert t not in levels.ABSENCES
+
+
+def test_info_only_facts_never_set_the_level_nor_its_words() -> None:
+    risk = levels.from_band("concerns", ["signup_no_privacy", "no_privacy_policy", "cookie_no_reject"])
+    assert risk.level == 1
+    assert [r.type for r in risk.because] == ["cookie_no_reject"]
+    assert "privacy" not in risk.explanation.lower()
+    alone = levels.from_band("concerns", ["signup_no_privacy", "no_privacy_policy"])
+    assert alone.because == [] and "privacy" not in alone.explanation.lower()
+    assert levels.from_band("reliable", ["no_privacy_policy"]).level == 0
+
+
+async def test_info_only_facts_are_shown_but_never_marked_on_the_checklist() -> None:
+    html = page('<div class="signup"><form><input type="email"><button>Subscribe</button></form></div>', footer="")
+    out = await run(html)
+    assert "data_practices.signup_no_privacy" not in out["features"]  # no scorer feature: as common on honest shops
+    facts = out["facts"]
+    findings = [Finding(skill="data_practices", type=t, evidence=e) for t, e in out["findings"].items()]
+    findings.append(Finding(skill="privacy_policy", type="no_privacy_policy", evidence="No link."))
+    state = {"features": out["features"], "findings": findings, "facts": facts, "page_type": "storefront"}
+    verdict = shopper.build(70, features=out["features"], findings=findings, facts=facts, page_type="storefront")
+    assert {"signup_no_privacy", "no_privacy_policy"} <= {r.type for r in verdict.reasons}
+    done = card.complete(verdict.model_dump(), state, available=SKILLS, applicable=SKILLS)  # type: ignore[arg-type]
+    data = next(i for i in done["checklist"] if i["key"] == "data")
+    assert data["status"] == "checked"
+    assert not [b for b in done["risk"]["because"] if b["type"] in levels.INFO]
 
 
 async def test_the_findings_reach_the_shopper_as_reasons() -> None:

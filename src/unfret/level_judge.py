@@ -195,7 +195,7 @@ def to_risk(answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: S
     """
     titles = {str(r["type"]): str(r["title"]) for r in reasons}
     known = set(titles)
-    used = [t for t in dict.fromkeys(answer.used) if t in known]
+    used = [t for t in dict.fromkeys(answer.used) if t in known and t not in levels.INFO]
     m = answer.modifier
     direction = m.direction if m is not None and (m.type in known or m.type in positives) else None
     combined_types = [t for t in answer.combined if t in known]
@@ -329,6 +329,7 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
             for t in fired
             if t not in seen
         ]
+    reasons = [r for r in reasons if r["type"] not in levels.INFO]  # info only: never part of the level
     assessment = state.get("assessment") or {}
     classifier = (
         {"risk": float(assessment["risk_score"]), "confidence": float(assessment.get("confidence", 0.0))}

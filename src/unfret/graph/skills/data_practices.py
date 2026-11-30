@@ -311,7 +311,6 @@ class DataPracticesSkill(Skill):
         "signup_phone",
         "tied_to_order",
         "partner_signup",
-        "signup_no_privacy",
         "data_grab",
         "cookie_no_reject",
     )
@@ -342,7 +341,11 @@ class DataPracticesSkill(Skill):
         }
         observations = [Observation(type=k, evidence=v[:500]) for k, v in found.items() if v]
         return self.output(
-            {"signup_forms": sum(1 for f in forms if _signup(f)), **{k: v is not None for k, v in found.items()}},
+            {
+                "signup_forms": sum(1 for f in forms if _signup(f)),
+                # signup_no_privacy is info only, with no scorer feature: it fires as often on honest shops.
+                **{k: v is not None for k, v in found.items() if k != "signup_no_privacy"},
+            },
             observations,
             note="" if forms or facts.cookie_banner else "No sign-up form or cookie banner on the page.",
         )

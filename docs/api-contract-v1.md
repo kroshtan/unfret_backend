@@ -2081,6 +2081,8 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   `gift_signup`, `preticked_consent`, `signup_phone`, `tied_to_order`, `partner_signup`, `signup_no_privacy`,
   `cookie_no_reject`, `policy_shares_data`, `no_privacy_policy`, `privacy_no_company` and `data_grab` (listed in
   `GET /v1/catalogue/findings`), with the evidence source `privacy_policy` ("The shop's privacy policy").
+  `signup_no_privacy` and `no_privacy_policy` are info only: `level` null in the catalogue, never in `risk.because`,
+  never an area's `concern`, listed after every other reason.
 
 ## Changes (the card's marks follow the risk level; no charge note on a shopper's check; backwards-compatible)
 

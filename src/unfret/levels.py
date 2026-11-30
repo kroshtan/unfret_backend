@@ -95,12 +95,15 @@ def _table(level: int | None, keys: str, modifier: Direction | None = None) -> d
 # unknown brand, delivery from abroad, a countdown or a big discount by itself. A weak finding is still shown; it
 # only sets a level next to a strong finding of that level or higher, or when the scorer is sure the page is bad.
 #
-# Measured on the corpus (replayed features, recorded LLM answers, no new calls; the deep-check results for the
-# registry lookups), share of pages it fired on per label, scam vs legit. Where a reason fires on enough pages to
-# tell, the weak ones fire on legit pages at a rate comparable to scams (new_domain, missing_trust_info, no_imprint,
-# generic_brand, seller_not_brand, ships_from_far, countdown, big_discount, review_shape, word_soup,
-# implausible_claims, dropshipping_tools, photo_reused); the strong ones fire almost only on scam or junk pages, or
-# are too rare in the corpus to measure and are strong by what they establish (above).
+# Checked on the corpus (a replay of the 3,497 labelled pages with recorded LLM answers, no new calls; registry
+# lookups from the deep-check results), share of scam / junk / legit pages each fired on. Weak ones fire on legit
+# pages too: missing_trust_info 39 / 9 / 14%, countdown 18 / 7 / 10%, generic_brand 3 / 23 / 4%, seller_not_brand
+# 0 / 6 / 4%, word_soup 8 / 62 / 6%, review_shape 0 / 18 / 3%, no_withdrawal 20 / 15 / 5%. Strong ones almost only
+# on scam or junk pages: pushy_copy 14 / 1 / 0.5%, fake_urgency_app 8 / 0.1 / 0.3%, generic_product 10 / 21 / 1%,
+# supplier_links 1 / 28 / 1%, implausible_claims 13 / 6 / 0.8%, review_import_app 10 / 1 / 0.3%. The corpus can't
+# measure the young-domain findings fairly (its legit shops were picked for an old domain: new_domain and
+# short_registration fired on none of them), so those are weak by what honest new shops look like; rare findings
+# are set by what they establish (above).
 FINDING_LEVELS: dict[str, FindingLevel] = {
     # 4 · won't arrive / a shop that may not be real / data theft / unsafe
     **_table(
@@ -238,9 +241,10 @@ def scorer_sure(risk: float | None, confidence: float | None) -> bool:
     that lets the classifier decide without the judge. The confidence is ``|2p - 1|`` scaled by how much of the page
     was measured (:func:`unfret.scoring.score`), so this needs a calibrated risk of 0.75 or more even on a fully
     measured page, and more on a partly measured one; a degraded check (confidence capped at 0.3) is never sure.
-    On the corpus replay, pages above that cut were unreliable in almost every case (the scorer's release notes:
-    "Serious concerns", from risk 0.75 at confidence 0.6, was 100% unreliable). No scorer (peer-to-peer ads,
-    service providers): never sure.
+    On a replay of the labelled corpus, 95% of the pages above that cut were unreliable (574 pages: 298 scam, 247
+    junk, 29 legit), against 54% of all 2,860 scored pages; the scorer's release notes give 100% for "Serious
+    concerns" (risk 0.75 at confidence 0.6). The cut is the judge's own, not tuned on pages. No scorer (peer-to-peer
+    ads, service providers): never sure.
 
     :param risk: The scorer's calibrated risk (0-1), or ``None``.
     :param confidence: Its confidence (0-1), or ``None``.

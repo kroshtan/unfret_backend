@@ -2103,3 +2103,10 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - `charge_note` is absent on a shopper's deep check (no pass): it said "Deep checks are free." under every result.
   Quick checks still say "Quick checks are free."; a page that couldn't be assessed still says no check was used.
   Clients say once, where a check starts, that checks are free.
+
+## Changes (risk levels agree with the findings they name; backwards-compatible)
+
+- `verdict.risk.level` is the level its `because` findings support: the worst of them, one step up when `combined`
+  is set or the `modifier` raised it, one step down when it lowered it (never from level 4). A judged level no longer
+  comes without findings (except level 0), so `risk.explanation` is no longer empty on a judged level 1-4.
+- A "Worth a look" (`concerns`) verdict can now carry level 4 when a level-4 finding fired (was capped at 3).

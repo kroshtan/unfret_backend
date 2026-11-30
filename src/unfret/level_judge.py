@@ -33,7 +33,7 @@ from unfret.llm import UNTRUSTED_NOTICE, get_structured_claims_llm, untrusted
 
 logger = structlog.get_logger("unfret")
 
-PROMPT_VERSION = "level-judge-v2"  # v2: higher is worse (0 none … 4 won't arrive)
+PROMPT_VERSION = "level-judge-v3"  # v3: findings first, the level is theirs; v2: higher is worse
 PAGE_CHARS = 6_000
 MAX_EXAMPLES = 8
 
@@ -61,6 +61,14 @@ cards, cash up front) raises it by one. Recourse does not lower level 4 for card
 Name the reason or positive behind it in "modifier".
 - The classifier's risk is a second opinion from a statistical model trained on older labels ("something wrong" or \
 not); weigh it, don't copy it.
+- The level is a kind of problem, not a degree of worry. It is the level of the most serious reason you list in \
+"used", moved only by "combined" or "modifier". Not convinced a reason matters (a new shop that the rest of the page \
+shows is real)? Leave it out of "used" and take the level of the reasons that remain, 0 when none remain. Never \
+answer a lower level for a reason you keep: level 3 means the product may not work as described, so it needs a \
+level-3 reason, never "a level-4 reason I only half believe".
+- Positives say what the page shows, not who runs the shop: known_brand is the product's maker, not the seller, \
+and shop details (trust_info_present) can be copied; neither shows by itself that a brand-new shop is real.
+- List in "used" every reason the level rests on; "used" is empty only at level 0.
 - Use only the reason types listed; never invent one.
 
 {UNTRUSTED_NOTICE}"""
@@ -74,17 +82,28 @@ class Modifier(BaseModel):
 
 
 class JudgeAnswer(BaseModel):
-    """The level judge's structured answer."""
+    """
+    The level judge's structured answer.
 
-    level: int = Field(ge=0, le=4, description="0 (no concern) to 4 (most serious): higher is worse.")
+    ``used`` comes first and is required: the model names the findings before the level, which is theirs. With it
+    optional the model left it out and answered a bare number, a degree of worry ("level 3" for a brand-new shop on a
+    page the scorer liked) that no finding on the card stood behind.
+    """
+
     used: list[str] = Field(
-        default_factory=list, description="The listed reason types the level rests on, most important first."
+        description="The listed reason types the level rests on, most important first. Empty only for level 0."
     )
     combined: list[str] = Field(
         default_factory=list,
         description="When lower-level problems together moved the level up: those reason types; else empty.",
     )
     modifier: Modifier | None = Field(default=None, description="When protection raised or lowered the level.")
+    level: int = Field(
+        ge=0,
+        le=4,
+        description="0 (no concern) to 4 (most serious): the most serious level among the reasons in used, moved only "
+        "by combined or modifier.",
+    )
     confidence: float = Field(ge=0, le=1, description="How sure you are of the level.")
 
 
@@ -164,45 +183,58 @@ def to_risk(answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: S
     """
     The card's risk from the judge's answer: unknown types dropped, the texts from the catalogue.
 
+    The level agrees with the findings it names (:func:`unfret.levels.supported`): a level 3 resting on a brand-new
+    shop is moved to the level the findings bear out, and a level above 0 that rests on no listed finding is no answer
+    at all (the caller then keeps the band's level, whose reasons are on the card).
+
     :param answer: The judge's answer.
     :param reasons: The reasons it was shown.
     :param positives: The positives it was shown.
     :return: The risk (``source="judge"``).
+    :raises ValueError: When a level above 0 rests on no listed finding.
     """
     titles = {str(r["type"]): str(r["title"]) for r in reasons}
     known = set(titles)
     used = [t for t in dict.fromkeys(answer.used) if t in known]
-    if answer.level == levels.NONE:
+    m = answer.modifier
+    direction = m.direction if m is not None and (m.type in known or m.type in positives) else None
+    combined_types = [t for t in answer.combined if t in known]
+    level = answer.level
+    if level != levels.NONE:
+        if not [t for t in used if t not in levels.NOTES and levels.level_of(t) is not None]:
+            raise ValueError(f"level judge: level {level} rests on no listed finding ({answer.used})")
+        level = levels.supported(level, used, combined=combined_types, modifier=direction)
+        if level != answer.level:
+            logger.info("level_judge_level_moved", answered=answer.level, level=level, used=used)
+    if level == levels.NONE:
         used = []
     because = sorted(
         (levels.LevelReason(type=t, level=levels.level_of(t), title=titles[t]) for t in used),
         key=lambda r: levels.order_key(r.type),
     )
     copy = levels.level_copy()
-    combined_types = [t for t in answer.combined if t in known]
     combined = (
         str(copy["combined"]).format(
             reasons=levels.named([titles[t] for t in combined_types], most=len(combined_types))
         )
-        if combined_types and answer.level != levels.NONE
+        if combined_types and level != levels.NONE
         else None
     )
     modifier: levels.LevelModifier | None = None
-    m = answer.modifier
-    if m is not None and (m.type in known or m.type in positives):
+    if m is not None and direction is not None and level != levels.NONE:
         title = titles.get(m.type) or levels.title_of(m.type)
         modifier = levels.LevelModifier(
             direction=m.direction, type=m.type, text=str(copy[m.direction]).format(reason=title)
         )
-    key = levels.KEYS[answer.level]
+    key = levels.KEYS[level]
     return levels.Risk(
-        level=answer.level,
+        level=level,
         key=key,
         label=str(copy["labels"][key]),
         because=because,
         combined=combined,
         modifier=modifier,
-        explanation=levels.explain(answer.level, because, combined=combined, modifier=modifier),
+        explanation=levels.explain(level, because, combined=combined, modifier=modifier),
         source="judge",
         confidence=round(answer.confidence, 3),
     )

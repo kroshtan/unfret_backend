@@ -24,6 +24,9 @@ env:
     # findings point two or more levels above it; the classifier decides the clear cases. Its spend draws from the
     # free pool like the other LLM calls.
     UNFRET_LEVEL_JUDGE: "true"
+    # Findings' strength (weak signals alone set no level) stays off here until the retrain settles the fallback for
+    # "no supported finding": levels and the judge's prompt as before strengths (unfret.levels.strength_on). Dev: on.
+    UNFRET_FINDING_STRENGTH: "false"
     # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
     # to /donate). The same as dev's.
     UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18

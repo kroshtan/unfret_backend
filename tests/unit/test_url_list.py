@@ -114,3 +114,16 @@ def test_product_links_prefer_product_hints() -> None:
 def test_malformed_links_are_skipped() -> None:
     html = '<a href="http://[broken/x">a</a><a href="/products/blue-mug">b</a>'
     assert url_list.product_links(html, "https://shop.example/") == ["https://shop.example/products/blue-mug"]
+
+
+def test_bare_domains_are_fetched_in_lower_case() -> None:
+    assert url_list.start_urls("Shop-Example.COM") == ["https://shop-example.com/", "http://shop-example.com/"]
+    assert url_list.start_urls("Example.com/Path") == ["https://example.com/Path/", "http://example.com/Path/"]
+    assert url_list.start_urls("https://Example.com/A") == ["https://Example.com/A"]
+
+
+def test_email_entries_are_never_fetched() -> None:
+    assert url_list.is_email("someone@example.com")
+    assert url_list.start_urls("someone@example.com") == []
+    assert not url_list.is_email("example.com")
+    assert not url_list.is_email("https://user@example.com/")

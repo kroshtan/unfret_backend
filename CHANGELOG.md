@@ -44,6 +44,8 @@
 * `evals.hidden_text`: deterministic detection of hidden text (hidden attribute, aria-hidden, inline or simple
   `<style>` hiding, screen-reader classes, same colour as the background) that instructs AI tools, in English and
   Dutch; every page the URL-list import stores is scanned.
+* `make url-list`: an e-mail address on a list is kept in its snapshot but never fetched (status `not-a-site`); a
+  bare domain listed with capitals is fetched in lower case.
 * `make thuiswinkel-list`: the Thuiswinkel Waarborg member list as a dated URL list (stored in the corpus only).
 
 ## [0.16.1](https://github.com/kroshtan/unfret_backend/compare/0.16.0...0.16.1) (2026-11-30)

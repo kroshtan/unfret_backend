@@ -19,6 +19,18 @@
 * /extension's phone section names the Android app too (Google Play, or the APK). The Play app's own pages
   (`?app=play`) don't have this part at all.
 
+### Corpus tooling: leave a source out of training, or remove it completely
+
+* A corpus can list sources (`origin_dataset`) that training and evaluation leave out, with the reason, in
+  `excluded_sources.json`, or name them for one run in `UNFRET_EXCLUDE_SOURCES` (comma-separated).
+  `Corpus.usable()` is the records without them; `make train`, `make levels`, `make eval`, `make accuracy`,
+  `make golden`, the markets and US-market reports read it. The scorer report names the sources left out.
+* `make remove-source ARGS="--dataset D [--list N] [--dry-run]"` removes a source completely: its pages, label
+  records, every per-page row in the corpus's JSONL files (queues, decisions, finding labels, features, eval
+  outcomes), its pins and its URL lists' folders and reports. Retrain afterwards.
+* `make url-list ... collect --pin-test FILE` pins named entries to test besides the seeded sample (recorded as
+  `hold_out.pinned`).
+
 ### Strong and weak findings: weak signals don't set a severe level alone
 
 * Every finding type has a strength as well as a level (`levels.FINDING_LEVELS`, with the reasons for each choice in

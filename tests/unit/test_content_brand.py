@@ -102,3 +102,26 @@ async def test_with_no_brand_field_the_shop_s_own_name_is_the_brand(monkeypatch:
     )
     assert "with no brand field, it is the shop's own name" in content._SYSTEM
     assert features["content.generic_brand"] == 0.9  # the shop domain the header gives counts as quoted
+
+
+async def test_a_corpus_run_without_the_address_still_names_the_shop_domain(monkeypatch: pytest.MonkeyPatch) -> None:
+    from evals.run import shop_domain  # noqa: PLC0415
+
+    assert shop_domain("https://www.acmebricks.example/de-de/product/1?ref=abc") == "acmebricks.example"
+    assert shop_domain(None) == shop_domain("") == ""
+    prompts: list[list[BaseMessage]] = []
+
+    def read(messages: list[BaseMessage]) -> content._Signals:
+        prompts.append(messages)
+        return _answer()
+
+    monkeypatch.setattr(content, "get_structured_llm", lambda schema, **_: RunnableLambda(read))
+    state: Any = {
+        "facts": PageFacts(title="Keyring"),
+        "cleaned_content": TEXT,
+        "page_type": "storefront",
+        "url": "",
+        "shop_domain": "acmebricks.example",
+    }
+    await ContentSkill().run(state)
+    assert "Shop domain: acmebricks.example" in str(prompts[0][1].content)

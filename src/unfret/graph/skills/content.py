@@ -182,9 +182,10 @@ class ContentSkill(Skill):
         # "Brand: unknown" read as an unknown brand: well-known brands' own shops (no brand field) were called generic.
         header = f"Page: {page}\nTitle: {facts.title}\nBrand: {facts.brand or '(no brand field)'}\n"
         host = hostname(state.get("url", ""))
-        if host and page != "private seller's ad on a classifieds marketplace":
+        domain = registrable_domain(host) if host else state.get("shop_domain", "")
+        if domain and page != "private seller's ad on a classifieds marketplace":
             # Only the shop's domain, never the page address: whose shop it is ("bissell.com" sells Bissell).
-            header += f"Shop domain: {registrable_domain(host)}\n"
+            header += f"Shop domain: {domain}\n"
         if facts.price is not None:
             header += f"Price: {facts.price} {facts.currency}\n"
         if settings.content_policy_links and page == "shop's own page" and facts.policy_links:

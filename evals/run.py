@@ -12,7 +12,8 @@ re-scoring a recorded run costs nothing. Reports go to ``<corpus>/reports/``.
 
 Network lookups are off: domain age and VIES would look up today's registry data for pages captured years ago,
 which tells the model whether a scam domain has since died rather than anything about the page, and reverse image
-search is paid per search. URLs are withheld for the same reason unless ``--with-url`` is given. Embeddings are
+search is paid per search. URLs are withheld for the same reason unless ``--with-url`` is given; the content
+read still gets the shop's domain (as in production; never the page address). Embeddings are
 recorded and replayed like LLM responses. Each page's skill features are written next to the report, for training
 the scorer.
 
@@ -45,10 +46,23 @@ from evals.metrics import Outcome, summarise, to_markdown
 from unfret import llm
 from unfret.config import settings
 from unfret.graph import SKILLS, build_graph
+from unfret.net import hostname
+from unfret.price_store import registrable_domain
 
 logger = structlog.get_logger("unfret.evals")
 
 DEFAULT_EXCLUDED = ("reverse_image", "shop_links")
+
+
+def shop_domain(url: str | None) -> str:
+    """
+    The registrable domain of a page's address: what the content read is told in production, without the page.
+
+    :param url: The page's original address.
+    :return: The domain, or ``""`` without one.
+    """
+    host = hostname(url or "")
+    return registrable_domain(host) if host else ""
 
 
 def select(records: list[LabelRecord], limit: int | None) -> list[LabelRecord]:
@@ -113,6 +127,7 @@ async def evaluate(
                         {
                             "page_content": corpus.read_page(record.id),
                             "url": record.origin_url if with_url else "",
+                            "shop_domain": shop_domain(record.origin_url),
                             "flags": [],
                         },
                         config={"callbacks": [usage]},

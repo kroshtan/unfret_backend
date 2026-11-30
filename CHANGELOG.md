@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Detectors that don't know a page's language read "not found" as missing
+
+* On a page in a language a detector's word patterns don't cover (Czech, Danish, Polish, Swedish, Portuguese; for
+  some detectors also Spanish and Italian), its "not found" is now reported as missing
+  (`<skill>.<feature>.not_applicable`, scored at the training mean) instead of "absent": no imprint, no withdrawal
+  right, no protected or irreversible payment method, no low-stock claim, no fees, no long delivery, no return
+  wording, no instruction aimed at an AI. Before, every Czech shop read as having no imprint and no protected payment,
+  which taught the scorer "Czech means scam". A hit still counts, and the matching absence finding ("No company
+  identity found") isn't shown. The languages each feature's patterns know are in `unfret.language.PATTERN_LANGUAGES`;
+  the page's language comes from the stop-word count the domain history used (moved to `unfret.language`). A page
+  whose language doesn't clearly lead is read as before.
+
 ### Evals: AI-only labels where two LLM labellers agree (`llm-agreed`)
 
 * `evals.llm_label agreed --ids FILE --name N --model M1 --model M2` labels a list of pages no person labelled (such

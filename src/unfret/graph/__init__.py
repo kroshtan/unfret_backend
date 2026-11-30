@@ -58,6 +58,7 @@ from unfret.graph.skills.testimonials import TestimonialsSkill
 from unfret.graph.skills.us_identity import UsIdentitySkill
 from unfret.graph.skills.variant_check import VariantCheckSkill
 from unfret.graph.state import P2P_TYPES, PRODUCT_TYPES, SERVICE_TYPES, AnalysisState, PageType
+from unfret.language import mark_uncovered
 
 logger = structlog.get_logger("unfret")
 
@@ -166,7 +167,7 @@ def _isolated(skill: Skill) -> Callable[..., Awaitable[SkillOutput]]:
     async def run(state: AnalysisState, runtime: Runtime[Any]) -> SkillOutput:
         try:
             async with asyncio.timeout(settings.skill_timeout_s):
-                return await skill.run(state)
+                return mark_uncovered(skill.name, await skill.run(state), state.get("cleaned_content", ""))
         except TimeoutError:
             logger.warning("skill_timed_out", skill=skill.name, timeout_s=settings.skill_timeout_s)
         except Exception as exc:

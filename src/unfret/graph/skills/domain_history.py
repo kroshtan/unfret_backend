@@ -51,6 +51,7 @@ from unfret.graph.skills import STOREFRONTS, Observation, Skill, SkillOutput, co
 from unfret.graph.skills.common_crawl import ArchiveBusyError, ArchiveUnreachableError
 from unfret.graph.state import AnalysisState
 from unfret.html_cleaner import strip_to_text
+from unfret.language import STOPWORDS, language
 from unfret.net import fetch_public, hostname
 from unfret.pace import Pace
 
@@ -111,26 +112,8 @@ _PLATFORM_RE = re.compile(
 _WORD_RE = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
 
 
-def _set(words: str) -> frozenset[str]:
-    return frozenset(words.split())
-
-
-# The commonest words of the languages Unfret sees most, to tell which one a page is in.
-_STOPWORDS: dict[str, frozenset[str]] = {
-    "en": _set("the and for with you your our this that are from all have will not can more about"),
-    "nl": _set("de het een van en voor met je jouw onze niet bij ook zijn wordt naar meer dit"),
-    "de": _set("der die das und mit für sie ihr unsere nicht auf ist ein eine den dem zu auch"),
-    "fr": _set("le la les et des pour avec vous votre nos est une du sur pas en au plus"),
-    "es": _set("el la los las y para con su sus nuestro es una del por más en que"),
-    "it": _set("il lo la gli le e per con tuo tuoi nostro è una del della che più"),
-    "pt": _set("o os as e para com seu sua nosso é uma do da que mais em não"),
-    "pl": _set("i w na z do jest się nie że dla oraz jak po od to"),
-    "cs": _set("a v na se je do pro že jako od po s z k to"),
-    "sv": _set("och att det är för med som på en av till inte om din"),
-    "da": _set("og at det er for med som på en af til ikke om din"),
-}
+_STOPWORDS = STOPWORDS
 _ALL_STOPWORDS = frozenset().union(*_STOPWORDS.values())
-_MIN_LANGUAGE_HITS = 8
 _MONTHS = (
     "January",
     "February",
@@ -168,19 +151,6 @@ ARCHIVE_NAMES = {
 }
 __all__ = ["ArchiveBusyError", "ArchiveUnreachableError"]
 logger = structlog.get_logger("unfret")
-
-
-def language(text: str) -> str:
-    """
-    The language a text is in, by counting the commonest words of each language.
-
-    :param text: Plain text.
-    :return: An ISO 639-1 code, or ``""`` when no language clearly leads.
-    """
-    words = Counter(w.lower() for w in _WORD_RE.findall(text[:_TEXT_CHARS]))
-    hits = sorted(((sum(words[w] for w in stop), code) for code, stop in _STOPWORDS.items()), reverse=True)
-    (best, code), (second, _) = hits[0], hits[1]
-    return code if best >= _MIN_LANGUAGE_HITS and best >= 1.5 * second else ""
 
 
 def top_words(text: str, n: int = _TOP_WORDS) -> list[str]:

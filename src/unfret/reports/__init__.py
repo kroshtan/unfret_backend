@@ -169,7 +169,7 @@ def check_token(
     try:
         payload = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode()
         owner, score, digest, text, expires = payload.split("|")
-        valid = hmac.compare_digest(mac, _mac(secret, payload))
+        valid = hmac.compare_digest(mac.encode(), _mac(secret, payload).encode())
         fresh = int(expires) >= (time.time() if now is None else now)
     except ValueError:
         valid = fresh = False

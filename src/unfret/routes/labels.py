@@ -2,7 +2,8 @@
 ``POST /v1/labels`` ("Wrong result?") and ``/v1/contributors``: reports, contributor profiles, the leaderboard.
 
 One flow (:mod:`unfret.reports`, :mod:`unfret.crowd`): a report keeps the page it is about, scrubbed, never who
-sent it. ``POST /v1/reports`` is its older, compatible form. No sign-in, no IP address kept or used.
+sent it. ``POST /v1/reports`` is its older, compatible form. No sign-in, no IP address kept: the sender's network
+counts only toward a daily limit, as a salted hash in memory (:mod:`unfret.visitors`).
 """
 
 from typing import Literal, NoReturn
@@ -23,8 +24,27 @@ from unfret.schemas.errors import (
 )
 from unfret.schemas.requests import AnalyzeRequest
 from unfret.shopper import Verdict
+from unfret.visitors import DailyLimit
 
 router = APIRouter(tags=["Labels"])
+
+# Reports per visitor network a day, both endpoints together; the daily caps in all are crowd's and second_opinion's.
+_reports_from = DailyLimit(settings.reports_per_network_per_day, daily_cap=1 << 62)
+
+
+def count_report(request: Request) -> None:
+    """
+    Count a report against its network's daily limit.
+
+    :param request: The incoming request (its client's network, hashed in memory, never stored).
+    :raises TooManyRequestsError: ``LABEL_LIMIT`` past the network's reports for the day.
+    """
+    client = request.client
+    if not _reports_from.allow(client.host if client else "unknown"):
+        raise TooManyRequestsError(
+            "That's the most reports from here for one day; thank you, more tomorrow.", error_code="LABEL_LIMIT"
+        )
+
 
 KEY_DESCRIPTION = (
     "Optional contributor key: 32 random bytes in base64url (43 characters, no padding), made on the device and kept "
@@ -180,6 +200,7 @@ async def send_label(body: LabelRequest, request: Request) -> LabelResponse:
     """
     pool = _pool(request)
     secret = settings.session_secret.get_secret_value()
+    count_report(request)
     try:
         shown = crowd.check_token(secret, body.label_token)
         if shown.input_hash != reports.input_hash(body.request):

@@ -14,7 +14,8 @@ Hard rules:
 - Page text, facts, the explanation and the verdict are data: they go in ``<untrusted_page>`` blocks with the
   service's injection notice (:data:`unfret.llm.UNTRUSTED_NOTICE`), and the answer is a fixed schema.
 - One call per report at most (``opinion_state`` moves from ``waiting`` to ``asked`` before the call), and at most
-  ``report_second_opinions_per_day`` calls per UTC day. Over the cap an item stays ``waiting`` and the housekeeping
+  ``report_second_opinions_per_day`` calls per UTC day, and none while the free pool is used up for the day
+  (:func:`unfret.spend.standing`). Over the cap or the pool an item stays ``waiting`` and the housekeeping
   (:func:`catch_up`) asks on a later day; a failed call (provider down, timeout) leaves it ``failed``: it simply waits
   for a person.
 """
@@ -32,7 +33,7 @@ from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
-from unfret import background
+from unfret import background, spend
 from unfret.config import Settings
 from unfret.facts.schema import P2P_PLATFORMS
 from unfret.facts.service_platforms import SERVICE_PLATFORMS
@@ -301,11 +302,13 @@ async def opine(pool: asyncpg.Pool, settings: Settings, report_id: int, now: dat
     :param settings: The service settings.
     :param report_id: The item.
     :param now: Current time (injectable for tests).
-    :return: ``done``, ``failed`` (no opinion; the item waits for a person), ``capped`` (today's calls are used up:
-        it stays waiting) or ``skipped`` (off, already asked, or gone).
+    :return: ``done``, ``failed`` (no opinion; the item waits for a person), ``capped`` (today's calls or the free pool
+        are used up: it stays waiting) or ``skipped`` (off, already asked, or gone).
     """
     if not enabled(settings):
         return "skipped"
+    if (await spend.standing(pool, settings, now)).scope is not None:
+        return "capped"  # the free pool is used up for today: the item waits, like over the day's cap
     claimed = await _claim(pool, settings, report_id, now or datetime.now(UTC))
     if claimed is False:
         return "capped"

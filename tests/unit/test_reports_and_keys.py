@@ -97,6 +97,14 @@ def test_report_tokens_bind_account_input_and_result() -> None:
         reports.check_token("other-secret", token, account="acct", body=BODY, explanation="Fine.", now=1050)
 
 
+def test_a_report_token_with_a_non_ascii_mac_is_refused_not_an_error() -> None:
+    token = reports.issue_token("s", "acct", BODY, score=80, explanation="Fine.", ttl_s=60, now=1000)
+    assert token is not None
+    forged = token.partition(".")[0] + ".é"
+    with pytest.raises(reports.ReportError):
+        reports.check_token("s", forged, account="acct", body=BODY, explanation="Fine.", now=1050)
+
+
 def test_no_token_without_a_score_or_a_secret() -> None:
     assert reports.issue_token("s", "a", BODY, score=-1, explanation="", ttl_s=60) is None
     assert reports.issue_token("", "a", BODY, score=50, explanation="", ttl_s=60) is None

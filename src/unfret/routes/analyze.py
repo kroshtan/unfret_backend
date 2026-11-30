@@ -192,7 +192,7 @@ async def _fetch_if_url_only(
     """
     if not body.url_only:
         return body
-    if (wait := _fetch_rate.retry_after(account or _ip(request))) is not None:
+    if (wait := _per_account_and_network(_fetch_rate, request, account)) is not None:
         raise TooManyRequestsError(
             "Too many links checked in a minute; wait a moment.", metadata={"retry_after_s": max(1, int(wait) + 1)}
         )
@@ -200,6 +200,10 @@ async def _fetch_if_url_only(
         page = await page_fetch.fetch_page(body.url.strip())
     except page_fetch.PageUnreadableError as exc:
         logger.info("analysis_page_unreadable", reason=exc.reason)
+        if body.tier == "deep":  # "No check was used": give the network (or the pass) its deep check back
+            _free_deep_rate.release(_ip(request))
+            if (legacy := getattr(request.state, "legacy_pass", None)) is not None and body.proof_of_work is None:
+                _legacy_pass_rate.release(legacy)
         raise UnreadablePageError(f"{exc.detail} No check was used.", error_code=exc.reason) from exc
     state["page_content"] = page.html
     if page.url == body.url.strip():
@@ -209,15 +213,37 @@ async def _fetch_if_url_only(
     return body.model_copy(update={"url": page.url})
 
 
+def _per_account_and_network(rate: RateLimit, request: Request, account: str | None) -> float | None:
+    """
+    Count a request against the account's limit and its network's, or say how long to wait.
+
+    The network always counts too: a new wallet's session costs nothing, so the account alone bounds nothing. A refused
+    request counts against neither.
+
+    :param rate: The limit.
+    :param request: The FastAPI request (its client's network).
+    :param account: The account, or ``None``.
+    :return: Seconds until another request is allowed, or ``None`` if this one is (and was counted).
+    """
+    keys = [_ip(request)] if account is None else [account, _ip(request)]
+    waits = [wait for key in keys if (wait := rate.waiting(key)) is not None]
+    if waits:
+        return max(waits)
+    for key in keys:
+        rate.retry_after(key)
+    return None
+
+
 def _caller(request: Request, body: AnalyzeRequest, account: str | None) -> str | None:
     """
     Whom the check is for: a quick check keeps its account (its report token); a deep check is a free one.
 
     A deep check is always a shopper's free one, tied to nothing.
 
-    An older store client sends its pass with a deep check instead of a proof of work: the pass stands in for the
-    proof of work, a few an hour (:func:`_free_gate`), and isn't used otherwise. Bought checks are the B2B service's
-    (``/v1/check``); the engine charges nothing.
+    An older store client sends its pass with a deep check instead of a proof of work: the pass (``ufk_…``, account
+    ``key:<id>``) stands in for the proof of work, a few an hour (:func:`_free_gate`), and isn't used otherwise. A
+    wallet's session doesn't: anyone can sign in with a new wallet, so its deep check needs a proof of work too.
+    Bought checks are the B2B service's (``/v1/check``); the engine charges nothing.
 
     :param request: The FastAPI request.
     :param body: The request body.
@@ -226,7 +252,8 @@ def _caller(request: Request, body: AnalyzeRequest, account: str | None) -> str 
     """
     if body.tier == "quick" or account is None:
         return account
-    request.state.legacy_pass = account
+    if account.startswith("key:"):  # only a pass stands in for the proof of work; a wallet's session never does
+        request.state.legacy_pass = account
     return None
 
 
@@ -291,7 +318,7 @@ def _quick_limit(request: Request, body: AnalyzeRequest, account: str | None) ->
     :param account: The account, or ``None``.
     :raises TooManyRequestsError: If the account (or network) ran too many quick checks in the last minute.
     """
-    if body.tier == "quick" and (wait := _quick_rate.retry_after(account or _ip(request))) is not None:
+    if body.tier == "quick" and (wait := _per_account_and_network(_quick_rate, request, account)) is not None:
         raise TooManyRequestsError(
             "Too many quick checks in a minute; wait a moment.", metadata={"retry_after_s": max(1, int(wait) + 1)}
         )

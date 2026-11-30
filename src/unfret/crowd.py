@@ -142,7 +142,11 @@ def check_token(secret: str, token: str, now: float | None = None) -> Shown:
     try:
         payload = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode()
         version, digest, tier, score, level, shown, expires = payload.split("|")
-        valid = bool(secret) and version == TOKEN_VERSION and hmac.compare_digest(mac, _mac(secret, payload))
+        valid = (
+            bool(secret)
+            and version == TOKEN_VERSION
+            and hmac.compare_digest(mac.encode(), _mac(secret, payload).encode())
+        )
         fresh = int(expires) >= (time.time() if now is None else now)
     except ValueError:
         valid = fresh = False

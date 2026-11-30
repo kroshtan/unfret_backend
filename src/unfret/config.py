@@ -285,6 +285,9 @@ class Settings(BaseSettings):
     report_second_opinion_model: str = "qwen3.5-397b-a17b"
     report_second_opinions_per_day: int = Field(default=200, ge=0)
     report_second_opinion_timeout_s: float = Field(default=120.0, gt=0)
+    # Reports ("Wrong result?", both endpoints) per visitor network a day (in memory, salted hashes, never stored), so
+    # one network can't use up the day's anonymous reports or second opinions on its own.
+    reports_per_network_per_day: int = Field(default=30, ge=0)
 
     # Shared results ("Share this result", POST /v1/shares). A result's share_token can be used for
     # share_token_ttl_s after the check; a shared result stays up share_days. At most shares_per_visitor_per_day per

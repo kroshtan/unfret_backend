@@ -133,12 +133,12 @@ def train(corpus: Corpus, *, features_path: Any, min_level_labels: int, dry_run:
     :return: The report.
     :raises SystemExit: With too few level labels and not a dry run.
     """
-    labelled = [r for r in corpus.labels().values() if is_product(r) and level_bounds(r) is not None]
+    labelled = [r for r in corpus.usable().values() if is_product(r) and level_bounds(r) is not None]
     with_level = [r for r in labelled if confirmed_level(r) is not None]
     report: dict[str, Any] = {
         "level_labels": len(with_level),
         "levels": dict(Counter(str(confirmed_level(r)) for r in with_level)),
-        "unconfirmed_proposals": sum(1 for r in corpus.labels().values() if is_product(r) and proposal(r)),
+        "unconfirmed_proposals": sum(1 for r in corpus.usable().values() if is_product(r) and proposal(r)),
         "thresholds": {},
     }
     split = [r for r in labelled if r.split == "train"]

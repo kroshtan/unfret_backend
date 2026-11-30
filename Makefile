@@ -1,4 +1,4 @@
-.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
+.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list remove-source balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
 .DEFAULT_GOAL := help
 
 TEST_DB_CONTAINER = unfret-test-postgres
@@ -61,6 +61,9 @@ eu-shops:  ## Add legitimate EU shops to the corpus, fetched live (robots.txt re
 
 url-list:  ## A dated URL list with one label: ARGS="snapshot --name N --from FILE" (new entries go to test), then ARGS="collect --name N --prefix P --dataset D --level-bound 0-3 --hold-out 50" (live, else archived; robots.txt respected)
 	uv run python -m evals.sources.url_list $(ARGS)
+
+remove-source:  ## Remove a source from the corpus completely (pages, labels, per-page rows, URL lists): ARGS="--dataset D [--list N] [--dry-run]"; retrain after
+	uv run python -m evals.remove_source $(ARGS)
 
 thuiswinkel-list:  ## Read the Thuiswinkel Waarborg member list into the corpus as a dated URL list (raw/url_lists/; robots.txt respected)
 	uv run python -m evals.sources.thuiswinkel

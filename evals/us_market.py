@@ -103,7 +103,7 @@ async def main_async(args: argparse.Namespace) -> None:
     old = load_features(path)
     labelled = [
         r
-        for r in corpus.labels().values()
+        for r in corpus.usable().values()
         if is_product(r) and r.label and r.split in {"train", "test"} and r.id in old
     ]
     results = await asyncio.gather(*(recompute(corpus, r, old[r.id]) for r in labelled))

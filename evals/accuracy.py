@@ -605,7 +605,7 @@ def main() -> None:
         return
 
     corpus = Corpus()
-    all_records = corpus.labels()
+    all_records = corpus.usable()
     records = {r.id: r for r in all_records.values() if r.label}
     unlabelled = len(all_records) - len(records)
     for r in records.values():

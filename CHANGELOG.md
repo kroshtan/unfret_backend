@@ -13,6 +13,35 @@
   2026-11-30, for legit examples outside the scam-heavy sources), `evals.train --no-llm-agreed` leaves it out, and the
   level classifier treats its level as an unconfirmed proposal (the page keeps its bound).
 
+### Phones get the right way in: Google Play on Android, the link checker on iPhone
+
+* On Android the home page's main button is **Get it on Google Play** (the app's listing,
+  `play_store_url`), with "No Google Play? Download the app from Unfret" (`/android#download`, the APK) one line
+  below, and in Firefox for Android the Firefox add-on there too. It used to offer "Add to Chrome", which Chrome on
+  Android can't install.
+* On an iPhone or iPad (an iPad asking for desktop pages as a Mac included) there's no app and no add-on: the link
+  checker is the only button, with a line to the extension for a computer.
+* Computers are unchanged: Chrome's store for Chrome, Edge, Brave and Opera, Firefox Add-ons for Firefox, the link
+  checker first in a narrow window.
+* Detected in the browser only (`install-button.js`): User-Agent Client Hints' low-entropy platform and mobile flag
+  where the browser has them (so Chrome on Android asking for desktop pages still counts as Android), the
+  User-Agent otherwise. Nothing is asked for or sent. Without JavaScript the page lists every way: Chrome, Firefox,
+  Google Play and the APK.
+* /extension's phone section names the Android app too (Google Play, or the APK). The Play app's own pages
+  (`?app=play`) don't have this part at all.
+
+### Corpus tooling: leave a source out of training, or remove it completely
+
+* A corpus can list sources (`origin_dataset`) that training and evaluation leave out, with the reason, in
+  `excluded_sources.json`, or name them for one run in `UNFRET_EXCLUDE_SOURCES` (comma-separated).
+  `Corpus.usable()` is the records without them; `make train`, `make levels`, `make eval`, `make accuracy`,
+  `make golden`, the markets and US-market reports read it. The scorer report names the sources left out.
+* `make remove-source ARGS="--dataset D [--list N] [--dry-run]"` removes a source completely: its pages, label
+  records, every per-page row in the corpus's JSONL files (queues, decisions, finding labels, features, eval
+  outcomes), its pins and its URL lists' folders and reports. Retrain afterwards.
+* `make url-list ... collect --pin-test FILE` pins named entries to test besides the seeded sample (recorded as
+  `hold_out.pinned`).
+
 ### Strong and weak findings: weak signals don't set a severe level alone
 
 * Every finding type has a strength as well as a level (`levels.FINDING_LEVELS`, with the reasons for each choice in

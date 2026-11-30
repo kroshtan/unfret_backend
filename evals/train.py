@@ -654,8 +654,10 @@ def to_markdown(report: dict[str, Any]) -> str:
     :return: Markdown.
     """
     lines = [f"# Unfret scorer {report['stamp']}", "", f"Features: `{report['features_file']}`", ""]
+    if report.get("excluded_sources"):
+        lines += [f"Sources left out: {', '.join(f'`{s}`' for s in report['excluded_sources'])}", ""]
     if "llm_agreed_labels" in report:
-        lines[-1:] = ["", f"Labels two LLM labellers agreed on (llm-agreed): {report['llm_agreed_labels']}", ""]
+        lines += [f"Labels two LLM labellers agreed on (llm-agreed): {report['llm_agreed_labels']}", ""]
     lines += [
         "| model | AUC | AUC marketplace | AUC storefront | F1 <30 | F1 <40 | F1 <50 | Brier |",
         "|---" * 8 + "|",
@@ -726,7 +728,7 @@ def main() -> None:
         for record_id, row in load_features(extra).items():
             if record_id in features:
                 features[record_id] = {**features[record_id], **row}
-    labelled = [r for r in corpus.labels().values() if is_product(r) and r.label and r.split in {"train", "test"}]
+    labelled = [r for r in corpus.usable().values() if is_product(r) and r.label and r.split in {"train", "test"}]
     llm_agreed = sum(r.label_source == LLM_AGREED for r in labelled)
     if not args.llm_agreed:
         labelled = [r for r in labelled if r.label_source != LLM_AGREED]
@@ -750,6 +752,7 @@ def main() -> None:
     report: dict[str, Any] = {
         "stamp": stamp,
         "features_file": path.name,
+        "excluded_sources": sorted(corpus.excluded_sources()),
         "llm_agreed_labels": llm_agreed if args.llm_agreed else f"left out ({llm_agreed})",
         "variants": {},
     }

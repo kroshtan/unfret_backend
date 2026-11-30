@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from evals import candidates as cand
 from evals import llm_label as ll
-from evals.corpus import Corpus, LabelRecord, QueueItem, is_llm
+from evals.corpus import Corpus, LabelRecord, QueueItem, confirmed_level, is_llm, level_bounds, proposal
 
 
 def _corpus(tmp_path: Path, n: int = 6) -> Corpus:
@@ -443,3 +443,71 @@ def test_pages_without_a_second_opinion_fall_back_to_confidence(tmp_path: Path) 
     items = ll.build_review_queue(corpus, unsure=0.7, audit=0, stats=stats)
     assert [(i.id, i.reason.split(":")[0]) for i in items] == [("p0", ll.DISAGREE), ("p1", ll.UNSURE)]
     assert stats["no_second_opinion"] == 2 and stats["unsure_without_second_opinion"] == 1
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "bound", "outcome"),
+    [
+        (0, 0, (0, 3), "agreed"),
+        (2, 3, (0, 3), "agreed"),
+        (1, 3, (0, 3), "disagreed"),  # same legacy label, two levels apart
+        (0, 1, (0, 3), "disagreed"),  # legit against junk
+        (3, 4, (0, 3), "flagged"),
+        (4, None, (0, 3), "flagged"),  # the second model isn't asked
+        (4, 4, (0, 4), "agreed"),
+    ],
+)
+def test_agreement_needs_the_same_label_levels_one_apart_and_the_bound(
+    first: int, second: int | None, bound: tuple[int, int], outcome: str
+) -> None:
+    assert ll.agreement(first, second, bound) == outcome
+
+
+def _bound_corpus(tmp_path: Path, n: int) -> Corpus:
+    corpus = _corpus(tmp_path, n)
+    corpus.update(r.model_copy(update={"level_bound": (0, 3), "split_pin": "train"}) for r in corpus.labels().values())
+    return corpus
+
+
+def test_agreed_labels_only_where_both_models_agree_and_flags_level_4(tmp_path: Path) -> None:
+    corpus = _bound_corpus(tmp_path, 6)
+    human = corpus.labels()["p5"].model_copy(update={"label": "legit", "label_source": "human"})
+    corpus.update([human])
+    first = _second_labeller(corpus, {"p0": 0, "p1": 2, "p2": 0, "p3": 4, "p4": 3, "p5": 0})
+    first.model, first.reasoning = "deepseek-v4.1-flash-1017", ""
+    second = _second_labeller(corpus, {"p0": 0, "p1": 3, "p2": 1, "p3": 0, "p4": 4, "p5": 0})
+    ids = tmp_path / "ids.txt"
+    ids.write_text("p0\np1\np2\np3\np4\np5\n")
+    report = asyncio.run(ll.agreed(corpus, first, second, ll.read_ids(ids), "trust-marks"))
+    assert report["outcomes"] == {"agreed": 2, "disagreed": 1, "flagged": 2}
+    assert report["labels"] == {"legit": 1, "junk": 1} and report["flagged"] == ["p3", "p4"]
+    fake = second.structured
+    assert isinstance(fake, _FakeStructured)
+    assert sorted(fake.asked) == ["p0", "p1", "p2", "p4"]  # not p3 (first said 4), not the human page
+    labels = corpus.labels()
+    assert labels["p0"].label == "legit" and labels["p0"].label_source == "llm-agreed" and labels["p0"].level == 0
+    assert labels["p1"].label == "junk" and labels["p1"].level == 2 and labels["p1"].level_bound == (0, 3)
+    assert labels["p2"].label is None and labels["p3"].label is None and labels["p4"].label is None
+    assert labels["p5"].label_source == "human"
+    # The level stays a proposal: the level classifier sees only the page's bound.
+    assert proposal(labels["p1"]) and confirmed_level(labels["p1"]) is None and level_bounds(labels["p1"]) == (0, 3)
+    stored = {r["id"]: r for r in ll.read_jsonl(tmp_path / ll.AGREED)}
+    assert stored["p1"]["first"]["level"] == 2 and stored["p1"]["second"]["level"] == 3
+    assert stored["p3"]["outcome"] == "flagged" and stored["p3"]["second"] is None
+    # A re-run replays from the ledger (no new calls) and decides the same.
+    calls = len(ll.read_jsonl(tmp_path / ll.CALLS))
+    again = asyncio.run(ll.agreed(corpus, first, second, ll.read_ids(ids), "trust-marks"))
+    assert again["outcomes"] == report["outcomes"] and len(ll.read_jsonl(tmp_path / ll.CALLS)) == calls
+
+
+def test_an_agreed_label_is_withdrawn_when_the_models_no_longer_agree(tmp_path: Path) -> None:
+    corpus = _bound_corpus(tmp_path, 1)
+    first = _second_labeller(corpus, {"p0": 0})
+    first.model = "deepseek-v4.1-flash-1017"
+    asyncio.run(ll.agreed(corpus, first, _second_labeller(corpus, {"p0": 0}), ["p0"], "a"))
+    assert corpus.labels()["p0"].label_source == "llm-agreed"
+    other = _second_labeller(corpus, {"p0": 2})
+    other.model = "qwen3.5-397b-a17b"
+    asyncio.run(ll.agreed(corpus, first, other, ["p0"], "b"))
+    record = corpus.labels()["p0"]
+    assert record.label is None and record.level is None and record.level_bound == (0, 3)

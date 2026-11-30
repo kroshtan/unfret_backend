@@ -36,7 +36,17 @@ Three commands:
    opinion is never a training label, it only decides what Floris reviews. Resumable: pages that already have a
    second opinion from that model and prompt are skipped; the least sure first proposals go first, so a run the
    budget stops early still covers the pages that matter most.
-4. ``review-queue``: rebuild that review queue only. Once second opinions exist, the queue is by **disagreement**
+4. ``agreed --ids FILE --name N --model M1 --model M2``: AI-only labels for a list of pages no person labelled (e.g.
+   a trust-mark list's pages, which carry only a ``level_bound``). Both models label each page with the same level
+   prompt; the label is kept only where they **agree**: the same legacy label (legit for level 0, junk for 1-3,
+   scam for 4) and levels at most one apart. A level outside the page's bound (a 4 on a "likely to arrive" page)
+   **flags** the page for a person and labels nothing (the second model isn't asked when the first already did).
+   Agreed pages get ``label_source`` and ``level_source`` ``llm-agreed`` (:data:`evals.corpus.LLM_AGREED`), the
+   first model's level and the legacy label from it: the binary scorer trains on them (``evals.train
+   --no-llm-agreed`` leaves them out), the level classifier treats the level as a proposal (the page keeps its
+   bound). Every outcome, with both answers, goes to ``llm_agreed.jsonl``; counts and the flagged pages to
+   ``reports/llm-label/agreed-<name>.json``. Pages with a label from another source are never asked.
+5. ``review-queue``: rebuild that review queue only. Once second opinions exist, the queue is by **disagreement**
    (``--by auto``, the default): the pages where the two models give different levels, the biggest level gap
    first, then the most finding verdicts the models disagree on, plus a seeded random ``--audit`` share of the pages
    where they agree (blind). ``--by confidence`` keeps the older queue (the first model's confidence).
@@ -78,6 +88,7 @@ from pydantic import BaseModel, Field
 from evals.candidates import DECISIONS, FINDING_LABELS, QUEUE, is_new, label_rows, notes_of, read_queue
 from evals.corpus import (
     LEGACY_LEVELS,
+    LLM_AGREED,
     LLM_SOURCE,
     Corpus,
     LabelRecord,
@@ -101,6 +112,7 @@ CALLS = REPORTS / "calls.jsonl"
 LLM_LABELS = "llm_labels.jsonl"
 SECOND_OPINIONS = "llm_second_opinions.jsonl"  # a second model's answer on pages with a proposal; never a label
 REVIEW_QUEUE = "llm_review_queue.jsonl"
+AGREED = "llm_agreed.jsonl"  # the agreed command's outcomes: both answers per page, agreed or not
 TEST_SET = "deep_test_set.json"
 TEST_SEED = "unfret-deep-test-2026"
 AUDIT_SEED = "unfret-llm-audit-2026"
@@ -1310,6 +1322,107 @@ async def second_opinion(corpus: Corpus, labeller: Labeller, pages: int | None =
     }
 
 
+def agreement(first: int, second: int | None, bound: tuple[int, int]) -> str:
+    """
+    What two level answers decide for a page: ``agreed``, ``disagreed`` or ``flagged``.
+
+    :param first: The first model's level.
+    :param second: The second model's level (``None``: not asked, because the first was out of bounds).
+    :param bound: The levels the page's source allows (``(0, 4)`` without a bound).
+    :return: ``flagged`` when either level falls outside the bound (a person looks; no label), ``agreed`` when both
+        give the same legacy label and levels at most one apart, else ``disagreed``.
+    """
+    low, high = bound
+    if any(level is not None and not low <= level <= high for level in (first, second)):
+        return "flagged"
+    if second is not None and legacy_label(first) == legacy_label(second) and abs(first - second) <= 1:
+        return "agreed"
+    return "disagreed"
+
+
+def read_ids(path: Path) -> list[str]:
+    """Page ids from a file: a JSON object with ``ids``, or one id per line."""
+    text = path.read_text()
+    if text.lstrip().startswith("{"):
+        return [str(i) for i in json.loads(text)["ids"]]
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+async def agreed(corpus: Corpus, first: Labeller, second: Labeller, ids: list[str], name: str) -> dict[str, Any]:
+    """
+    Label pages no person labelled with two models and keep the label only where they agree (``llm-agreed``).
+
+    :param corpus: The corpus.
+    :param first: The first model (whose level is stored).
+    :param second: The second model.
+    :param ids: The pages.
+    :param name: The batch's name, recorded per page and naming the report.
+    :return: The report: counts by outcome, the label and level split of the agreed pages, cost, flagged pages.
+    """
+    known = corpus.labels()
+    records = [known[i] for i in dict.fromkeys(ids) if i in known and known[i].label_source in (None, LLM_AGREED)]
+    rows = label_rows(corpus)
+    rows = {r.id: rows.get(r.id, {"findings": [], "new_findings": []}) for r in records} | rows
+    bounds = {r.id: r.level_bound or (0, 4) for r in records}
+    answered = await first.label_all(records, rows)
+    firsts = {c["id"]: (c, level) for c in answered if (level := level_of(c["answer"])) is not None}
+    ask = [r for r in records if r.id in firsts and agreement(firsts[r.id][1], None, bounds[r.id]) != "flagged"]
+    asked = {r.id for r in ask}
+    second.spent = spent(corpus)  # the first model's calls are in the same ledger
+    seconds = {c["id"]: c for c in await second.label_all(ask, rows) if level_of(c["answer"]) is not None}
+    lines: list[dict[str, Any]] = []
+    updates: list[LabelRecord] = []
+    for record in records:
+        if record.id not in firsts:
+            continue
+        one, level = firsts[record.id]
+        two = seconds.get(record.id)
+        if two is None and record.id in asked:
+            continue  # the second model wasn't answered (failed, or the budget): a re-run asks it again
+        other = level_of(two["answer"]) if two else None
+        outcome = agreement(level, other, bounds[record.id])
+        found = rows[record.id].get("new_findings", [])
+        lines.append(
+            {
+                "id": record.id,
+                "batch": name,
+                "outcome": outcome,
+                **({"label": legacy_label(level), "level": level} if outcome == "agreed" else {}),
+                "level_bound": list(bounds[record.id]),
+                "first": answer_record(one, found),
+                "second": answer_record(two, found) if two else None,
+                "labelled_at": now_iso(),
+            }
+        )
+        if outcome == "agreed":
+            confidence = min(one["answer"]["confidence"], two["answer"]["confidence"]) if two else 0.0
+            update = {"label": legacy_label(level), "level": level, "confidence": confidence}
+            updates.append(record.model_copy(update=update | {"label_source": LLM_AGREED, "level_source": LLM_AGREED}))
+        elif record.label_source == LLM_AGREED:  # an earlier agreement that no longer holds
+            update = {"label": None, "label_source": None, "level": None, "level_source": None, "confidence": 0.0}
+            updates.append(record.model_copy(update=update))
+    corpus.update(updates)
+    append_jsonl(corpus.root / AGREED, lines)
+    kept = [r for r in lines if r["outcome"] == "agreed"]
+    calls = [*(c for c, _ in firsts.values()), *seconds.values()]
+    report = {
+        "batch": name,
+        "models": [first.name, second.name],
+        "prompt_version": first.prompt,
+        "pages": len(records),
+        "decided": len(lines),
+        "not_answered": len(records) - len(lines),
+        "outcomes": dict(Counter(r["outcome"] for r in lines)),
+        "labels": dict(Counter(r["label"] for r in kept)),
+        "levels": dict(sorted(Counter(str(r["level"]) for r in kept).items())),
+        "cost_eur": round(sum(c["cost_eur"] for c in calls), 4),
+        "ledger_eur": round(float(spent(corpus)), 2),
+        "flagged": sorted(r["id"] for r in lines if r["outcome"] == "flagged"),
+    }
+    dump_json(corpus.root / REPORTS / f"agreed-{name}.json", report)
+    return report
+
+
 def stored_pair_agreement(corpus: Corpus, model: str | None = None) -> dict[str, Any]:
     """
     :func:`pair_agreement` on the stored first proposals and second opinions (no calls).
@@ -1327,11 +1440,11 @@ def stored_pair_agreement(corpus: Corpus, model: str | None = None) -> dict[str,
     return {"first_model": names, "second_model": chosen} | pair_agreement(human_decisions(corpus), first, second)
 
 
-def main() -> None:  # noqa: C901, PLR0915 - one entry point, four commands
+def main() -> None:  # noqa: C901, PLR0912, PLR0915 - one entry point, five commands
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "label", "second-opinion"):
+    for name in ("validate", "label", "second-opinion", "agreed"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--model", action="append", required=name != "validate", help="repeat to compare (validate)")
         cmd.add_argument("--reasoning", action="append", default=None, help="reasoning effort per model ('' default)")
@@ -1343,6 +1456,9 @@ def main() -> None:  # noqa: C901, PLR0915 - one entry point, four commands
     lab.add_argument("--test-size", type=int, default=150)
     lab.add_argument("--source", default=None, help="the label source (default llm:<model>:<prompt>)")
     lab.add_argument("--relevel", action="store_true", help="also give the older prompts' LLM labels a level")
+    agr = sub.choices["agreed"]
+    agr.add_argument("--ids", type=Path, required=True, help='the pages: {"ids": [...]} or one id per line')
+    agr.add_argument("--name", required=True, help="the batch's name (its records and report)")
     sec = sub.choices["second-opinion"]
     sec.add_argument("--pages", type=int, default=None, help="at most this many pages (default: all left)")
     for cmd in (lab, sec, sub.add_parser("review-queue")):
@@ -1385,6 +1501,12 @@ def main() -> None:  # noqa: C901, PLR0915 - one entry point, four commands
         print(f"ledger total: €{spent(corpus):.2f}")  # noqa: T201 - command-line report
         return
     labeller = labellers[0]
+    if args.command == "agreed":
+        if len(labellers) != 2 or args.prompt not in LEVEL_PROMPTS:
+            parser.error("agreed needs two --model and a level prompt")
+        report = asyncio.run(agreed(corpus, labellers[0], labellers[1], read_ids(args.ids), args.name))
+        print(json.dumps({k: v for k, v in report.items() if k != "flagged"}, indent=1))  # noqa: T201
+        return
     if args.command == "second-opinion":
         if args.prompt not in LEVEL_PROMPTS:
             parser.error("--prompt must be a level prompt: the first proposals are levels")

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Evals: AI-only labels where two LLM labellers agree (`llm-agreed`)
+
+* `evals.llm_label agreed --ids FILE --name N --model M1 --model M2` labels a list of pages no person labelled (such
+  as a trust-mark list's pages, which carry only a level bound) with two models and the same level prompt, and keeps
+  the label only where both give the same legacy label (legit vs junk) and levels at most one apart. A level outside
+  the page's bound (a 4 on a "likely to arrive" page) flags the page for a person and labels nothing. Both answers and
+  the outcome go to `llm_agreed.jsonl` in the corpus.
+* The new label source `llm-agreed` is apart from human labels: the binary scorer trains on it by default (Floris,
+  2026-11-30, for legit examples outside the scam-heavy sources), `evals.train --no-llm-agreed` leaves it out, and the
+  level classifier treats its level as an unconfirmed proposal (the page keeps its bound).
+
 ### Strong and weak findings: weak signals don't set a severe level alone
 
 * Every finding type has a strength as well as a level (`levels.FINDING_LEVELS`, with the reasons for each choice in

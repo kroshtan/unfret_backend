@@ -69,7 +69,7 @@ async def test_judge_asks_the_claims_model(monkeypatch: pytest.MonkeyPatch) -> N
         async def ainvoke(self, messages: list[Any]) -> dict[str, Any]:
             assert "overall risk level" in messages[0].content
             return {
-                "parsed": level_judge.JudgeAnswer(level=2, used=["claim_contradicted"], confidence=0.9),
+                "parsed": level_judge.JudgeAnswer(level=3, used=["claim_contradicted"], confidence=0.9),
                 "raw": None,
             }
 
@@ -78,7 +78,7 @@ async def test_judge_asks_the_claims_model(monkeypatch: pytest.MonkeyPatch) -> N
         page_text="", reasons=REASONS, positives=[], findings=[], classifier=None, examples=[]
     )
     assert (
-        risk.level == 2 and answer.used == ["claim_contradicted"] and tokens == {"input_tokens": 0, "output_tokens": 0}
+        risk.level == 3 and answer.used == ["claim_contradicted"] and tokens == {"input_tokens": 0, "output_tokens": 0}
     )
 
 

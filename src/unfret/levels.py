@@ -255,6 +255,37 @@ def combine(levels: Iterable[int]) -> int | None:
     return 4 if 4 not in found and {1, 2, 3} <= found else None
 
 
+def supported(
+    level: int, used: Iterable[str], *, combined: Iterable[str] = (), modifier: Direction | None = None
+) -> int:
+    """
+    The level the findings it rests on support: the answer's own level when they bear it out, else the nearest one.
+
+    The level is a kind of problem, not a degree of worry: it is the most serious level among the findings it rests on
+    (:func:`level_of`; notes and modifiers carry none), one step more for each lower-level problem combining upward
+    (:func:`combine` reaches 4 from levels 1, 2 and 3) and for payment you can't get back, one step less for recourse
+    (never from level 4 or to 0). A level outside that range would say "may not work as described" because of a
+    brand-new web shop, so it is moved to the nearest level the findings support. Without any finding there is no
+    concern.
+
+    :param level: The level as answered (0-4).
+    :param used: The finding types it rests on.
+    :param combined: The finding types that combined upward, if any.
+    :param modifier: The protection step, if any.
+    :return: The level, 0-4.
+    """
+    found = [lv for t in used if t not in NOTES and (lv := level_of(t)) is not None]
+    if not found:
+        return NONE
+    base = max(found)
+    combining = [lv for t in combined if (lv := level_of(t)) is not None]
+    high = 4 if combine([*found, *combining]) is not None else base + (1 if len(set(combining)) >= 2 else 0)
+    if modifier == "raised":
+        high += 1
+    low = base - 1 if modifier == "lowered" and 1 < base < 4 else base
+    return min(max(level, low), high, 4)
+
+
 def _lowered(title: str) -> str:
     """A title inside a sentence: "Fake countdown" → "fake countdown"; "EU…" and "'Made in USA'…" stay as they are."""
     first = title.split(" ", 1)[0]
@@ -326,9 +357,11 @@ def from_band(
     The level as a translation of the scorer's band, until a level model sets it (``source="band"``).
 
     The most serious level the findings point at (level 4 at "Serious concerns", which the scorer reserves for pages
-    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Two caps keep
-    the translation as mild as the band: "Worth a look" is never level 4 (it is a thing to look at, not a warning),
-    and recourse never lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product).
+    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Recourse never
+    lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product). The band never caps the
+    level below the findings it names: "Level 3 because: brand-new web shop" would contradict itself (a brand-new
+    shop is evidence for level 4), so a "Worth a look" page with a level-4 finding is level 4, and the level judge
+    (when on) decides whether that finding matters.
 
     "Looks fine" is no concern, unless a finding seen on the page or elsewhere points at level 3 or 4 (not a thing
     missing from the page, :data:`ABSENCES`, nor one the verdict only tells, ``told_only``): the scorer may weigh it
@@ -383,8 +416,6 @@ def from_band(
         modifier = LevelModifier(
             direction="lowered", type=lowering, text=str(copy["lowered"]).format(reason=title_of(lowering, titles))
         )
-    if band == "concerns" and level == 4:
-        level = 3
     because = sorted(
         (LevelReason(type=t, level=level_of(t), title=title_of(t, titles)) for t in types if t != "overall"),
         key=lambda r: order_key(r.type),

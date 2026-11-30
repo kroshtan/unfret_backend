@@ -181,7 +181,9 @@ def to_risk(answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: S
     copy = levels.level_copy()
     combined_types = [t for t in answer.combined if t in known]
     combined = (
-        str(copy["combined"]).format(reasons=" + ".join(titles[t] for t in combined_types))
+        str(copy["combined"]).format(
+            reasons=levels.named([titles[t] for t in combined_types], most=len(combined_types))
+        )
         if combined_types and answer.level != levels.NONE
         else None
     )

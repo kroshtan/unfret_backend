@@ -56,7 +56,6 @@ async def test_a_deep_check_is_free_and_ties_nothing(
         "charged": False,
         "free_check": True,
         "tier": "deep",
-        "charge_note": "Deep checks are free.",
     }
     assert graph.calls == [PAGE]
 

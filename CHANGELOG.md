@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### The result card: marks that agree with the level, no "Deep checks are free." in the result
+
+* "What we checked" marks an area "!" only for what the risk level counts (`card.concerns_as_counted`, after the
+  level judge too). A deep check on production 0.16.1 showed "No concerns found" (the judge, changed from level 1)
+  with one card under "What we noticed" ("Two small signs") and two areas marked "!" for those signs: at level 0
+  nothing is marked now, and with findings behind the level only their areas are, named as the level names them.
+* No `charge_note` on a shopper's deep check: "Deep checks are free." showed under every result (in the Android app
+  right under the level's explanation, as if it were a finding). The link checker no longer guesses a charge line
+  from the other fields either (it said "You checked this page recently" for a free check without a note).
+
 ### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
 
 * `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first

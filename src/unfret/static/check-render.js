@@ -338,16 +338,13 @@ export function resultNodes(result, { band, label, symbol }) {
 }
 
 /**
- * What the check cost, as one sentence under the result: the server's (`charge_note`, with the checks left), or the
- * same words without the count from an older server's fields.
+ * What the check cost, as one sentence under the result: the server's (`charge_note`), or for a quick result without
+ * one, that quick checks are free. A shopper's deep check has none: checks are free, which the page says once, by the
+ * Check button, not under every result.
  */
 export function chargeNoteOf(result) {
   if (result?.charge_note) return result.charge_note;
-  if (result?.tier === "quick") return "Quick checks are free.";
-  if (result?.score < 0) return "This page couldn't be assessed, so no check was used.";
-  if (result?.charged === false) return "You checked this page recently, so no new check was used.";
-  if (result?.free_check) return "This check used one of your free checks.";
-  return result?.charged ? "This check used one of your checks." : null;
+  return result?.tier === "quick" ? "Quick checks are free." : null;
 }
 
 /**

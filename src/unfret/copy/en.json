@@ -1014,7 +1014,6 @@
   },
   "charge": {
     "quick": "Quick checks are free.",
-    "shopper": "Deep checks are free.",
     "not_assessed": "This page couldn't be assessed, so no check was used.",
     "repeat": "You checked this page recently, so no new check was used.",
     "free": "This check used one of your free checks.",

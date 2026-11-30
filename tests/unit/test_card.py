@@ -325,6 +325,14 @@ def test_each_charge_line_is_a_sentence(kwargs: dict[str, Any], sentence: str) -
     assert sentence[0].isupper() and sentence.endswith(".") and len(sentence.split()) >= 4
 
 
+def test_a_shoppers_deep_check_has_no_charge_line() -> None:
+    # Android 0.2.0 showed "Deep checks are free." under the level's explanation, as if it were part of the result.
+    shopper: dict[str, Any] = {"tier": "deep", "charged": False, "free_check": True, "shopper": True}
+    assert card.charge_note(score=70, **shopper) is None
+    assert card.charge_note(score=-1, **shopper) == "This page couldn't be assessed, so no check was used."
+    assert card.charge_note(score=70, **(shopper | {"tier": "quick"})) == "Quick checks are free."
+
+
 # A deep check of a marketplace listing read on the phone (Android 0.1.0-beta.2, production 0.14.0): "Worth a look",
 # "Several small signals" and every area ticked fine, the reviews not checked. No reason fired (the discount below
 # "big", a little pushy copy), but the scorer weighed both: the band came from signs the screen didn't show.
@@ -405,13 +413,17 @@ def test_signs_in_one_area_are_all_in_its_line() -> None:
     assert product["note"] == "Some hard-to-believe claims and a brand we don't know"
 
 
-def test_a_sign_marks_its_area_next_to_a_reason_that_fired() -> None:
+def test_next_to_a_reason_that_fired_only_the_reasons_area_is_marked() -> None:
+    # The level counts the reason, not the scorer's small signs: an area marked "!" for a sign would be a concern the
+    # card's summary doesn't name (the level's findings, "What we noticed").
     features = {**LISTING_FEATURES, "reviews.has_reviews": 1.0, "reviews.j_shaped": 1.0}
     result = _card(features, LISTING_FLAGS, 55, "aggregate_listing")
 
     assert [r["type"] for r in result["reasons"]] == ["review_shape"]
+    assert [b["type"] for b in result["risk"]["because"]] == ["review_shape"]
     status = {i["key"]: i["status"] for i in result["checklist"]}
-    assert status["reviews"] == status["prices"] == status["tricks"] == "concern"
+    assert status["reviews"] == "concern"
+    assert status["prices"] == status["tricks"] == "checked"
 
 
 def test_looks_fine_keeps_its_areas_and_its_one_note() -> None:
@@ -454,3 +466,75 @@ def test_progress_counts_the_checks_the_checklist_counts() -> None:
     assert done == checks_run
     assert not card.is_check("reviews", {"reviews.has_reviews": 0.0}, "storefront")  # nothing to look at
     assert not card.is_check("content", {"content.scam_copy": 0.1}, "service_site")  # not on a company's checklist
+
+
+def _counted_verdict(risk: dict[str, Any]) -> dict[str, Any]:
+    """A completed "Worth a look" card from dev (an old shop, two small signs) with ``risk`` as the final level."""
+    return {
+        "band": "concerns",
+        "reasons": [{"type": "overall", "title": "Two small signs", "detail": "", "severity": "low"}],
+        "risk": risk,
+        "checklist": [
+            {"key": "who", "label": "Who's behind the shop", "status": "concern",
+             "note": "Little information about the seller", "checks": 6},
+            {"key": "product", "label": "The product and the brand", "status": "concern",
+             "note": "A brand we don't know", "checks": 4},
+            {"key": "reviews", "label": "Reviews", "status": "not_checked", "note": "The page shows no reviews.",
+             "checks": 0},
+            {"key": "prices", "label": "Prices, delivery and returns", "status": "checked", "note": "", "checks": 3},
+        ],
+    }  # fmt: skip
+
+
+def _marks(verdict: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    return {i["key"]: (i["status"], i["note"]) for i in verdict["checklist"]}
+
+
+def test_no_concerns_found_marks_no_area() -> None:
+    # Android 0.2.0 on production 0.16.1: "No concerns found" (the level judge, changed from 1), "What we noticed" one
+    # card, and two areas marked "!" under "What we checked". At level 0 nothing is a concern: no area is marked.
+    risk = {"level": 0, "key": "none", "label": "No concerns found", "because": [], "source": "judge"}
+    marks = _marks(card.concerns_as_counted(_counted_verdict(risk), "storefront"))
+
+    assert marks["who"] == marks["product"] == ("checked", "")
+    assert marks["reviews"] == ("not_checked", "The page shows no reviews.")  # not a mark: left as it was
+    assert marks["prices"] == ("checked", "")
+
+
+def test_only_the_areas_of_the_findings_the_level_counts_are_marked() -> None:
+    # The judge counted the unknown brand, not the missing seller details: one finding in the summary, one "!".
+    because = [{"type": "generic_brand", "level": 2, "title": "Unknown brand"}]
+    risk = {"level": 2, "key": "overpaying", "label": "x", "because": because, "source": "judge"}
+    marks = _marks(card.concerns_as_counted(_counted_verdict(risk), "storefront"))
+
+    assert marks["product"] == ("concern", "Unknown brand")  # named as the summary names it
+    assert marks["who"] == ("checked", "")
+    assert sum(status == "concern" for status, _ in marks.values()) == len(because)
+
+
+def test_a_payment_that_raised_the_level_marks_its_area() -> None:
+    raised = {"direction": "raised", "type": "irreversible_payment_only", "text": "Raised: …"}
+    because = [{"type": "generic_brand", "level": 2, "title": "Unknown brand"}]
+    verdict = _counted_verdict(
+        {"level": 3, "key": "doesnt_work", "label": "x", "because": because, "modifier": raised}
+    )
+
+    marks = _marks(card.concerns_as_counted(verdict, "storefront"))
+
+    assert card.area_of("irreversible_payment_only", "shop") == "who"
+    assert marks["who"][0] == marks["product"][0] == "concern"
+
+
+def test_a_level_from_the_small_signs_alone_keeps_their_marks() -> None:
+    # Level 1 with nothing behind it but the scorer's signs: the card's one reason ("Two small signs") names them.
+    verdict = _counted_verdict({"level": 1, "key": "manipulation", "label": "x", "because": []})
+
+    assert card.concerns_as_counted(verdict, "storefront") == verdict
+
+
+def test_a_looks_fine_note_is_not_marked_under_no_concerns_found() -> None:
+    result = _card({**LISTING_FEATURES, "reviews.has_reviews": 1.0, "reviews.j_shaped": 1.0}, LISTING_FLAGS, 90,
+                   "aggregate_listing")  # fmt: skip
+
+    assert result["band"] == "reliable" and result["risk"]["level"] == 0
+    assert all(i["status"] != "concern" for i in result["checklist"])

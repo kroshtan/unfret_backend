@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.16.1](https://github.com/kroshtan/unfret_backend/compare/0.16.0...0.16.1) (2026-11-30)
+
 - /android offers Unfret 0.2.0 (free checks, no pass).
 
 ## [0.16.0](https://github.com/kroshtan/unfret_backend/compare/0.15.0...0.16.0) (2026-11-29)

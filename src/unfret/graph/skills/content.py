@@ -24,14 +24,15 @@ reads as machine-translated supplier text.
 or synonyms stacked together ("building set, bookend, building blocks kit, home decor"), lists of audiences \
 ("for adults and kids, boys and girls, 8 to 12 years"), occasions or uses. 0 for a normal name, even a long one \
 with specifications ("Sony WH-1000XM5 Wireless Noise Cancelling Headphones, Black").
-- generic_brand: the BRAND named on the page is a made-up or interchangeable label on factory goods: a name \
-with no identity of its own (often random capitals such as "INSOON" or "ZHUIBO"), or "Generic"/"Unbranded" on a \
-listing. Quote the brand name exactly as the page writes it in brand_quote; with no brand named on the page, \
-leave brand_quote empty and score 0 (a missing brand line is not a generic brand). Score 0 for an established \
-brand (LEGO, Dyson, Bissell, Weber, Sony), also on its own website (the shop domain), for a retailer's own label \
-(Kirkland, Amazon Basics) and for a real small maker with its own identity (its own designs, story or address). \
-A shop named like its brand is not by itself an identity: a made-up name can have a domain too. 0.5 only when a \
-brand is named and you can't tell.
+- generic_brand: how strongly the brand is a made-up or interchangeable label on factory goods. The brand is the \
+one the page names; with no brand field, it is the shop's own name (its domain, or the name the page gives the \
+shop). Quote that name exactly as the page (or the header) writes it in brand_quote. Score 0.8 to 1 for a random \
+string of capitals with no identity of its own ("INSOON", "ZHUIBO", "QWZUNO"), for "Generic", "Unbranded" or \
+"No brand", and for an unknown shop name selling unbranded factory goods (gadgets, phone accessories, parts \
+"compatible with" other brands) with no maker of its own. Score 0 for an established brand (LEGO, Dyson, Bissell, \
+Weber, Sony), also on its own website where the brand field is empty, for a retailer's own label (Kirkland, Amazon \
+Basics) and for a real small maker with its own identity (its own designs, story or address). 0.5 only when nothing \
+points either way. A missing brand field alone is not a reason to score high.
 - brand_recognized: true only if the brand is an established, widely known brand, also when it is only named in \
 the page text or the shop is that brand's own website.
 - implausible_claims: quantified, certification or capability claims that are physically implausible or \

@@ -92,3 +92,13 @@ async def test_a_private_ad_gets_no_shop_domain(monkeypatch: pytest.MonkeyPatch)
     }
     await ContentSkill().run(state)
     assert "Shop domain" not in str(prompts[0][1].content)
+
+
+async def test_with_no_brand_field_the_shop_s_own_name_is_the_brand(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = "Phone holder 12 in 1, car mount, bike mount, desk stand. Free shipping worldwide."
+    url = "https://www.qwzuno-store.example/products/holder"
+    features, _ = await _read(
+        monkeypatch, _answer(generic_brand=0.9, brand_quote="qwzuno-store.example"), url=url, text=text
+    )
+    assert "with no brand field, it is the shop's own name" in content._SYSTEM
+    assert features["content.generic_brand"] == 0.9  # the shop domain the header gives counts as quoted

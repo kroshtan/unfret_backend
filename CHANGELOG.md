@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Scorer training: confirmed labels only, columns to leave out, "Looks fine" calibration, stock claims never lower risk
+
+* `make train` trains on confirmed labels only: an LLM labeller's labels (`label_source` `llm:<model>:<prompt>`) are
+  left out unless `--llm-labels` is given.
+* `--drop` leaves feature columns out (a full name, or a skill's prefix such as `claim_audit.`: a check whose
+  recorded answers cover only part of the corpus would otherwise be learned from where it happened to run).
+* `--looks-fine-risk R` stretches the calibration so "Looks fine" ends at calibrated risk R instead of 0.2; risks
+  from 0.5 on (every warning) are unchanged. The isotonic calibration is a few steps, and one step more or less
+  moved whole groups of well-known sellers' pages to "Worth a look". Recorded in the artifact's `trained_on`, with
+  the columns dropped.
+* `scarcity.*` (a stock count on the page) may only push the risk up: any page can print one, and unconstrained a
+  retrain learned it as a sign of a good shop.
+* Pages the run didn't analyse (no features at all) are no longer training rows of "nothing found".
+
 ### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
 
 * `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first

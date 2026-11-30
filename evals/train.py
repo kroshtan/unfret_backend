@@ -36,6 +36,7 @@ into ``src/``: the scorer in the repository is the open baseline. The report goe
 """
 
 import argparse
+import dataclasses
 import json
 import math
 from collections.abc import Sequence
@@ -53,7 +54,7 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from evals import release
-from evals.corpus import Corpus, LabelRecord, dump_json, is_product
+from evals.corpus import LLM_SOURCE, Corpus, LabelRecord, dump_json, is_product
 from evals.metrics import Outcome, binary_metrics, roc_auc, score_distributions
 from unfret.graph import SKILLS
 from unfret.scoring import (
@@ -128,6 +129,9 @@ FEATURE_SIGNS: dict[str, int] = {
             "html_source_signals.shipping_protection_app",
             "html_source_signals.timer_app",
             "dark_patterns.timer",
+            "scarcity.claim",  # a stock count: any page can print one, so never a sign of a good shop
+            "scarcity.static",
+            "scarcity.resets",
             "dark_patterns.timer_resets",
             "dark_patterns.preticked_addons",
             "dark_patterns.fee_mentions",
@@ -226,11 +230,13 @@ def build(records: Sequence[LabelRecord], features: dict[str, dict[str, float]],
     which is what :meth:`unfret.scoring.Model.contributions` scores them as.
 
     :param records: Labelled records.
-    :param features: Features by record id; records without features are skipped.
+    :param features: Features by record id; records without features (or with none: not analysed) are skipped.
     :param names: Feature columns.
     :return: The dataset.
     """
-    kept = [r for r in records if r.id in features]
+    # A page the run didn't analyse (not a product page to the classifier) has no features at all: not a row of
+    # "nothing found", which would teach the fit that an empty page is as its label says.
+    kept = [r for r in records if features.get(r.id)]
     x = np.array([[_value(features[r.id], n) for n in names] for r in kept], dtype=float)
     y = np.array([1 if r.label in UNRELIABLE else 0 for r in kept], dtype=int)
     return Dataset(kept, x.reshape(len(kept), len(names)), y)
@@ -367,6 +373,37 @@ def fit(
         intercept=float(intercept),
         calibration=[(round(a, 6), round(b, 6)) for a, b in points],
     )
+
+
+def stretch_looks_fine(model: Model, risk: float, reliable_min: int = 80, concerns_min: int = 50) -> Model:
+    """
+    Move the calibrated risk at which "Looks fine" ends from ``1 - reliable_min / 100`` up to ``risk``.
+
+    The isotonic calibration is a few steps, and "Looks fine" ends at whichever step crosses its threshold (risk 0.2
+    at the default ``verdict_reliable_min`` of 80): one step more or less moves whole groups of well-known sellers'
+    pages to "Worth a look". This maps calibrated risks up to ``risk`` linearly onto ``[0, 0.2]`` and the rest up to
+    the warning threshold (risk 0.5) onto ``[0.2, 0.5]``; risks from 0.5 on, and so every warning, stay as they are.
+
+    :param model: The fitted model.
+    :param risk: The calibrated risk that becomes the end of "Looks fine" (between it and 0.5).
+    :param reliable_min: The score "Looks fine" starts at (``verdict_reliable_min``).
+    :param concerns_min: The score "Worth a look" starts at (``verdict_concerns_min``).
+    :return: The model with the stretched calibration.
+    :raises ValueError: If ``risk`` isn't between the two thresholds' risks.
+    """
+    low, high = 1 - reliable_min / 100, 1 - concerns_min / 100
+    if not low <= risk < high:
+        raise ValueError(f"--looks-fine-risk must be in [{low}, {high})")
+
+    def stretch(y: float) -> float:
+        if y <= risk:
+            return low * y / risk
+        if y <= high:
+            return low + (high - low) * (y - risk) / (high - risk)
+        return y
+
+    points = [(x, round(stretch(y), 6)) for x, y in model.calibration]
+    return dataclasses.replace(model, calibration=points)
 
 
 def outcomes(model: Model, data: Dataset, names: list[str]) -> list[Outcome]:
@@ -585,6 +622,7 @@ def write_artifact(
     test: Dataset,
     corpus_root: Path,
     needs_reason: bool = False,
+    options: dict[str, Any] | None = None,
 ) -> None:
     """
     Write a model's JSON artifact (what :func:`unfret.scoring.load_model` reads), with its provenance and TEST metrics.
@@ -598,6 +636,7 @@ def write_artifact(
     :param corpus_root: The corpus it was trained on (its commit is the data snapshot).
     :param needs_reason: Mark it ``verdict_needs_reason``: with it the shopper's "Worth a look" needs a reason to show
         (:func:`unfret.shopper.build`). Set it only for a scorer whose corpus replay and golden set show it pays.
+    :param options: Training options to record with the provenance (columns dropped, calibration stretch, labels).
     """
     metrics = evaluate(model, test, model.features)
     artifact = {
@@ -612,6 +651,7 @@ def write_artifact(
             "features_file": features_file,
             "train_n": train_n,
             "prior": prior,
+            **(options or {}),
             **release.snapshot(corpus_root),
         },
         "test": {k: metrics[k] for k in ("roc_auc", "brier", "thresholds")},
@@ -684,6 +724,17 @@ def to_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def dropped(name: str, drop: Sequence[str]) -> bool:
+    """
+    Whether ``--drop`` leaves a feature column out.
+
+    :param name: The feature column.
+    :param drop: Full column names, or skill prefixes ending in ``.``.
+    :return: Whether it is left out.
+    """
+    return any(name == d or (d.endswith(".") and name.startswith(d)) for d in drop)
+
+
 def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
@@ -703,6 +754,23 @@ def main() -> None:
     parser.add_argument(
         "--needs-reason", action="store_true", help="the shopper's 'Worth a look' needs a reason with this scorer"
     )
+    parser.add_argument(
+        "--drop",
+        nargs="*",
+        default=[],
+        help="feature columns to leave out: a full name, or a skill's prefix ending in '.' (e.g. claim_audit.)",
+    )
+    parser.add_argument(
+        "--looks-fine-risk",
+        type=float,
+        default=None,
+        help="stretch the calibration so 'Looks fine' ends at this calibrated risk, not 0.2 (stretch_looks_fine)",
+    )
+    parser.add_argument(
+        "--llm-labels",
+        action="store_true",
+        help="also train on an LLM labeller's labels (label_source llm:<model>:<prompt>); off: confirmed labels only",
+    )
     args = parser.parse_args()
 
     corpus = Corpus()
@@ -713,8 +781,15 @@ def main() -> None:
         for record_id, row in load_features(extra).items():
             if record_id in features:
                 features[record_id] = {**features[record_id], **row}
-    labelled = [r for r in corpus.labels().values() if is_product(r) and r.label and r.split in {"train", "test"}]
-    names = feature_names()
+    labelled = [
+        r
+        for r in corpus.labels().values()
+        if is_product(r)
+        and r.label
+        and r.split in {"train", "test"}
+        and (args.llm_labels or not (r.label_source or "").startswith(LLM_SOURCE))
+    ]
+    names = [n for n in feature_names() if not dropped(n, args.drop)]
     if args.quick:
         names = [n for n in names if n.split(".", 1)[0] in QUICK_SKILLS]
     rule_columns = {c for cols in RULE_MIRRORS.values() for c in cols}
@@ -737,6 +812,8 @@ def main() -> None:
         train = build([r for r in labelled if r.split == "train" and keep(r)], features, cols)
         test = build(test_records, features, cols)
         model = fit(train, cols, f"v1-{tag}{stamp}-{key}", args.prior)
+        if args.looks_fine_risk is not None:
+            model = stretch_looks_fine(model, args.looks_fine_risk)
         models[key] = model
         report["variants"][key] = {
             "description": description,
@@ -764,6 +841,15 @@ def main() -> None:
             test=build(test_records, features, models[args.ship].features),
             corpus_root=corpus.root,
             needs_reason=args.needs_reason,
+            options={
+                k: v
+                for k, v in {
+                    "dropped": args.drop,
+                    "looks_fine_risk": args.looks_fine_risk,
+                    "llm_labels": args.llm_labels or None,
+                }.items()
+                if v
+            },
         )
         report["artifact"] = str(out)
     dump_json(reports / f"scorer-{tag}{stamp}.json", report)

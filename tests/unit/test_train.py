@@ -13,11 +13,14 @@ from evals.train import (
     OFFLINE_FEATURES,
     RULE_MIRRORS,
     build,
+    dropped,
     evaluate,
     feature_names,
     fit,
     source_leakage,
+    stretch_looks_fine,
 )
+from unfret.scoring import Model
 
 
 def record(i: int, label: Label, split: Split, source: str = "synthetic", page_type: str = "") -> LabelRecord:
@@ -90,7 +93,8 @@ def test_failed_skills_train_at_the_mean_as_they_score() -> None:
 
 
 def test_build_skips_records_without_features() -> None:
-    data = build([record(1, "junk", "train"), record(2, "legit", "train")], {"p1": {"x": 1.0}}, ["x"])
+    records = [record(1, "junk", "train"), record(2, "legit", "train"), record(3, "scam", "train")]
+    data = build(records, {"p1": {"x": 1.0}, "p3": {}}, ["x"])  # p3: in the run, not analysed
     assert [r.id for r in data.records] == ["p1"]
     assert data.x.tolist() == [[1.0]]
     assert data.y.tolist() == [1]
@@ -180,3 +184,29 @@ def test_source_leakage_spots_a_feature_that_names_the_source() -> None:
     # Knowing only the source says a lot (dataset is all scam, live all legit), the origin dataset the same here.
     assert report["grouping"]["source"] > 0.7
     assert set(report["grouping"]) == {"source", "origin_dataset"}
+
+
+def test_drop_takes_full_names_and_skill_prefixes() -> None:
+    assert dropped("claim_audit.claims", ["claim_audit."])
+    assert dropped("payment_methods.protected", ["payment_methods.protected"])
+    assert not dropped("payment_methods.protected_x", ["payment_methods.protected"])
+    assert not dropped("claims.origin_contradicted", ["claim_audit."])
+
+
+def test_stretch_looks_fine_moves_only_the_looks_fine_end() -> None:
+    model = Model(
+        version="t",
+        features=[],
+        means=[],
+        scales=[],
+        coefficients=[],
+        intercept=0.0,
+        calibration=[(0.1, 0.0), (0.2, 0.1), (0.3, 0.29), (0.4, 0.45), (0.6, 0.7)],
+    )
+    stretched = [y for _, y in stretch_looks_fine(model, 0.3).calibration]
+    assert stretched[0] == 0.0
+    assert stretched[2] < 0.2 < stretched[3] < 0.5  # 0.29 now "Looks fine", 0.45 still "Worth a look"
+    assert stretched[4] == 0.7  # warnings unchanged
+    assert stretched == sorted(stretched)
+    with pytest.raises(ValueError, match="looks-fine-risk"):
+        stretch_looks_fine(model, 0.5)

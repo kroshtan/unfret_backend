@@ -136,7 +136,7 @@ def test_looks_fine_stays_no_concern_without_a_finding_seen() -> None:
     assert told.level == levels.NONE
     assert frozenset(shopper.ABSENCE_REASONS) == levels.ABSENCES
     lifted = levels.from_band("reliable", ["invalid_vat", "countdown"])
-    assert lifted.level == 3 and lifted.because[0].type == "invalid_vat"  # translated as "Worth a look"
+    assert lifted.level == 4 and lifted.because[0].type == "invalid_vat"  # the level its finding points at
 
 
 # ── 4: recourse needs evidence the method is offered ─────────────────────────────────────────────────────────
@@ -262,7 +262,7 @@ async def test_a_content_timeout_is_degraded_never_lowers_the_level_and_is_not_k
 
     # The judge runs (the scorer is unsure), but never sets a lower level than the findings that came in.
     async def says_fine(**kwargs: Any) -> tuple[levels.Risk, level_judge.JudgeAnswer, dict[str, int]]:
-        answer = level_judge.JudgeAnswer(level=0, confidence=0.7)
+        answer = level_judge.JudgeAnswer(used=[], level=0, confidence=0.7)
         return level_judge.to_risk(answer, kwargs["reasons"], []), answer, {}
 
     monkeypatch.setattr(level_judge, "judge", says_fine)

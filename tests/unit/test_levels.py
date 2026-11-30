@@ -61,8 +61,9 @@ def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
     assert kept.level == 4 and kept.modifier is None
 
 
-def test_the_translation_is_as_mild_as_the_band() -> None:
-    assert levels.from_band("concerns", ["new_domain"]).level == 3  # "Worth a look" is never level 4
+def test_the_translation_follows_the_findings_it_names() -> None:
+    worth_a_look = levels.from_band("concerns", ["new_domain"])  # never "Level 3 because: brand-new web shop"
+    assert worth_a_look.level == 4 and worth_a_look.explanation == "Level 4 because: brand-new web shop."
     assert levels.from_band("junk_or_scam", ["countdown"]).level == 4  # the scorer is sure
     assert levels.from_band("careful", []).level == 1  # only small signs
     assert levels.from_band("careful", ["data_inconsistency"]).level == 1  # a note is never the reason

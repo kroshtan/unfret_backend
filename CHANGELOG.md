@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Risk levels agree with the findings they name
+
+* The level judge names the findings its level rests on before the level (`used` is required and comes first in its
+  answer; prompt `level-judge-v3`). With `used` optional the model left it out and answered a bare number between
+  the scorer's "fine" and the findings' level: on dev, brand-new web shops the scorer liked got "May not work as
+  described" or "May cost more than it's worth" with no finding behind it, and an empty explanation.
+* The judge's level is the one its findings support (`levels.supported`: the worst finding it names, one step up for
+  problems that combine or payment you can't get back, one step down for recourse, never from level 4). A lower
+  level for a finding it keeps is moved up to that finding's level; a level above 0 that rests on no listed finding
+  is no answer, and the band's level (with its reasons) stays.
+* The band translation no longer caps "Worth a look" at level 3 below a level-4 finding it names ("Level 3 because:
+  brand-new web shop"): the level is the finding's, and the level judge decides whether that finding matters.
+
 ### The result card: marks that agree with the level, named reasons, no "Deep checks are free." in the result
 
 * "What we checked" marks an area "!" only for what the risk level counts (`card.concerns_as_counted`, after the

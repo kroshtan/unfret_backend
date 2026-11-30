@@ -34,8 +34,6 @@ HEADERS = {**PAGE_HEADERS, "X-Robots-Tag": "noindex"}
 
 router = APIRouter(include_in_schema=False)
 
-PLAY_URL = "https://play.google.com/store/apps/details?id=net.unfret.android"
-
 # The APK's heading: the beta channel's, or for a stable version on the same channel, without the word.
 BETA_HEADING = "Beta: for testers and phones without Google Play"
 APK_HEADING = "The APK: for testers and phones without Google Play"
@@ -167,7 +165,7 @@ async def android_page() -> HTMLResponse:
         permissions, min_sdk = android_release.DEFAULT_PERMISSIONS, android_release.DEFAULT_MIN_SDK
     dev_build = await android_dev.latest() if settings.android_dev_builds else None
     fields = {
-        "play_url": html.escape(PLAY_URL),
+        "play_url": html.escape(settings.play_store_url),
         "download": download,
         "dev": dev_panel(dev_build) if dev_build else "",
         "apk_hash": apk_hash,

@@ -8,6 +8,7 @@ corpus sizes of a few thousand pages and keeps the files diff-friendly in the co
 import fcntl
 import hashlib
 import json
+import os
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -179,6 +180,10 @@ def _unset_optional(record: LabelRecord) -> set[str] | None:
     return exclude or None
 
 
+EXCLUDED_SOURCES = "excluded_sources.json"
+EXCLUDE_ENV = "UNFRET_EXCLUDE_SOURCES"
+
+
 class QueueItem(BaseModel):
     """A page that needs a human decision, and why."""
 
@@ -238,6 +243,32 @@ class Corpus:
             return {}
         records = (LabelRecord.model_validate_json(line) for line in self.labels_path.read_text().splitlines())
         return {r.id: r for r in records}
+
+    def excluded_sources(self) -> dict[str, str]:
+        """
+        Sources (``origin_dataset``) that training and evaluation must leave out, and why.
+
+        Listed in the corpus's ``excluded_sources.json`` (``{origin_dataset: reason}``, e.g. a source whose terms
+        are not settled yet), plus any named in ``UNFRET_EXCLUDE_SOURCES`` (comma-separated) for one run. The pages
+        and labels stay in the corpus: only :meth:`usable` leaves them out.
+
+        :return: ``{origin_dataset: reason}``.
+        """
+        path = self.root / EXCLUDED_SOURCES
+        listed: dict[str, str] = json.loads(path.read_text()) if path.exists() else {}
+        extra = (name.strip() for name in os.environ.get(EXCLUDE_ENV, "").split(","))
+        return {**listed, **{name: f"{EXCLUDE_ENV}" for name in extra if name and name not in listed}}
+
+    def usable(self) -> dict[str, LabelRecord]:
+        """
+        The label records training and evaluation may use: :meth:`labels` without the excluded sources.
+
+        Read-modify-write code must keep using :meth:`labels`, or it would drop the excluded records from the file.
+
+        :return: The records, keyed by id.
+        """
+        excluded = self.excluded_sources()
+        return {k: r for k, r in self.labels().items() if r.origin_dataset not in excluded}
 
     def write_labels(self, records: Iterable[LabelRecord]) -> None:
         """Replace ``labels.jsonl`` with ``records``, sorted by id."""

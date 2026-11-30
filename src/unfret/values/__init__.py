@@ -133,6 +133,7 @@ def apply(verdict: dict[str, Any], topics: list[Topic]) -> dict[str, Any]:
     )
     risk = out.get("risk")
     reason = _raising(shown, topics)
+    raised_by = [t for t in topics if any(f.topic == t and f.effect == "raises" for f in shown)]
     if reason is not None and isinstance(risk, dict) and "level" in risk:
         before = int(risk["level"])
         after = min(before + 1, MAX_LEVEL)
@@ -151,11 +152,27 @@ def apply(verdict: dict[str, Any], topics: list[Topic]) -> dict[str, Any]:
                 **risk,
                 "level": after,
                 "key": key,
-                "label": levels.level_copy()["labels"][key],
+                "label": raised_label(after, raised_by),
                 "explanation": (explanation + " " + text).strip(),
+                "raised_by": raised_by,
             }
     out["values"] = values.model_dump()
     return out
+
+
+def raised_label(level: int, topics: list[Topic]) -> str:
+    """
+    A raised level's own label: "Level 2 · Raised for Environment", never the level's usual name.
+
+    :param level: The raised level.
+    :param topics: The ticked topics with a finding that raises.
+    :return: The label.
+    """
+    from unfret import levels  # noqa: PLC0415 - levels reads the shopper catalogue, which imports a lot
+
+    copy = levels.level_copy()
+    names = [str(copy["raised_for_topics"][t]) for t in TOPICS if t in topics]
+    return str(copy["raised_for"]).format(level=level, topics=str(copy["raised_for_and"]).join(names))
 
 
 def without_topics(verdict: dict[str, Any]) -> dict[str, Any]:
@@ -169,6 +186,8 @@ def without_topics(verdict: dict[str, Any]) -> dict[str, Any]:
     :return: A new verdict dict without ``values`` and without their raise.
     """
     out = {k: v for k, v in verdict.items() if k != "values"}
+    if isinstance(out.get("risk"), dict):
+        out["risk"] = {k: v for k, v in out["risk"].items() if k != "raised_by"}
     raised = (verdict.get("values") or {}).get("raised") if isinstance(verdict.get("values"), dict) else None
     risk = out.get("risk")
     if not isinstance(raised, dict) or not isinstance(risk, dict):

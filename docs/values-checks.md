@@ -11,6 +11,8 @@ Applied per request after the scorer and the level judge, like the protection mo
 - A ticked topic with a finding whose `effect` is `raises` moves the overall level up **one step at most** and
   **never above 2**. Values never make level 3 or 4. Example: pushy sales alone is level 1; with Environment ticked
   and a sourced "energy class G" finding it is level 2, and the card says "Raised to 2 because Environment is on: …".
+  A raised level has its own label, "Level 2 · Raised for Environment" (Floris, 2026-11-30), never the level's usual
+  name, and `risk.raised_by` lists the topics behind it.
 - Positive facts (`positive`) and notes (`note`) are shown and never move the level.
 - No data means no finding; a topic that isn't ticked changes nothing and isn't shown. A ticked topic without a
   finding says "no public data found for this product".

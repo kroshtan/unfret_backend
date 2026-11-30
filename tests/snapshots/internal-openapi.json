@@ -601,6 +601,25 @@
       ],
       "description": "Set when protection raised or lowered it."
      },
+     "raised_by": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "environment",
+          "human_rights"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The optional values topics (the request's values) that raised the level one step: then label is \"Level 2 \u00b7 Raised for Environment\" instead of the level's usual name. Null when none did.",
+      "title": "Raised By"
+     },
      "source": {
       "description": "Who set it: band (translated from the scorer's band, until a level model is on), judge (the level judge), classifier (a level classifier).",
       "enum": [

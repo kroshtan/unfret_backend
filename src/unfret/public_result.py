@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from unfret import card as result_card
 from unfret import shopper
+from unfret.values import TOPICS, raised_label
 
 PublicBand = Literal["reliable", "concerns", "careful", "warning"]
 
@@ -108,13 +109,17 @@ def _risk(verdict: dict[str, Any], notes: list[str]) -> dict[str, Any]:
             because.append({"type": str(item.get("type", "")), "level": item.get("level"), "title": title})
         else:
             notes.append(f"level reason {item.get('type', '')}".strip())
+    # A level an optional values topic raised has its own label ("Level 2 · Raised for Environment").
+    raised_by = [t for t in TOPICS if t in (risk.get("raised_by") or [])]
     shown: dict[str, Any] = {
         "level": risk["level"],
         "key": key,
-        "label": str(labels[key]),
+        "label": raised_label(risk["level"], raised_by) if raised_by else str(labels[key]),
         "because": because,
         "explanation": _clean(risk.get("explanation")) or "",
     }
+    if raised_by:
+        shown["raised_by"] = raised_by
     modifier = risk.get("modifier") or {}
     if (text := _clean(modifier.get("text"))) and modifier.get("direction") in {"raised", "lowered"}:
         shown["modifier"] = {"direction": modifier["direction"], "text": text}

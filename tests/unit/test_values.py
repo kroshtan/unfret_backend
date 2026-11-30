@@ -69,6 +69,9 @@ def test_a_ticked_topic_with_a_sourced_finding_raises_one_step() -> None:
         "scale of A–G."
     )
     assert out["risk"]["explanation"].endswith(raised["text"])
+    # Its own label, never the level's usual name ("May cost more than it's worth"), and the topics behind it.
+    assert out["risk"]["label"] == "Level 2 · Raised for Environment"
+    assert out["risk"]["raised_by"] == ["environment"]
     assert out["risk"]["explanation"].startswith("Level 1 because: Fake countdown.")
 
 
@@ -465,7 +468,52 @@ def test_a_report_keeps_the_verdict_without_the_ticked_topics() -> None:
     for level in (0, 1):
         shown = apply(_verdict(level, _finding()), ["environment"])
         kept = without_topics(shown)
-        assert "values" not in kept and kept["risk"]["level"] == level
+        assert "values" not in kept and kept["risk"]["level"] == level and "raised_by" not in kept["risk"]
+        assert kept["risk"]["label"] == _risk(level)["label"]
         assert kept["risk"]["explanation"] == _risk(level)["explanation"]
     plain = apply(_verdict(3, _finding()), ["environment"])
     assert without_topics(plain)["risk"] == _risk(3)
+
+
+def test_a_raised_level_names_every_topic_that_raised_it() -> None:
+    both = apply(
+        _verdict(0, _finding(), _finding(topic="human_rights", type="uflpa_entity")), ["environment", "human_rights"]
+    )
+    assert both["risk"]["label"] == "Level 1 · Raised for Environment and Human rights"
+    assert both["risk"]["raised_by"] == ["environment", "human_rights"]
+    only = apply(_verdict(1, _finding(topic="human_rights", type="uflpa_entity")), ["environment", "human_rights"])
+    assert only["risk"]["label"] == "Level 2 · Raised for Human rights"
+    kept = apply(_verdict(2, _finding()), ["environment"])  # not raised: the usual name, no raised_by
+    assert kept["risk"]["label"] == _risk(2)["label"] and "raised_by" not in kept["risk"]
+
+
+def test_a_shared_raised_result_keeps_its_own_label() -> None:
+    from unfret.public_result import public_result  # noqa: PLC0415
+
+    shown = apply(_verdict(1, _finding()), ["environment"])
+    verdict = {"band": "concerns", "label": "Worth a look", "headline": "x", "reasons": [], "positives": [], **shown}
+    risk = public_result({"score": 60, "verdict": verdict})["verdict"]["risk"]
+    assert risk["label"] == "Level 2 · Raised for Environment" and risk["raised_by"] == ["environment"]
+    plain = public_result({"score": 60, "verdict": {**verdict, "risk": _risk(1)}})["verdict"]["risk"]
+    assert plain["label"] == _risk(1)["label"] and "raised_by" not in plain
+
+
+@pytest.mark.usefixtures("node")
+def test_the_website_shows_a_raised_levels_own_label(tmp_path: Any) -> None:
+    import json  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    static = Path(__file__).parents[2] / "src" / "unfret" / "static"
+    for name in ("check-render.js", "check-core.js"):
+        (tmp_path / name).write_text((static / name).read_text())
+    raised = apply(_verdict(1, _finding()), ["environment"])["risk"]
+    script = (
+        f"import {{ riskOf }} from {json.dumps((tmp_path / 'check-render.js').as_uri())};"
+        f"process.stdout.write(JSON.stringify([riskOf({{ verdict: {{ risk: {json.dumps(raised)} }} }}),"
+        f"riskOf({{ verdict: {{ risk: {json.dumps(_risk(1))} }} }})]));"
+    )
+    out = subprocess.run(["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True)
+    shown, plain = json.loads(out.stdout)
+    assert shown["label"] == "Level 2 · Raised for Environment" and shown["raised"] is True
+    assert plain["raised"] is False

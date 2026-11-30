@@ -2108,5 +2108,8 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   without a finding, a sentence to show) and `raised` (`topic`, `type`, `from_level`, `to_level`, `text`) when a
   ticked topic raised the level. Then `risk.level`, `key`, `label` and `explanation` are the raised ones (one step at
   most, never above 2); `explanation` ends with `raised.text`. Absent when no topic is ticked.
+- A raised level has its own `risk.label`, never the level's usual name: "Level 2 · Raised for Environment" ("… for
+  Human rights", "… for Environment and Human rights"), and `risk.raised_by` lists the topics that raised it
+  (`["environment"]`). Clients can show the label as is; it already names the level. A shared result keeps both.
 - `POST /v1/check` (B2B) takes the same `values` option; `risk` and `values` change as above, `risk_score` and
   `action` don't.

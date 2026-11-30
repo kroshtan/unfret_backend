@@ -249,6 +249,8 @@ export function riskOf(result) {
     explanation: typeof risk.explanation === "string" ? risk.explanation : "",
     because,
     modifier: typeof risk.modifier?.text === "string" && risk.modifier.text ? risk.modifier.text : null,
+    // Raised by an optional values topic: the label says so ("Level 2 · Raised for Environment").
+    raised: Array.isArray(risk.raised_by) && risk.raised_by.length > 0,
   };
 }
 
@@ -272,7 +274,9 @@ export function riskNodes(risk) {
   const num = el("span", "level-num", String(risk.level));
   num.setAttribute("aria-hidden", "true");
   const words = el("div");
-  words.append(el("p", "scale", `Risk level ${risk.level} of 4`), el("p", "label", risk.label));
+  // A raised level's own label already names the level.
+  if (!risk.raised) words.append(el("p", "scale", `Risk level ${risk.level} of 4`));
+  words.append(el("p", "label", risk.label));
   if (risk.modifier) words.append(el("p", "modifier", risk.modifier));
   head.append(num, words);
   const nodes = [head];

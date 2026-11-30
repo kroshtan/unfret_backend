@@ -6,7 +6,8 @@
 
 * New request option `values` (`/v1/analyze`, `/v1/analyze/stream`, internal `/v1/check`): `environment`,
   `human_rights`. Off by default. A ticked topic shows its sourced, dated facts in `verdict.values` and may raise
-  `risk.level` one step, never above 2 ("Raised to 2 because Environment is on: …"); positives never lower it; a topic
+  `risk.level` one step, never above 2 ("Raised to 2 because Environment is on: …"), with its own label ("Level 2 ·
+  Raised for Environment") and `risk.raised_by`; positives never lower it; a topic
   not ticked changes nothing. `risk_score` and `action` don't change.
 * Sources: the EU energy label (EPREL, by the registration number on the page), the EU Ecolabel catalogue (local copy,
   CC BY 4.0), the UFLPA Entity List and the OFAC SDN list (local copies, public domain; exact legal names only), and

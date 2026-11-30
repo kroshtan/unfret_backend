@@ -1074,6 +1074,9 @@
     "none_explanation": "No concerns found.",
     "combined": "{reasons} together",
     "raised": "Raised: {reason}.",
+    "raised_for": "Level {level} · Raised for {topics}",
+    "raised_for_topics": {"environment": "Environment", "human_rights": "Human rights"},
+    "raised_for_and": " and ",
     "lowered": "Lowered: {reason}."
   }
 }

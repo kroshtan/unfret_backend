@@ -213,6 +213,11 @@ class Risk(BaseModel):
         le=4,
         description="The classifier's level, when the level judge set a different one; null when it kept it.",
     )
+    raised_by: list[Literal["environment", "human_rights"]] | None = Field(
+        default=None,
+        description="The optional values topics (the request's values) that raised the level one step: then label "
+        'is "Level 2 · Raised for Environment" instead of the level\'s usual name. Null when none did.',
+    )
 
 
 @cache

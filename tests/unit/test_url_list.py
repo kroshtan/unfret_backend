@@ -127,3 +127,14 @@ def test_email_entries_are_never_fetched() -> None:
     assert url_list.start_urls("someone@example.com") == []
     assert not url_list.is_email("example.com")
     assert not url_list.is_email("https://user@example.com/")
+
+
+def test_pinned_entries_go_to_test(tmp_path: Path) -> None:
+    index = url_list.add_snapshot(tmp_path, "2026-11-30", "shop-a.example\nwww.shop-b.example\nshop-c.example\n")
+    index["hold_out"] = {"n": 1, "seed": 1, "entries": ["shop-a.example"], "pinned": ["https://shop-b.example/"]}
+    pins = url_list.pins(index, tmp_path)
+    assert {e: s for e, (_, s) in pins.items()} == {
+        "shop-a.example": "test",
+        "www.shop-b.example": "test",
+        "shop-c.example": "train",
+    }

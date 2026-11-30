@@ -201,7 +201,7 @@ def main() -> None:
     settings.expansion_classes = True  # as dev and production run
     golden = {
         r.id: r
-        for r in corpus.labels().values()
+        for r in corpus.usable().values()
         if r.origin_dataset == DATASET and r.label and args.split in {"all", r.split}
     }
     records = sorted(golden.values(), key=lambda r: r.id)

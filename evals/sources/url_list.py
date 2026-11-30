@@ -8,7 +8,8 @@ listed, ``#`` comments allowed) and records it in ``snapshots.json``. The first 
 entries first seen in a later snapshot are recorded there as ``new`` and their pages are pinned to the **test**
 split (``split_pin``), never train, so a list that keeps growing gives a held-out test set of entries the scorers
 were never trained on. Base entries are pinned to train, except a seeded random sample of ``--hold-out`` entries
-(seed and ids recorded in ``snapshots.json``), pinned to test.
+(seed and ids recorded in ``snapshots.json``), pinned to test, and any entries named with ``--pin-test`` (recorded
+as ``hold_out.pinned``: e.g. shops already used for testing by hand).
 
 **Collecting.** ``collect`` takes every entry of the list's snapshots not collected yet and, for each:
 
@@ -175,7 +176,8 @@ def pins(index: dict[str, Any], folder: Path) -> dict[str, tuple[str, Split]]:
     :param folder: The list's folder.
     :return: ``{entry: (first snapshot date, split)}``: base entries train (held-out ones test), later ones test.
     """
-    held = set(index.get("hold_out", {}).get("entries", []))
+    held_out = index.get("hold_out", {})
+    held = {entry_key(e) for e in [*held_out.get("entries", []), *held_out.get("pinned", [])]}
     out: dict[str, tuple[str, Split]] = {}
     seen: set[str] = set()
     for date in sorted(index["snapshots"]):
@@ -183,7 +185,7 @@ def pins(index: dict[str, Any], folder: Path) -> dict[str, tuple[str, Split]]:
             if entry_key(entry) in seen:
                 continue
             seen.add(entry_key(entry))
-            split: Split = "train" if date == index["base"] and entry not in held else "test"
+            split: Split = "train" if date == index["base"] and entry_key(entry) not in held else "test"
             out[entry] = (date, split)
     return out
 
@@ -579,6 +581,10 @@ class Run:
             held = hold_out(base, args.hold_out, args.seed)
             index["hold_out"] = {"n": args.hold_out, "seed": args.seed, "entries": held}
             dump_json(folder / "snapshots.json", index)
+        if args.pin_test:
+            pinned = read_list(args.pin_test.read_text())
+            index.setdefault("hold_out", {"n": 0, "seed": args.seed, "entries": []})["pinned"] = pinned
+            dump_json(folder / "snapshots.json", index)
         self.entries = pins(index, folder)
         self.status_path = folder / "status.tsv"
         self.status = read_status(self.status_path)
@@ -771,6 +777,12 @@ def main() -> None:
     group.add_argument("--level-bound", help="LOW-HIGH, e.g. 0-3: no label, only this bound on the level")
     col.add_argument("--hold-out", type=int, default=0, help="base entries pinned to test (once, recorded)")
     col.add_argument("--seed", type=int, default=2026)
+    col.add_argument(
+        "--pin-test",
+        type=Path,
+        default=None,
+        help="a file of entries pinned to test besides the sample (e.g. shops already used for testing; recorded)",
+    )
     col.add_argument("--require-shop", action="store_true", help="drop the label where the home isn't a shop")
     col.add_argument("--pause", type=float, default=3.0, help="seconds between two requests to one site")
     col.add_argument("--concurrency", type=int, default=8, help="sites at once")

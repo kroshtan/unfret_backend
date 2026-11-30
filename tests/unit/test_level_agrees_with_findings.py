@@ -8,6 +8,9 @@ said "May not work as described" (level 3) because of it, or level 2 or 3 with n
 - the band translation capped "Worth a look" at level 3 below the level-4 finding it named, and
 - the level judge's ``used`` was optional, so the model left it out and answered a bare number between the scorer's
   "fine" and the finding's level 4.
+
+Since findings have a strength (``levels.backed``), "Brand-new web shop" is a weak finding: alone it bears out no
+level, so such a shop is no longer level 4 either, unless a strong finding or a scorer sure the page is bad backs it.
 """
 
 from typing import Any
@@ -65,12 +68,13 @@ def agrees(risk: dict[str, Any]) -> bool:
 
 @pytest.mark.parametrize(("score", "band"), [(90, "reliable"), (66, "concerns")])
 def test_a_brand_new_shop_is_never_level_3_because_it_is_brand_new(score: int, band: str) -> None:
+    # Nor level 4 because it is brand new: a weak finding (levels.backed) the level doesn't rest on.
     verdict, _ = checked(score, confidence=0.6)
     risk = verdict["risk"]
     assert verdict["band"] == band
-    assert risk["level"] == 4 and risk["because"][0]["type"] == "new_domain"  # was level 3 ("may not work")
-    assert risk["explanation"].startswith("Level 4 because: brand-new web shop")
-    assert agrees(risk)
+    assert risk["level"] in {0, 1} and risk["because"] == []  # was level 3 ("may not work"), then level 4
+    assert "brand-new" not in risk["explanation"]
+    assert agrees(risk) or (risk["level"] == 1 and not risk["because"])  # level 1: the scorer's small signs
 
 
 def fake_llm(answer: level_judge.JudgeAnswer, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -81,33 +85,48 @@ def fake_llm(answer: level_judge.JudgeAnswer, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(level_judge, "get_structured_claims_llm", lambda schema: Fake())
 
 
-async def test_a_bare_level_without_findings_keeps_the_findings_level(monkeypatch: pytest.MonkeyPatch) -> None:
-    # What the model answered on such shops: a level and a confidence, nothing in "used".
+def test_a_brand_new_shop_alone_is_no_disagreement_for_the_judge() -> None:
     verdict, st = checked(90, confidence=0.55)
     inputs = level_judge.inputs_from_state(st, verdict)
-    assert level_judge.gate(inputs, levels.NONE) == "disagrees"
+    assert next(r for r in inputs["reasons"] if r["type"] == "new_domain")["strength"] == "weak"
+    assert level_judge.gate(inputs, levels.NONE) is None  # the judge could only leave it out
+
+
+async def test_a_bare_level_without_findings_keeps_the_bands_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    # What the model answered on such shops: a level and a confidence, nothing in "used".
+    verdict, st = checked(90, confidence=0.3)
+    inputs = level_judge.inputs_from_state(st, verdict)
+    assert level_judge.gate(inputs, levels.NONE) == "unsure"
     fake_llm(level_judge.JudgeAnswer(used=[], level=3, confidence=0.6), monkeypatch)
     risk = (await graph._level_judged(st, verdict))["risk"]  # type: ignore[arg-type]
-    assert risk == verdict["risk"] and risk["level"] == 4 and agrees(risk)
+    assert risk == verdict["risk"] and agrees(risk)
 
 
-@pytest.mark.parametrize("answered", [2, 3])
-async def test_a_level_below_the_finding_it_keeps_is_the_findings(
-    monkeypatch: pytest.MonkeyPatch, answered: int
-) -> None:
-    verdict, st = checked(90, confidence=0.55)
+@pytest.mark.parametrize("answered", [2, 3, 4])
+async def test_weak_findings_alone_are_no_level(monkeypatch: pytest.MonkeyPatch, answered: int) -> None:
+    # The judge keeps the brand-new shop as its reason, at any level: a weak finding alone bears out none of them.
+    verdict, st = checked(90, confidence=0.3)
     fake_llm(level_judge.JudgeAnswer(used=["new_domain"], level=answered, confidence=0.5), monkeypatch)
     risk = (await graph._level_judged(st, verdict))["risk"]  # type: ignore[arg-type]
-    assert (risk["source"], risk["level"], risk["changed_from"]) == ("judge", 4, 0)
-    assert risk["explanation"] == "Level 4 because: brand-new web shop." and agrees(risk)
+    assert (risk["source"], risk["level"], risk["because"]) == ("judge", 0, []) and agrees(risk)
+
+
+async def test_a_sure_scorer_backs_the_weak_finding(monkeypatch: pytest.MonkeyPatch) -> None:
+    verdict, st = checked(20, confidence=0.7)  # the scorer is sure the page is bad
+    assert verdict["risk"]["level"] == 4
+    fake_llm(level_judge.JudgeAnswer(used=["new_domain"], level=3, confidence=0.5), monkeypatch)
+    inputs = level_judge.inputs_from_state(st, verdict)
+    risk, _, _ = await level_judge.judge(**inputs)
+    assert (risk.level, [b.type for b in risk.because]) == (4, ["new_domain"])
+    assert risk.explanation == "Level 4 because: brand-new web shop."
 
 
 async def test_the_judge_may_still_find_no_concern(monkeypatch: pytest.MonkeyPatch) -> None:
     # Leaving the finding out is the judge's call (a new shop it believes is real): then there is nothing to name.
-    verdict, st = checked(90, confidence=0.55)
+    verdict, st = checked(90, confidence=0.3)
     fake_llm(level_judge.JudgeAnswer(used=[], level=0, confidence=0.6), monkeypatch)
     risk = (await graph._level_judged(st, verdict))["risk"]  # type: ignore[arg-type]
-    assert (risk["level"], risk["because"], risk["judged"]) == (0, [], "disagrees") and agrees(risk)
+    assert (risk["level"], risk["because"], risk["judged"]) == (0, [], "unsure") and agrees(risk)
 
 
 def test_the_judge_names_its_findings_before_the_level() -> None:
@@ -121,12 +140,16 @@ def test_the_judge_names_its_findings_before_the_level() -> None:
 @pytest.mark.parametrize(
     ("answered", "used", "combined", "modifier", "level"),
     [
-        (3, ["new_domain"], [], None, 4),  # below its own finding
+        (3, ["safety_gate_alert"], [], None, 4),  # below its own finding
+        (3, ["new_domain"], [], None, 0),  # a weak finding alone bears out no level
+        (4, ["new_domain", "no_imprint", "short_registration"], [], None, 0),  # nor do several
+        (2, ["new_domain", "invalid_vat"], [], None, 4),  # next to a strong level-4 finding it does
+        (4, ["new_domain", "generic_product"], [], None, 2),  # a strong finding below it doesn't back it
         (4, ["timer_resets"], [], None, 1),  # above it, with nothing to lift it
         (4, ["claim_contradicted", "generic_brand", "timer_resets"], ["generic_brand", "timer_resets"], None, 4),
         (2, ["claim_contradicted"], [], "lowered", 2),  # recourse lowers one step
         (1, ["claim_contradicted"], [], "lowered", 2),  # never more
-        (4, ["generic_brand"], [], "raised", 3),  # payment you can't get back raises one step
+        (4, ["generic_product"], [], "raised", 3),  # payment you can't get back raises one step
         (3, ["safety_gate_alert"], [], "lowered", 4),  # recourse never lowers level 4
         (2, ["data_inconsistency"], [], None, 0),  # a note is never the reason
     ],
@@ -135,3 +158,12 @@ def test_the_level_is_what_its_findings_support(
     answered: int, used: list[str], combined: list[str], modifier: levels.Direction | None, level: int
 ) -> None:
     assert levels.supported(answered, used, combined=combined, modifier=modifier) == level
+
+
+def test_a_sure_scorer_backs_weak_findings_in_supported() -> None:
+    assert levels.supported(4, ["new_domain"], sure=True) == 4
+    # Weak findings never combine to level 4, sure scorer or not: combining needs a strong finding.
+    weak = ["word_soup", "generic_brand", "countdown"]
+    assert levels.supported(4, weak, combined=weak[1:], sure=True) == 3
+    strong = ["claim_contradicted", "generic_brand", "countdown"]
+    assert levels.supported(4, strong, combined=strong[1:]) == 4  # the strong level 3 backs the weak 2 and 1

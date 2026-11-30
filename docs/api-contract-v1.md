@@ -2099,6 +2099,18 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   comes without findings (except level 0), so `risk.explanation` is no longer empty on a judged level 1-4.
 - A "Worth a look" (`concerns`) verdict can now carry level 4 when a level-4 finding fired (was capped at 3).
 
+## Changes (strong and weak findings; backwards-compatible)
+
+- Each finding type is `strong` (alone it makes its kind of problem likely: an invalid VAT number, a Safety Gate
+  alert, a countdown that resets) or `weak` (common among honest shops and sellers too: a brand-new domain, no
+  ratings yet, no company details). A weak finding supports its level only next to a strong finding of the same or a
+  higher level, or when the scorer is sure the page is bad (risk at least 0.5 at the level judge's confidence cut).
+  Otherwise it stays in `verdict.reasons`, but it is not in `risk.because`, not named in `risk.explanation`, and its
+  checklist area is not `concern`. So a brand-new shop with nothing else against it is no longer level 4.
+- `risk.combined` (levels 1, 2 and 3 together counting as 4) counts only findings that support their level and needs a
+  strong one among them.
+- No schema change: the same fields, with the same meaning.
+
 ## Changes (optional values checks; backwards-compatible)
 
 - New optional request field `values` on `POST /v1/analyze` and `/v1/analyze/stream`: a list of `environment` and/or

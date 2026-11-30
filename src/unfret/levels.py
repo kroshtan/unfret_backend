@@ -9,10 +9,18 @@ Levels: a higher number is always worse.
 2. ``overpaying``: it may cost much more than it is worth (generic goods relabelled, dropship markup, hidden costs,
    poor quality).
 1. ``manipulation``: pressure and tricks (fake countdowns and scarcity, misleading discounts, fake reviews).
-0. ``none``: no concern found. Two things move a level that are not levels themselves:
+0. ``none``: no concern found.
+
+**Strength.** Each finding is ``strong`` (seen alone, it makes its kind of problem likely: a VAT number that can't
+exist, a Safety Gate alert, a countdown that resets) or ``weak`` (honest shops have it too: a brand-new domain, no
+ratings yet, no imprint). A weak finding bears out its level only next to a strong finding of the same or a higher
+level, or when the scorer is sure the page is bad (:func:`backed`, :func:`scorer_sure`); otherwise it is shown as a
+reason, but the level doesn't rest on it and the card doesn't mark its area. Two things move a level that are not
+levels themselves:
 
 - **Combining.** Smaller problems add up: a page with problems at levels 1, 2 and 3 together counts as level 4
-  (it doesn't work, costs too much and pushes you to buy anyway).
+  (it doesn't work, costs too much and pushes you to buy anyway). Only findings that bear out their level count,
+  and at least one of them must be strong.
 - **Protection** is a modifier: recourse (card or platform payment with buyer protection, a real return address)
   lowers the level by one, payment you can't get back (bank transfer, crypto, gift cards, cash up front) raises it
   by one.
@@ -24,8 +32,8 @@ concerns", otherwise the level the findings point at, combined and modified as a
 unless a finding seen on the page or elsewhere points at level 3 or 4 (a Safety Gate alert, a VAT number that
 can't exist): the scorer may give such a finding no weight, and the band never hides it. The same holds when a key
 step didn't finish (the assessment is degraded): the level is then what the findings that did come in point at,
-never lower because the rest is missing. :data:`FINDING_LEVELS` is data (what each finding is evidence for, and the
-card's order), not a rule that sets the answer by itself.
+never lower because the rest is missing. :data:`FINDING_LEVELS` is data (what each finding is evidence for, how
+strongly, and the card's order), not a rule that sets the answer by itself.
 
 The level always comes with its reasons (``because``): the findings that drove it, by level, and the combining or
 protection step in words when one applied. The texts never call a shop a scam.
@@ -48,64 +56,133 @@ KEYS: dict[int, LevelKey] = {4: "wont_arrive", 3: "doesnt_work", 2: "overpaying"
 LEVEL_OF_KEY: dict[str, int] = {v: k for k, v in KEYS.items()}
 
 
+Strength = Literal["strong", "weak"]
+
+
 @dataclass(frozen=True)
 class FindingLevel:
-    """What one finding (a card reason's type) is evidence for."""
+    """What one finding (a card reason's type) is evidence for, and how strongly."""
 
     level: int | None  # 1–4, or None: not a level of its own (a modifier, or a note)
     modifier: Direction | None = None  # "raised": takes recourse away; "lowered": gives recourse
+    # strong: the finding alone makes its kind of problem likely; weak: common among honest shops and sellers too, so
+    # it bears its level out only next to a strong finding or a scorer sure the page is bad (:func:`backed`). None
+    # for what has no level of its own.
+    strength: Strength | None = None
 
 
 def _table(level: int | None, keys: str, modifier: Direction | None = None) -> dict[str, FindingLevel]:
-    return {k: FindingLevel(level, modifier) for k in keys.split()}
+    """One level's findings: ``keys`` are ``type:s`` (strong) or ``type:w`` (weak); modifiers have no strength."""
+    out: dict[str, FindingLevel] = {}
+    for key in keys.split():
+        name, _, mark = key.partition(":")
+        strengths: dict[str, Strength] = {"s": "strong", "w": "weak"}
+        strength = strengths[mark] if level is not None else None
+        out[name] = FindingLevel(level, modifier, strength)
+    return out
 
 
-# Every card reason type (``copy/en.json`` "reasons") and what it is evidence for. Data for the level judge, the
-# classifier's features and the card's order; not a rule that sets the answer.
+# Every card reason type (``copy/en.json`` "reasons"), what it is evidence for and how strongly (``:s`` strong, ``:w``
+# weak). Data for the level judge, the classifier's features and the card's order; not a rule that sets the answer.
+#
+# Strength (Floris, 2026-11-30). Strong: seen alone, the finding makes its kind of problem likely: a false or
+# impossible statement (a VAT or KvK number that can't exist, "founded 1998" on a new domain, a claim the audit
+# disproved), a deliberate trick (hidden text for AI checks, a countdown that resets, a pre-ticked paid extra), an
+# authority's record (Safety Gate) or Unfret's own records over days (a 'was' price never charged, stock that keeps
+# going back up), or a link to other bad pages (shops sharing a pixel, the same ad text or phone number in many ads).
+# Weak: honest shops, sellers and tradespeople have it too, often: a young domain or account, few or no ratings,
+# something missing from the page (an imprint, a return policy, a KvK number, a street address), a stock photo, an
+# unknown brand, delivery from abroad, a countdown or a big discount by itself. A weak finding is still shown; it
+# only sets a level next to a strong finding of that level or higher, or when the scorer is sure the page is bad.
+#
+# Checked on the corpus (a replay of the 3,497 labelled pages with recorded LLM answers, no new calls; registry
+# lookups from the deep-check results), share of scam / junk / legit pages each fired on. Weak ones fire on legit
+# pages too: missing_trust_info 39 / 9 / 14%, countdown 18 / 7 / 10%, generic_brand 3 / 23 / 4%, seller_not_brand
+# 0 / 6 / 4%, word_soup 8 / 62 / 6%, review_shape 0 / 18 / 3%, no_withdrawal 20 / 15 / 5%. Strong ones almost only
+# on scam or junk pages: pushy_copy 14 / 1 / 0.5%, fake_urgency_app 8 / 0.1 / 0.3%, generic_product 10 / 21 / 1%,
+# supplier_links 1 / 28 / 1%, implausible_claims 13 / 6 / 0.8%, review_import_app 10 / 1 / 0.3%. The corpus can't
+# measure the young-domain findings fairly (its legit shops were picked for an old domain: new_domain and
+# short_registration fired on none of them), so those are weak by what honest new shops look like; rare findings
+# are set by what they establish (above).
 FINDING_LEVELS: dict[str, FindingLevel] = {
     # 4 · won't arrive / a shop that may not be real / data theft / unsafe
     **_table(
         4,
-        "new_domain domain_repurposed short_registration invalid_vat founded_contradicted far_below_market "
-        "seller_lookalike linked_new_shops missing_trust_info no_imprint hidden_ai_text safety_gate_alert "
-        "brand_photo_reused mailbox_address store_without_address shared_address origin_contradicted "
-        # peer-to-peer ads
-        "p2p_photo_in_other_ads p2p_seller_abroad p2p_price_far_below p2p_new_account p2p_listing_burst "
-        "p2p_duplicate_text p2p_shared_contact p2p_contact_outside p2p_llm_off_platform p2p_low_rating "
-        "p2p_no_ratings p2p_little_known p2p_slow_responses p2p_shipping_only p2p_photo_on_shops "
-        # service providers
-        "doorway_pages linked_sites copied_photo new_site kvk_malformed kvk_missing licence_no_number names_differ "
-        "no_street_address new_on_platform few_platform_reviews low_response_rate service_little_known not_local "
-        "trade_town_name national_number_only address_elsewhere details_on_request unproven_profile "
-        "shared_address_sites",
+        # Strong: statements that can't be true, deliberate tricks, an authority's alert, links to other new shops.
+        # A price far below the usual for the same barcode is the fake shop's lure; an address in another country
+        # than the one the shop claims, and an old address that showed something else months ago, are lies about who
+        # sells. Weak: a young or short registration, missing shop details or imprint (absences), a mailbox or shared
+        # (virtual office) address, a store mentioned without an address: all common among small honest shops.
+        "new_domain:w domain_repurposed:s short_registration:w invalid_vat:s founded_contradicted:s "
+        "far_below_market:s seller_lookalike:s linked_new_shops:s missing_trust_info:w no_imprint:w hidden_ai_text:s "
+        "safety_gate_alert:s brand_photo_reused:s mailbox_address:w store_without_address:w shared_address:w "
+        "origin_contradicted:s "
+        # peer-to-peer ads. Strong: a photo, text or phone number seen in other ads, a seller who says they're
+        # abroad, a price far below the usual, a burst of ads on a new account, wording that moves the deal off the
+        # platform. Weak: a new account, no or low ratings, slow replies, shipping only, asking to chat by phone, a
+        # shop's photo of a new item, little to go on: what most private sellers' ads look like.
+        "p2p_photo_in_other_ads:s p2p_seller_abroad:s p2p_price_far_below:s p2p_new_account:w p2p_listing_burst:s "
+        "p2p_duplicate_text:s p2p_shared_contact:s p2p_contact_outside:w p2p_llm_off_platform:s p2p_low_rating:w "
+        "p2p_no_ratings:w p2p_little_known:w p2p_slow_responses:w p2p_shipping_only:w p2p_photo_on_shops:w "
+        # service providers. Strong: town landing pages without an address, one company behind sites under other
+        # local names, a KvK number that can't exist, a page that says the tradesperson isn't local. Weak: a new
+        # site or profile, few reviews, slow replies, a national number, a trade-and-town name, a stock photo, a
+        # missing street address, KvK or licence number, two company names (a trade name and a legal one), an
+        # address in the next town, details on request, a shared (virtual office) address.
+        "doorway_pages:s linked_sites:s copied_photo:w new_site:w kvk_malformed:s kvk_missing:w licence_no_number:w "
+        "names_differ:w no_street_address:w new_on_platform:w few_platform_reviews:w low_response_rate:w "
+        "service_little_known:w not_local:s trade_town_name:w national_number_only:w address_elsewhere:w "
+        "details_on_request:w unproven_profile:w shared_address_sites:w",
     ),
     # 3 · doesn't work: false claims, specs that contradict each other or the photos
+    # Strong: a claim the audit disproved, photos that show fewer pieces or a smaller item than stated, "Made in USA"
+    # on goods shipped from overseas, a price that belongs to another item, hard-to-believe claims (the content
+    # read's impression, but on the corpus 13% of scam pages and under 1% of legit ones; an established shop's one
+    # such note is already dropped, shopper.build). Weak: a title of search terms (62% of junk pages, but also 5% of
+    # legit ones: common on marketplaces), visible text addressed to AI tools, and the note on details that don't
+    # match.
     **_table(
         3,
-        "claim_contradicted implausible_claims data_inconsistency photo_count_mismatch photo_size_mismatch "
-        "origin_doubt word_soup ai_text variant_bait_price",
+        "claim_contradicted:s implausible_claims:s data_inconsistency:w photo_count_mismatch:s photo_size_mismatch:s "
+        "origin_doubt:s word_soup:w ai_text:w variant_bait_price:s",
     ),
     # 2 · overpaying: generic goods relabelled, dropship markup, hidden costs, costly returns, poor quality
+    # Strong: a product read as generic factory goods, a brand with no presence anywhere, the same photo under other
+    # brand names, wholesale-site links or images on the page, a checkout total above the page's price, a costly
+    # restocking fee, a premium-rate number, a near-free call-out fee, a low rating from many reviews. Weak: an
+    # unknown brand, the same (supplier's) photo on other shops, dropshipping tools, shipping from far, long
+    # delivery, a reseller rather than the brand, fees shown at checkout, no prices or a price set on site: each
+    # common among honest resellers and tradespeople.
     **_table(
         2,
-        "generic_brand generic_product brand_no_presence rebranded_photo photo_reused dropshipping_tools "
-        "supplier_links ships_from_far long_delivery seller_not_brand drip_pricing late_fees restocking_fee "
-        "premium_number bait_callout vague_pricing quote_on_site low_platform_rating",
+        "generic_brand:w generic_product:s brand_no_presence:s rebranded_photo:s photo_reused:w "
+        "dropshipping_tools:w supplier_links:s ships_from_far:w long_delivery:w seller_not_brand:w drip_pricing:s "
+        "late_fees:w restocking_fee:s premium_number:s bait_callout:s vague_pricing:w quote_on_site:w "
+        "low_platform_rating:s",
     ),
-    # 2: returns that cost a lot or can't be made (the money is the buyer's risk; the payment modifier is separate)
-    **_table(2, "returns_abroad return_address_withheld no_return_policy no_withdrawal"),
+    # 2: returns that cost a lot or can't be made (the money is the buyer's risk; the payment modifier is separate).
+    # Strong: returns that must go abroad. Weak: a return address only on request, no return or withdrawal policy
+    # found (absences).
+    **_table(2, "returns_abroad:s return_address_withheld:w no_return_policy:w no_withdrawal:w"),
     # 1 · manipulation: pressure, fake scarcity, misleading discounts, fake or inflated reviews
+    # Strong: tricks seen working (a countdown that resets, an urgency app, a pre-ticked paid extra, pushy sales
+    # talk, a never-ending sale), discounts Unfret's records or the 30-day low disprove, implausible discounts,
+    # reviews or testimonials that repeat each other or other shops', placeholder names, a review count the listing's
+    # age can't explain. Weak: a countdown or big discount by itself (real sales have them), a discount on a
+    # recommended price, a J-shaped rating pattern (common on real products too), reviews about another variant,
+    # emergency promises, testimonials from one week or all five stars, and the notes. An imported-reviews tool is
+    # strong by the corpus (10% of scam pages, 0.3% of legit ones): the reviews aren't this shop's.
     **_table(
         1,
-        "timer_resets fake_urgency_app countdown preticked_addon pushy_copy big_discount was_never_charged "
-        "was_price_unseen discount_always_on implausible_discount reference_anchor marketplace_reference "
-        "brand_reference disclosed_reference permanent_sale review_velocity review_shape duplicate_reviews "
-        "off_topic_reviews review_import_app "
-        "copied_reviews_elsewhere variants_grouped emergency_pressure copied_testimonials placeholder_names "
-        "testimonial_dates all_five_testimonials",
+        "timer_resets:s fake_urgency_app:s countdown:w preticked_addon:s pushy_copy:s big_discount:w "
+        "was_never_charged:s was_price_unseen:s discount_always_on:s implausible_discount:s reference_anchor:w "
+        "marketplace_reference:w brand_reference:w disclosed_reference:w permanent_sale:s review_velocity:s "
+        "review_shape:w duplicate_reviews:s off_topic_reviews:w review_import_app:s "
+        "copied_reviews_elsewhere:s variants_grouped:w emergency_pressure:w copied_testimonials:s placeholder_names:s "
+        "testimonial_dates:w all_five_testimonials:w",
     ),
     # 1: an "only N left" that never changes, or keeps going back up, across days (Unfret's records of the page)
-    **_table(1, "scarcity_resets scarcity_static"),
+    **_table(1, "scarcity_resets:s scarcity_static:s"),
     # Protection modifiers: payment you can't get back raises the level
     **_table(
         None,
@@ -142,6 +219,72 @@ def level_of(reason_type: str) -> int | None:
     """
     entry = FINDING_LEVELS.get(reason_type)
     return entry.level if entry else None
+
+
+def strength_of(reason_type: str) -> Strength | None:
+    """
+    How strongly a finding bears out its level (:data:`FINDING_LEVELS`).
+
+    :param reason_type: A card reason's type.
+    :return: ``strong``, ``weak``, or ``None`` (no level of its own, or a type this table doesn't know).
+    """
+    entry = FINDING_LEVELS.get(reason_type)
+    return entry.strength if entry else None
+
+
+def scorer_sure(risk: float | None, confidence: float | None) -> bool:
+    """
+    Whether the scorer is sure the page is bad: what lets weak findings bear out their level without a strong one.
+
+    Its calibrated risk (the probability that the page is unreliable) at least 0.5, and its confidence at least the
+    level judge's own cut for a clear case (``settings.level_judge_below_confidence``, 0.5): the same confidence
+    that lets the classifier decide without the judge. The confidence is ``|2p - 1|`` scaled by how much of the page
+    was measured (:func:`unfret.scoring.score`), so this needs a calibrated risk of 0.75 or more even on a fully
+    measured page, and more on a partly measured one; a degraded check (confidence capped at 0.3) is never sure.
+    On a replay of the labelled corpus, 95% of the pages above that cut were unreliable (574 pages: 298 scam, 247
+    junk, 29 legit), against 54% of all 2,860 scored pages; the scorer's release notes give 100% for "Serious
+    concerns" (risk 0.75 at confidence 0.6). The cut is the judge's own, not tuned on pages. No scorer (peer-to-peer
+    ads, service providers): never sure.
+
+    :param risk: The scorer's calibrated risk (0-1), or ``None``.
+    :param confidence: Its confidence (0-1), or ``None``.
+    :return: Whether it is sure the page is bad.
+    """
+    from unfret.config import settings  # noqa: PLC0415 - kept out of the import path of the copy catalogue
+
+    if risk is None or confidence is None:
+        return False
+    return risk >= 0.5 and confidence >= settings.level_judge_below_confidence
+
+
+def backed(types: Iterable[str], *, sure: bool = False) -> list[str]:
+    """
+    The findings that bear out their level: the strong ones, and the weak ones a strong finding or the scorer backs.
+
+    A weak finding (:func:`strength_of`) is common among honest shops too (a brand-new domain, no ratings yet), so
+    it supports its level only next to a strong finding of the same or a higher level, or when the scorer is sure
+    the page is bad (:func:`scorer_sure`). Otherwise it is still shown as a reason, but the level doesn't rest on it
+    and its area isn't marked. Notes and modifiers carry no level and are left out.
+
+    :param types: The finding types (card reason types).
+    :param sure: The scorer is sure the page is bad.
+    :return: The types that bear out their level, in the given order.
+    """
+    found = [t for t in dict.fromkeys(types) if t not in NOTES and level_of(t) is not None]
+    strongest = max((level_of(t) or 0 for t in found if strength_of(t) == "strong"), default=0)
+    return [t for t in found if sure or strength_of(t) == "strong" or (level_of(t) or 0) <= strongest]
+
+
+def unbacked(types: Iterable[str], *, sure: bool = False) -> list[str]:
+    """
+    The weak findings that don't bear out their level (:func:`backed`): shown on the card, never the level's reason.
+
+    :param types: The finding types.
+    :param sure: The scorer is sure the page is bad.
+    :return: Those types, in the given order.
+    """
+    kept = set(backed(types, sure=sure))
+    return [t for t in dict.fromkeys(types) if t not in NOTES and level_of(t) is not None and t not in kept]
 
 
 def order_key(reason_type: str) -> int:
@@ -249,42 +392,62 @@ def title_of(reason_type: str, titles: dict[str, str] | None = None) -> str:
     return str(entry.get("title", reason_type))
 
 
-def combine(levels: Iterable[int]) -> int | None:
+def combine(levels: Iterable[int], *, strong: bool = True) -> int | None:
     """
     The combining step: problems at levels 1, 2 and 3 together count as level 4.
 
-    :param levels: The levels found (1–4).
+    Only findings that bear out their level take part (:func:`backed`), and reaching level 4 this way needs at least
+    one strong finding among them: weak signals together don't make a shop look fake.
+
+    :param levels: The levels found (1–4), of findings that bear them out.
+    :param strong: At least one of those findings is strong.
     :return: 4 when they combine upward, else ``None``.
     """
     found = set(levels)
-    return 4 if 4 not in found and {1, 2, 3} <= found else None
+    return 4 if strong and 4 not in found and {1, 2, 3} <= found else None
 
 
 def supported(
-    level: int, used: Iterable[str], *, combined: Iterable[str] = (), modifier: Direction | None = None
+    level: int,
+    used: Iterable[str],
+    *,
+    combined: Iterable[str] = (),
+    modifier: Direction | None = None,
+    sure: bool = False,
 ) -> int:
     """
     The level the findings it rests on support: the answer's own level when they bear it out, else the nearest one.
 
     The level is a kind of problem, not a degree of worry: it is the most serious level among the findings it rests on
-    (:func:`level_of`; notes and modifiers carry none), one step more for each lower-level problem combining upward
-    (:func:`combine` reaches 4 from levels 1, 2 and 3) and for payment you can't get back, one step less for recourse
-    (never from level 4 or to 0). A level outside that range would say "may not work as described" because of a
-    brand-new web shop, so it is moved to the nearest level the findings support. Without any finding there is no
-    concern.
+    that bear out their level (:func:`backed`: strong findings, and weak ones next to a strong finding of that level
+    or higher, or with the scorer ``sure`` the page is bad; notes and modifiers carry none), one step more for each
+    lower-level problem combining upward (:func:`combine` reaches 4 from levels 1, 2 and 3, with a strong finding
+    among them) and for payment you can't get back, one step less for recourse (never from level 4 or to 0). A level
+    outside that range would say "may not work as described" because of a brand-new web shop, or "may not arrive"
+    because of a brand-new web shop alone, so it is moved to the nearest level the findings support. Without any such
+    finding there is no concern.
 
     :param level: The level as answered (0-4).
     :param used: The finding types it rests on.
     :param combined: The finding types that combined upward, if any.
     :param modifier: The protection step, if any.
+    :param sure: The scorer is sure the page is bad (:func:`scorer_sure`).
     :return: The level, 0-4.
     """
-    found = [lv for t in used if t not in NOTES and (lv := level_of(t)) is not None]
+    used = list(used)
+    kept = backed([*used, *combined], sure=sure)
+    found = [lv for t in kept if t in used and (lv := level_of(t)) is not None]
     if not found:
         return NONE
     base = max(found)
-    combining = [lv for t in combined if (lv := level_of(t)) is not None]
-    high = 4 if combine([*found, *combining]) is not None else base + (1 if len(set(combining)) >= 2 else 0)
+    strong = any(strength_of(t) == "strong" for t in kept)
+    combining = [lv for t in combined if t in kept and (lv := level_of(t)) is not None]
+    if combine([*found, *combining], strong=strong) is not None:
+        high = 4
+    else:
+        high = base + (1 if len(set(combining)) >= 2 else 0)
+        if not strong:
+            high = min(high, max(base, 3))  # weak findings together never reach level 4
     if modifier == "raised":
         high += 1
     low = base - 1 if modifier == "lowered" and 1 < base < 4 else base
@@ -357,22 +520,26 @@ def from_band(
     told_only: Iterable[str] = (),
     degraded: bool = False,
     signs: Sequence[str] = (),
+    sure: bool = False,
 ) -> Risk:
     """
     The level as a translation of the scorer's band, until a level model sets it (``source="band"``).
 
-    The most serious level the findings point at (level 4 at "Serious concerns", which the scorer reserves for pages
-    it is sure about), combined upward and moved by protection (:func:`combine`; one step either way). Recourse never
-    lowers level 4 (a chargeback doesn't undo stolen card details or an unsafe product). The band never caps the
-    level below the findings it names: "Level 3 because: brand-new web shop" would contradict itself (a brand-new
-    shop is evidence for level 4), so a "Worth a look" page with a level-4 finding is level 4, and the level judge
-    (when on) decides whether that finding matters.
+    The most serious level the findings that bear out their level point at (:func:`backed`: strong findings, and weak
+    ones next to a strong finding of that level or higher, or with the scorer ``sure`` the page is bad), level 4 at
+    "Serious concerns" (which the scorer reserves for pages it is sure about), combined upward and moved by protection
+    (:func:`combine`, which needs a strong finding to reach 4; one step either way). Recourse never lowers level 4 (a
+    chargeback doesn't undo stolen card details or an unsafe product). The band never caps the level below the
+    findings it names: "Level 3 because: Safety Gate alert" would contradict itself, so a "Worth a look" page with a
+    strong level-4 finding is level 4, and the level judge (when on) decides whether that finding matters. A weak
+    finding nothing backs (a brand-new web shop, and nothing else that says the shop may not be real) is shown, but
+    the level doesn't rest on it: it is left out of ``because`` (and so of the card's marks).
 
-    "Looks fine" is no concern, unless a finding seen on the page or elsewhere points at level 3 or 4 (not a thing
-    missing from the page, :data:`ABSENCES`, nor one the verdict only tells, ``told_only``): the scorer may weigh it
-    at nothing (Safety Gate alerts), so the band can't vouch for it, and the page is translated as "Worth a look".
-    With ``degraded`` (a key step didn't finish), such a finding at any level does the same: the level is what is
-    known, never lower because the rest is missing.
+    "Looks fine" is no concern, unless a finding seen on the page or elsewhere that bears out its level points at
+    level 3 or 4 (not a thing missing from the page, :data:`ABSENCES`, nor one the verdict only tells,
+    ``told_only``): the scorer may weigh it at nothing (Safety Gate alerts), so the band can't vouch for it, and the
+    page is translated as "Worth a look". With ``degraded`` (a key step didn't finish), such a finding at any level
+    does the same: the level is what is known, never lower because the rest is missing.
 
     :param band: reliable, concerns, careful or junk_or_scam.
     :param reason_types: Every reason that fired (not only the three shown), strongest first.
@@ -381,12 +548,15 @@ def from_band(
     :param told_only: Reasons the verdict shows but doesn't weigh (a claim that only contradicts the page).
     :param degraded: A key step didn't finish (:attr:`unfret.scoring.Assessment.degraded`).
     :param signs: The scorer's small signs in words, strongest first: what a level without findings rests on.
+    :param sure: The scorer is sure the page is bad (:func:`scorer_sure`); "Serious concerns" counts as sure.
     :return: The risk.
     """
     titles = titles or {}
     types = list(dict.fromkeys(reason_types))
     copy = level_copy()
-    weighed = [t for t in types if level_of(t) is not None and t not in NOTES]
+    sure = sure or band == "junk_or_scam"
+    weighed = backed(types, sure=sure)
+    left_out = set(unbacked(types, sure=sure))
     if band == "reliable":
         quiet = ABSENCES | set(told_only)
         seen = [t for t in weighed if t not in quiet and (degraded or (level_of(t) or 0) >= 3)]
@@ -400,9 +570,9 @@ def from_band(
             )
         band = "concerns"  # the band can't vouch for what it gave no weight: translated as "Worth a look"
     found = sorted({lv for t in weighed if (lv := level_of(t)) is not None})
-    level = found[-1] if found else 1  # only the scorer's small signs: the mildest level
+    level = found[-1] if found else 1  # only the scorer's small signs (or weak findings nothing backs): the mildest
     combined_text: str | None = None
-    if combine(found) is not None:
+    if combine(found, strong=any(strength_of(t) == "strong" for t in weighed)) is not None:
         level = 4
         parts = [title_of(next(t for t in weighed if level_of(t) == lv), titles) for lv in (3, 2, 1)]
         combined_text = str(copy["combined"]).format(reasons=named(parts, most=len(parts)))
@@ -422,7 +592,11 @@ def from_band(
             direction="lowered", type=lowering, text=str(copy["lowered"]).format(reason=title_of(lowering, titles))
         )
     because = sorted(
-        (LevelReason(type=t, level=level_of(t), title=title_of(t, titles)) for t in types if t != "overall"),
+        (
+            LevelReason(type=t, level=level_of(t), title=title_of(t, titles))
+            for t in types
+            if t != "overall" and t not in left_out
+        ),
         key=lambda r: order_key(r.type),
     )
     return Risk(

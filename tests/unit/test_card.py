@@ -127,11 +127,27 @@ def test_a_finding_marks_its_area_and_names_its_source() -> None:
         "domain_age.age_years": 0.05,
         f"claims.{NOT_APPLICABLE}": 1.0,
     }
-    out = card.complete(verdict("careful", ("new_domain",)), state(features), available=SKILLS, applicable=SKILLS)
+    # A brand-new shop is a weak finding: it marks its area when the scorer is sure the page is bad (levels.backed).
+    sure = state(features, assessment={"risk_score": 0.9, "confidence": 0.7})
+    out = card.complete(verdict("careful", ("new_domain",)), sure, available=SKILLS, applicable=SKILLS)
     assert out["reasons"][0]["source"] == "Domain registry (RDAP)"
     who = next(i for i in out["checklist"] if i["key"] == "who")
     assert (who["status"], who["note"]) == ("concern", "Brand-new web shop")
     assert out["next_step"]["type"] == "shop_reviews"
+
+
+def test_a_weak_finding_nothing_backs_is_shown_but_marks_no_area() -> None:
+    features = CLEAN | {
+        "domain_age.under_6_months": 1.0,
+        "domain_age.age_years": 0.05,
+        f"claims.{NOT_APPLICABLE}": 1.0,
+    }
+    unsure = state(features, assessment={"risk_score": 0.6, "confidence": 0.2})
+    out = card.complete(verdict("careful", ("new_domain",)), unsure, available=SKILLS, applicable=SKILLS)
+    assert out["reasons"][0]["type"] == "new_domain"  # still told
+    assert out["risk"]["level"] != 4 and "new_domain" not in [b["type"] for b in out["risk"]["because"]]
+    who = next(i for i in out["checklist"] if i["key"] == "who")
+    assert who["status"] == "checked"  # no "!" the level doesn't count
 
 
 def test_findings_beyond_the_three_shown_still_mark_their_area() -> None:
@@ -279,7 +295,7 @@ def test_each_area_says_how_many_checks_looked_at_it_and_they_add_up() -> None:
     # The header's number is the sum of the areas' counts; a check serving two areas (dark patterns: prices and
     # hidden tricks) counts once, in the first.
     features = CLEAN | {"dark_patterns.timer": 1.0, "html_source_signals.dropship_app": 1.0}
-    out = card.complete(verdict("careful", ("countdown",)), state(features), available=SKILLS, applicable=SKILLS)
+    out = card.complete(verdict("careful", ("timer_resets",)), state(features), available=SKILLS, applicable=SKILLS)
     counts = {i["key"]: i["checks"] for i in out["checklist"]}
     assert sum(counts.values()) == out["checks_run"] == 10
     assert counts == {"who": 2, "product": 3, "reviews": 1, "prices": 2, "tricks": 2}
@@ -419,11 +435,11 @@ def test_signs_in_one_area_are_all_in_its_line() -> None:
 def test_next_to_a_reason_that_fired_only_the_reasons_area_is_marked() -> None:
     # The level counts the reason, not the scorer's small signs: an area marked "!" for a sign would be a concern the
     # card's summary doesn't name (the level's findings, "What we noticed").
-    features = {**LISTING_FEATURES, "reviews.has_reviews": 1.0, "reviews.j_shaped": 1.0}
+    features = {**LISTING_FEATURES, "reviews.has_reviews": 1.0, "reviews.duplicate_share": 0.5}
     result = _card(features, LISTING_FLAGS, 55, "aggregate_listing")
 
-    assert [r["type"] for r in result["reasons"]] == ["review_shape"]
-    assert [b["type"] for b in result["risk"]["because"]] == ["review_shape"]
+    assert [r["type"] for r in result["reasons"]] == ["duplicate_reviews"]
+    assert [b["type"] for b in result["risk"]["because"]] == ["duplicate_reviews"]
     status = {i["key"]: i["status"] for i in result["checklist"]}
     assert status["reviews"] == "concern"
     assert status["prices"] == status["tricks"] == "checked"

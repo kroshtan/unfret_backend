@@ -16,6 +16,21 @@
 * The ticked topics are applied to the response only: the result cache and the label token keep the verdict
   without them; a share shows what the shopper saw.
 
+### Strong and weak findings: weak signals don't set a severe level alone
+
+* Every finding type has a strength as well as a level (`levels.FINDING_LEVELS`, with the reasons for each choice in
+  the table's comments): `strong` when it alone makes its kind of problem likely, `weak` when honest shops and
+  sellers often have it too (a brand-new domain, a short registration, missing shop details, a new account without
+  ratings). On dev, shops that deliver but with issues (about level 2) got level 4 because their worst finding was
+  "Brand-new web shop".
+* A weak finding supports its level only next to a strong finding of the same or a higher level, or when the scorer is
+  sure the page is bad (`levels.scorer_sure`: calibrated risk at least 0.5 with the level judge's own confidence cut,
+  `level_judge_below_confidence`). Otherwise the level comes from the findings that are supported; the weak one is
+  still shown as a reason, without being named in the level's explanation or marking its area "!".
+* Combining (levels 1, 2 and 3 together count as 4) uses only supported findings and needs a strong one.
+* The level judge sees each finding's strength and is told that weak signals alone don't set a level (prompt
+  `level-judge-v4`); `levels.supported` holds it to that, and its gate no longer runs it for a weak finding alone.
+
 ### Risk levels agree with the findings they name
 
 * The level judge names the findings its level rests on before the level (`used` is required and comes first in its

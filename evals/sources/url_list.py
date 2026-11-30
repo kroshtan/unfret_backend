@@ -256,12 +256,19 @@ def product_links(html: str, base: str) -> list[str]:
     :param base: Its URL.
     :return: Absolute URLs.
     """
-    strong = candidates(html, base)
+    try:
+        strong = candidates(html, base)
+    except ValueError:  # a malformed link (e.g. "Invalid IPv6 URL") the generic ranking can't parse
+        strong = []
     host = (urlsplit(base).hostname or "").removeprefix("www.")
     weak: dict[str, int] = {}
     for href in _HREF_RE.findall(html):
-        url = urljoin(base, href.strip())
-        parts = urlsplit(url)
+        try:
+            url = urljoin(base, href.strip())
+            parts = urlsplit(url)
+            parts.hostname  # noqa: B018 - raises on a malformed host
+        except ValueError:
+            continue
         if parts.scheme not in {"http", "https"} or (parts.hostname or "").removeprefix("www.") != host:
             continue
         clean = f"{parts.scheme}://{parts.netloc}{parts.path}"
@@ -483,9 +490,12 @@ async def collect(corpus: Corpus, args: argparse.Namespace) -> dict[str, Any]:
 
     async def one(entry: str) -> None:
         async with semaphore:
-            outcome = await collect_live(Host(args.pause), entry)
-            if outcome.status == "dead":
-                outcome = await collect_archived(archive, entry, newest)
+            try:
+                outcome = await collect_live(Host(args.pause), entry)
+                if outcome.status == "dead":
+                    outcome = await collect_archived(archive, entry, newest)
+            except Exception as exc:  # noqa: BLE001 - one bad site must not end the run
+                outcome = Outcome(entry, "error", type(exc).__name__)
         first_seen, split = entries[entry]
         records = to_records(
             outcome,

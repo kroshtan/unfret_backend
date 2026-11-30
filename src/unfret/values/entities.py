@@ -39,14 +39,16 @@ LIST_SOURCES = {"uflpa": "UFLPA Entity List (US DHS)", "ofac_sdn": "OFAC SDN lis
 # Legal forms, longest first; each folds to one canonical spelling (:data:`_CANONICAL`).
 _FORMS = (
     r"Co\.?,?\s*Ltd\.?|Company\s+Limited|Co\.?,?\s*Limited|Limited|Ltd\.?|L\.?L\.?C\.?|Inc\.?|Incorporated|"
-    r"Corp\.?|Corporation|GmbH|AG|B\.\s?V\.?|BV|N\.\s?V\.?|NV|S\.\s?A\.?|SA|S\.?A\.?S\.?|S\.?r\.?l\.?|S\.?p\.?A\.?|"
+    r"Corp\.?|Corporation|GmbH|AG|B\.\s?V\.?|BV|N\.\s?V\.?|NV|S\.?A\.?S\.?|S\.\s?A\.?|SA|S\.?r\.?l\.?|S\.?p\.?A\.?|"
     r"Sp\.\s?z\s?o\.\s?o\.?|PLC|plc|JSC|LLP|OOO|Pty\.?\s+Ltd\.?|Pte\.?\s+Ltd\.?|K\.K\.|Co\.?"
 )
 _FORM_END_RE = re.compile(rf"(?:^|\s|,)(?:{_FORMS})\s*$", re.IGNORECASE)
-_NAME_WORD = r"(?:[A-Z0-9][\w&'().\-]*|and|of|und|en|de|the|for|&)"
-_PHRASE_RE = re.compile(rf"((?:{_NAME_WORD},?\s+){{1,10}}?)((?:{_FORMS}))(?=$|[\s,;.)|])")
+_NAME_WORD = r"(?:\(?[A-Z0-9][\w&'()./\-]*|and|of|und|en|de|the|for|&)"
+# The legal form in any case ("CO., LTD.", "Limited"): lists write names in capitals, pages often don't.
+_PHRASE_RE = re.compile(rf"((?:{_NAME_WORD},?\s+){{1,10}})((?i:{_FORMS}))(?=$|[\s,;.)|])")
 _LEAD_RE = re.compile(
-    r"^(?:(?:©|\(c\)|copyright|all|rights|reserved|by|the|and|of|for|en|de|und|&|\d{4}(?:\s*[-–]\s*\d{4})?)[\s,.:]*)+",
+    r"^(?:(?:©|\(c\)|\b(?:copyright|all|rights|reserved|by|the|and|of|for|en|de|und)\b|&|\d{4}(?:\s*[-–]\s*\d{4})?)"
+    r"[\s,.:]*)+",
     re.IGNORECASE,
 )
 _CANONICAL = (
@@ -170,9 +172,29 @@ def index(path: Path = INDEX_PATH) -> Index:
     return build_index(json.loads(gzip.decompress(path.read_bytes())))
 
 
+_LOWER_WORD_RE = re.compile(r"(?:^|\s)[a-z]+$")
+
+
+def _starts_a_name(before: str) -> bool:
+    """
+    Whether a phrase can start right after ``before``: the start, a symbol ("©", ":", …) or a lowercase word ("by").
+
+    After a capitalised word, a digit or "/" the phrase is the end of a longer name ("IMPORT/EXPORT CORPORATION"),
+    and a part of a name is never matched.
+
+    :param before: The text before the phrase.
+    :return: Whether it starts a name.
+    """
+    tail = before.rstrip()
+    return not tail or tail[-1] in "©:;|,(\"'" or bool(_LOWER_WORD_RE.search(tail))
+
+
 def _phrases(text: str) -> list[str]:
     found = []
-    for m in _PHRASE_RE.finditer(text[:2000]):
+    text = text[:2000]
+    for m in _PHRASE_RE.finditer(text):
+        if not _starts_a_name(text[: m.start()]):
+            continue
         name = _LEAD_RE.sub("", m.group(1)).strip(" ,")
         if name:
             found.append(f"{name} {m.group(2)}".strip())

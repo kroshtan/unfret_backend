@@ -160,6 +160,7 @@ _ENTITIES = entities.build_index(
             ],
             ["ofac_sdn", ["NOWHERE HARBOUR SHIPPING LLC"], "", "SDGT"],
             ["ofac_sdn", ["Ab Co., Ltd."], "", "X"],  # too short to be sure: never matched
+            ["ofac_sdn", ["EXPORT HARBOUR CORPORATION"], "", "X"],
         ],
     }
 )
@@ -193,6 +194,16 @@ def test_near_misses_brands_and_parts_of_longer_names_never_match() -> None:
     assert _company(copyright_lines=["© 2026 FLT Co., Ltd."]) == []  # an alias without a legal form on the list
     assert _company(copyright_lines=["© 2026 Ab Co., Ltd."]) == []  # too short to be sure
     assert _company(copyright_lines=["Fictional Lantern Trading"]) == []
+    # A listed name at the end of a longer one is part of another company's name.
+    assert _company(legal_mentions=["FICTION IMPORT/EXPORT HARBOUR CORPORATION, Harbour Road 1"]) == []
+    assert _company(legal_mentions=["Nordwind Export Harbour Corporation"]) == []
+    assert _company(legal_mentions=["Sold by Export Harbour Corporation."]) == ["EXPORT HARBOUR CORPORATION"]
+
+
+def test_names_in_capitals_match_like_any_other() -> None:
+    assert _company(copyright_lines=["© 2026 FICTIONAL LANTERN TRADING CO., LTD."]) == [
+        "Fictional Lantern Trading Co., Ltd."
+    ]
 
 
 def test_the_vendored_lists_hold_entities_with_dates() -> None:

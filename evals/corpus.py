@@ -20,8 +20,11 @@ from pydantic import AfterValidator, BaseModel, Field
 from evals.config import eval_settings
 
 Label = Literal["legit", "junk", "scam"]
-SOURCES: frozenset[str] = frozenset({"dataset", "rule", "llm", "agreed", "human"})
+SOURCES: frozenset[str] = frozenset({"dataset", "rule", "llm", "agreed", "human", "llm-agreed"})
 LLM_SOURCE = "llm:"  # an LLM labeller's labels: ``llm:<model>:<prompt version>`` (evals.llm_label)
+# Two LLM labellers agreed on a page no person labelled (``evals.llm_label agreed``): a label for the binary scorer
+# (``evals.train --no-llm-agreed`` leaves them out), but its level stays a proposal for the level classifier.
+LLM_AGREED = "llm-agreed"
 
 
 def _label_source(value: str) -> str:
@@ -122,8 +125,16 @@ def legacy_label(level: int) -> Label:
 
 
 def proposal(record: LabelRecord) -> bool:
-    """Whether a page's level is an LLM labeller's proposal no person has confirmed yet (``make deep-label``)."""
-    return record.level is not None and is_llm(record.level_source) and record.label_source != "human"
+    """
+    Whether a page's level is an LLM labeller's proposal no person has confirmed yet (``make deep-label``).
+
+    Two labellers agreeing (:data:`LLM_AGREED`) is still no person: its level is a proposal too.
+    """
+    return (
+        record.level is not None
+        and (is_llm(record.level_source) or record.level_source == LLM_AGREED)
+        and record.label_source != "human"
+    )
 
 
 def confirmed_level(record: LabelRecord) -> int | None:
@@ -142,16 +153,16 @@ def level_bounds(record: LabelRecord) -> tuple[int, int] | None:
     """
     What a record's labels say about its level: exact for a level label, a range for an old one.
 
-    An unconfirmed LLM level proposal (:func:`proposal`) says nothing yet, nor does the legacy label derived from it:
-    both wait for a person in ``make deep-label``.
+    An unconfirmed LLM level proposal (:func:`proposal`) says nothing beyond the page's source bound
+    (``level_bound``, if any), nor does the legacy label derived from it: both wait for a person in
+    ``make deep-label``. A page with only a source's bound (``level_bound``, no level and no legacy label) gives that
+    bound.
 
     :param record: The record.
-    A page with only a source's bound (``level_bound``, no level and no legacy label) gives that bound.
-
-    :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed.
+    :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed (without a bound).
     """
     if proposal(record):
-        return None
+        return record.level_bound
     if record.level is not None:
         return record.level, record.level
     if record.label is not None:

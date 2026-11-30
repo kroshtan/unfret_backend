@@ -2,8 +2,8 @@
 The level judge: a strong model (``settings.level_judge_model``, GLM-5.3 by default) sets the overall risk level.
 
 It reads what a person labelling the page would: the page (bounded, wrapped as untrusted), every card reason that
-fired with the level it is evidence for (:data:`unfret.levels.FINDING_LEVELS`) and its detail, the raw findings'
-evidence, the payment and return facts, the classifier's risk and confidence, and a few labelled examples
+fired with the level it is evidence for, its strength (:data:`unfret.levels.FINDING_LEVELS`) and its detail, the
+raw findings' evidence, the payment and return facts, the classifier's risk and confidence, and a few labelled examples
 (``settings.level_judge_examples_path``: private, mounted like the scorer, never in this repository). It answers
 with structured parts, not prose: the level, the reasons it rests on, whether smaller problems combined upward, and
 whether protection raised or lowered it. The texts a shopper reads are built here from those parts and the copy
@@ -33,13 +33,14 @@ from unfret.llm import UNTRUSTED_NOTICE, get_structured_claims_llm, untrusted
 
 logger = structlog.get_logger("unfret")
 
-PROMPT_VERSION = "level-judge-v3"  # v3: findings first, the level is theirs; v2: higher is worse
+PROMPT_VERSION = "level-judge-v4"  # v4: strong and weak findings; v3: findings first, the level is theirs
 PAGE_CHARS = 6_000
 MAX_EXAMPLES = 8
 
 SYSTEM = f"""\
 You set the overall risk level of an online offer for an ordinary shopper. Checks have already run; their findings \
-are listed with the level each is evidence for. You decide the ONE overall level. A higher number is always worse:
+are listed with the level each is evidence for and its strength. You decide the ONE overall level. A higher \
+number is always worse:
 
 0 = no concern worth telling the shopper.
 1 = pressure and tricks: fake countdowns, fake scarcity, fake viewer counts, misleading discounts, fake or inflated \
@@ -68,6 +69,13 @@ answer a lower level for a reason you keep: level 3 means the product may not wo
 level-3 reason, never "a level-4 reason I only half believe".
 - Positives say what the page shows, not who runs the shop: known_brand is the product's maker, not the seller, \
 and shop details (trust_info_present) can be copied; neither shows by itself that a brand-new shop is real.
+- Strength: a "strong" finding alone makes its kind of problem likely. A "weak" one is common among honest \
+shops and sellers too (a brand-new domain, no ratings yet, no company details): weak findings alone never establish \
+a level. A weak finding counts only next to a strong finding of the same or a higher level, or when the \
+classifier's risk is at least 0.5 with confidence at least {settings.level_judge_below_confidence:.2f}. Without \
+that, leave weak findings out of "used" and take the level of the strong ones, 0 when none remain: a brand-new shop \
+with only weak signals is not level 4. Several smaller problems combine to level 4 only with a strong finding among \
+them.
 - List in "used" every reason the level rests on; "used" is empty only at level 0.
 - Use only the reason types listed; never invent one.
 
@@ -144,7 +152,8 @@ def prompt(
     The user message.
 
     :param page_text: The cleaned page text (bounded here).
-    :param reasons: Every card reason that fired: ``type``, ``title``, ``level`` and ``detail`` when shown.
+    :param reasons: Every card reason that fired: ``type``, ``title``, ``level``, ``strength`` and ``detail`` when
+        shown.
     :param positives: The positives' types.
     :param findings: The raw findings: ``skill``, ``type``, ``evidence``.
     :param classifier: ``risk`` and ``confidence`` of the scorer, or ``None``.
@@ -160,11 +169,13 @@ def prompt(
                 f"- {e.summary} | reasons: {', '.join(e.reasons) or 'none'}{risk} -> level {e.level}. {e.why}"
             )
         parts.append("")
-    parts.append("Reasons that fired (type | level it is evidence for | title | detail):")
+    parts.append("Reasons that fired (type | level it is evidence for | strength | title | detail):")
     for r in reasons:
         level = r.get("level")
+        strength = r.get("strength") or levels.strength_of(str(r["type"])) or "-"
         parts.append(
-            f"- {r['type']} | {level if level is not None else 'modifier'} | {r['title']} | {r.get('detail', '')}"
+            f"- {r['type']} | {level if level is not None else 'modifier'} | {strength} | {r['title']} | "
+            f"{r.get('detail', '')}"
         )
     if not reasons:
         parts.append("- (none)")
@@ -179,17 +190,22 @@ def prompt(
     return "\n".join(parts)
 
 
-def to_risk(answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: Sequence[str]) -> levels.Risk:
+def to_risk(
+    answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: Sequence[str], *, sure: bool = False
+) -> levels.Risk:
     """
     The card's risk from the judge's answer: unknown types dropped, the texts from the catalogue.
 
     The level agrees with the findings it names (:func:`unfret.levels.supported`): a level 3 resting on a brand-new
-    shop is moved to the level the findings bear out, and a level above 0 that rests on no listed finding is no answer
-    at all (the caller then keeps the band's level, whose reasons are on the card).
+    shop is moved to the level the findings bear out, a level 4 resting on weak findings alone (a brand-new shop, no
+    imprint) to the level its strong findings bear out, and a level above 0 that rests on no listed finding is no
+    answer at all (the caller then keeps the band's level, whose reasons are on the card). Weak findings nothing backs
+    are left out of ``because``, as in the band's translation.
 
     :param answer: The judge's answer.
     :param reasons: The reasons it was shown.
     :param positives: The positives it was shown.
+    :param sure: The scorer is sure the page is bad (:func:`unfret.levels.scorer_sure`).
     :return: The risk (``source="judge"``).
     :raises ValueError: When a level above 0 rests on no listed finding.
     """
@@ -203,9 +219,12 @@ def to_risk(answer: JudgeAnswer, reasons: Sequence[dict[str, Any]], positives: S
     if level != levels.NONE:
         if not [t for t in used if t not in levels.NOTES and levels.level_of(t) is not None]:
             raise ValueError(f"level judge: level {level} rests on no listed finding ({answer.used})")
-        level = levels.supported(level, used, combined=combined_types, modifier=direction)
+        level = levels.supported(level, used, combined=combined_types, modifier=direction, sure=sure)
         if level != answer.level:
             logger.info("level_judge_level_moved", answered=answer.level, level=level, used=used)
+    left_out = set(levels.unbacked([*used, *combined_types], sure=sure))
+    used = [t for t in used if t not in left_out]
+    combined_types = [t for t in combined_types if t not in left_out]
     if level == levels.NONE:
         used = []
     because = sorted(
@@ -280,7 +299,8 @@ async def judge(
         raise ValueError(f"level judge: unparsable answer ({out.get('parsing_error')})")
     usage = dict(getattr(out.get("raw"), "usage_metadata", None) or {})
     tokens = {k: int(usage.get(k, 0)) for k in ("input_tokens", "output_tokens")}
-    return to_risk(answer, reasons, positives), answer, tokens
+    sure = classifier is not None and levels.scorer_sure(classifier["risk"], classifier["confidence"])
+    return to_risk(answer, reasons, positives, sure=sure), answer, tokens
 
 
 def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
@@ -303,12 +323,24 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
     details = {r["type"]: r.get("detail", "") for r in verdict.get("reasons", [])}
     because = (verdict.get("risk") or {}).get("because", [])
     reasons = [
-        {"type": b["type"], "title": b["title"], "level": b["level"], "detail": details.get(b["type"], "")}
+        {
+            "type": b["type"],
+            "title": b["title"],
+            "level": b["level"],
+            "strength": levels.strength_of(b["type"]),
+            "detail": details.get(b["type"], ""),
+        }
         for b in because
     ]
     seen = {r["type"] for r in reasons}
     reasons += [
-        {"type": r["type"], "title": r["title"], "level": r.get("level"), "detail": r.get("detail", "")}
+        {
+            "type": r["type"],
+            "title": r["title"],
+            "level": r.get("level"),
+            "strength": levels.strength_of(r["type"]),
+            "detail": r.get("detail", ""),
+        }
         for r in verdict.get("reasons", [])
         if r["type"] not in seen and r["type"] != "overall"
     ]
@@ -325,7 +357,13 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
         )
         seen = {r["type"] for r in reasons}
         reasons += [
-            {"type": t, "title": levels.title_of(t), "level": levels.level_of(t), "detail": ""}
+            {
+                "type": t,
+                "title": levels.title_of(t),
+                "level": levels.level_of(t),
+                "strength": levels.strength_of(t),
+                "detail": "",
+            }
             for t in fired
             if t not in seen
         ]
@@ -357,9 +395,11 @@ def gate(inputs: dict[str, Any], classifier_level: int) -> Why | None:
 
     - **unsure**: the scorer's confidence is below ``settings.level_judge_below_confidence``, or there is no scorer
       (peer-to-peer ads, service providers).
-    - **disagrees**: the most serious level a finding that fired points at (:func:`unfret.levels.level_of`; notes and
-      modifiers don't count) is ``settings.level_judge_disagreement_levels`` or more above the classifier's level,
-      e.g. "no concern" or level 1 while a level 3 claim check fired.
+    - **disagrees**: the most serious level a finding that fired and bears out its level points at
+      (:func:`unfret.levels.backed`: weak findings only next to a strong one or a sure scorer; notes and modifiers
+      don't count) is ``settings.level_judge_disagreement_levels`` or more above the classifier's level, e.g. "no
+      concern" or level 1 while a level 3 claim check fired. A brand-new shop alone on a page the scorer likes is
+      no disagreement: the judge could only leave it out.
 
     :param inputs: The judge's inputs (:func:`inputs_from_state`).
     :param classifier_level: The level the classifier's band translates to (0-4).
@@ -368,10 +408,11 @@ def gate(inputs: dict[str, Any], classifier_level: int) -> Why | None:
     classifier = inputs.get("classifier")
     if classifier is None or classifier["confidence"] < settings.level_judge_below_confidence:
         return "unsure"
+    sure = levels.scorer_sure(classifier["risk"], classifier["confidence"])
     found = [
         lv
-        for r in inputs.get("reasons", [])
-        if r["type"] not in levels.NOTES and (lv := levels.level_of(str(r["type"]))) is not None
+        for t in levels.backed([str(r["type"]) for r in inputs.get("reasons", [])], sure=sure)
+        if (lv := levels.level_of(t)) is not None
     ]
     if found and max(found) - classifier_level >= settings.level_judge_disagreement_levels:
         return "disagrees"

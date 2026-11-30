@@ -198,12 +198,16 @@ def page_inputs(corpus: Corpus, record: LabelRecord, row: dict[str, Any]) -> tup
         sorted(fired, key=levels.order_key),
         told_only=shopper.told_on_looks_fine(**page) if band == "reliable" else shopper.told_only(features),
         degraded=bool(scoring.unavailable_skills(features) & scoring.KEY_SKILLS),
+        sure=levels.scorer_sure(row.get("risk"), row.get("confidence")),
     )
     # Every reason that fired, as the engine gives the judge (unfret.level_judge.inputs_from_state).
     because = [levels.LevelReason(type=t, level=levels.level_of(t), title=levels.title_of(t)) for t in fired]
     inputs = {
         "page_text": text,
-        "reasons": [{"type": b.type, "title": b.title, "level": b.level, "detail": ""} for b in because],
+        "reasons": [
+            {"type": b.type, "title": b.title, "level": b.level, "strength": levels.strength_of(b.type), "detail": ""}
+            for b in because
+        ],
         "positives": [],
         "findings": [f.model_dump() for f in findings],
         "classifier": (

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Corpus tooling: dated URL lists, level bounds, pinned splits, hidden text aimed at AI tools
+
+* `make url-list`: import a dated list of shop URLs with one label for all (`evals.sources.url_list`). The first
+  snapshot is the base; entries a later snapshot adds are pinned to the test split, never train, and a seeded
+  sample of base entries can be held out too. Each entry: the live home page and one product page it links to
+  (robots.txt respected, one request at a time per site), else the Internet Archive's newest capture; the outcome
+  per entry (live, dead with or without an archive copy, robots, error) is kept with the list in the corpus.
+* Corpus records can carry `level_bound` (a source's bound on the level with no label, e.g. 0-3 for a
+  buyer-protection scheme's members: never "legit" or level 0; the level classifier trains only the thresholds it
+  settles) and `split_pin` (a split `make split` keeps).
+* `evals.hidden_text`: deterministic detection of hidden text (hidden attribute, aria-hidden, inline or simple
+  `<style>` hiding, screen-reader classes, same colour as the background) that instructs AI tools, in English and
+  Dutch; every page the URL-list import stores is scanned.
+* `make thuiswinkel-list`: the Thuiswinkel Waarborg member list as a dated URL list (stored in the corpus only).
+
 ## [0.16.1](https://github.com/kroshtan/unfret_backend/compare/0.16.0...0.16.1) (2026-11-30)
 
 - /android offers Unfret 0.2.0 (free checks, no pass).

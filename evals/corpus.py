@@ -67,6 +67,18 @@ class LabelRecord(BaseModel):
         "The OVERALL level, not the most serious single finding.",
     )
     level_source: LabelSource | None = None
+    level_bound: tuple[int, int] | None = Field(
+        default=None,
+        description="What the page's source alone says about its level, as (lowest, highest), when it gives neither "
+        "a level nor a legacy label: e.g. (0, 3) for a member of a buyer-protection scheme, which can still have "
+        "level 1-3 problems. Only a bound: such a page has no ``label``, so the binary scorer and the evals that "
+        "read ``label`` never see it as legit; the level classifier trains only the thresholds it settles.",
+    )
+    split_pin: Split | None = Field(
+        default=None,
+        description="A split its source fixed, which ``make split`` keeps: a held-out test set (entries a list "
+        "added after its first snapshot, a sample kept out of training) or a snapshot kept for training.",
+    )
     confidence: float = 0.0
     platform: str = Field(default="", description="Marketplace name, or empty for a brand's own shop.")
     page_type: str = Field(
@@ -133,6 +145,8 @@ def level_bounds(record: LabelRecord) -> tuple[int, int] | None:
     both wait for a person in ``make deep-label``.
 
     :param record: The record.
+    A page with only a source's bound (``level_bound``, no level and no legacy label) gives that bound.
+
     :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed.
     """
     if proposal(record):
@@ -141,7 +155,7 @@ def level_bounds(record: LabelRecord) -> tuple[int, int] | None:
         return record.level, record.level
     if record.label is not None:
         return LEGACY_LEVELS[record.label]
-    return None
+    return record.level_bound
 
 
 def page_class(record: LabelRecord) -> str:
@@ -157,6 +171,12 @@ def page_class(record: LabelRecord) -> str:
 def is_product(record: LabelRecord) -> bool:
     """Whether a record is a product page (the class every product scorer and report is limited to)."""
     return page_class(record) == PRODUCT_CLASS
+
+
+def _unset_optional(record: LabelRecord) -> set[str] | None:
+    exclude = {"level", "level_source"} if record.level is None and record.level_source is None else set()
+    exclude |= {name for name in ("level_bound", "split_pin") if getattr(record, name) is None}
+    return exclude or None
 
 
 class QueueItem(BaseModel):
@@ -221,13 +241,9 @@ class Corpus:
 
     def write_labels(self, records: Iterable[LabelRecord]) -> None:
         """Replace ``labels.jsonl`` with ``records``, sorted by id."""
-        # The level fields only on records that have a level, so older records stay byte-for-byte the same.
-        lines = [
-            r.model_dump_json(
-                exclude={"level", "level_source"} if r.level is None and r.level_source is None else None
-            )
-            for r in sorted(records, key=lambda r: r.id)
-        ]
+        # The level fields only on records that have a level, and the bound and pin only where set, so older
+        # records stay byte-for-byte the same.
+        lines = [r.model_dump_json(exclude=_unset_optional(r)) for r in sorted(records, key=lambda r: r.id)]
         tmp = self.labels_path.with_suffix(".tmp")
         tmp.write_text("".join(f"{line}\n" for line in lines))
         tmp.replace(self.labels_path)

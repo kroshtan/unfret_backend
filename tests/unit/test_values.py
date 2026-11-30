@@ -16,7 +16,7 @@ from unfret.facts import PageFacts
 from unfret.facts.schema import Review
 from unfret.graph.state import Finding
 from unfret.schemas.requests import AnalyzeRequest
-from unfret.values import MAX_LEVEL, ValueFinding, Values, apply, ecolabel, entities, eprel, page, parse_topics
+from unfret.values import MAX_LEVEL, ValueFinding, Values, apply, ecolabel, entities, eprel, green, page, parse_topics
 from unfret.values.collect import collect, page_text
 from unfret.verdict import Verdict, with_values
 
@@ -313,20 +313,103 @@ def test_the_lookup_asks_once_and_caches(monkeypatch: pytest.MonkeyPatch) -> Non
 # ── Environment: what the page states ───────────────────────────────────────────────────────────────────────────
 
 
-def test_generic_green_claims_are_findings_only_without_a_certification() -> None:
-    claim = page.findings(PageFacts(), "This eco-friendly lamp", certified=False, delivery=None)
-    assert [f.type for f in claim] == ["generic_green_claim"] and claim[0].effect == "raises"
-    assert claim[0].text == "The page uses the generic claim 'eco-friendly' without a certification shown."
-    assert "2024/825" in claim[0].source
-    assert not page.green_claims("Eco mode saves water. Built to be durable.")
-    assert not page.green_claims("This bag is not eco-friendly, but cheap.")
-    assert not page.green_claims("Read how to be more eco-friendly with your lamps")
-    certified = page.findings(PageFacts(), "Eco-friendly towel, GOTS certified", certified=False, delivery=None)
-    assert "generic_green_claim" not in [f.type for f in certified]
-    assert any(f.type == "certification_claimed" and f.effect == "note" for f in certified)
-    assert not [
-        f for f in page.findings(PageFacts(), "eco-friendly", certified=True, delivery=None) if f.effect == "raises"
-    ]
+def _green(text: str, html: str = "", *, certified: bool = False, url: str = SHOP) -> dict[str, ValueFinding]:
+    facts = PageFacts(url=url, title="Lumo lamp", brand="Lumo Widgets")
+    found = asyncio.run(green.findings(facts, text, html, certified=certified, date="2026-11-30"))
+    return {f.type: f for f in found}
+
+
+def test_a_generic_green_claim_with_nothing_behind_it_is_the_finding() -> None:
+    found = _green("Lumo lamp. This eco-friendly lamp lights up any room.")
+    claim = found["generic_green_claim"]
+    assert claim.effect == "raises" and claim.text == "The page calls the product 'eco-friendly' without saying why."
+    assert "2024/825" in claim.source
+    assert not green.claims("Eco mode saves water. Built to be durable.")
+    assert not green.claims("This bag is not eco-friendly, but cheap.")
+    assert not green.claims("Read how to be more eco-friendly with your lamps")
+
+
+def test_a_claim_backed_by_its_materials() -> None:
+    found = _green("Eco-friendly bottle, made from 100% recycled aluminium.")
+    assert set(found) == {"green_claim_backed"} and found["green_claim_backed"].effect == "positive"
+    assert found["green_claim_backed"].text == (
+        "The page calls the product 'eco-friendly'. Backed by: 100% recycled aluminium (materials)."
+    )
+    assert "green_claim_backed" in _green("Sustainably made from organic cotton.")
+
+
+def test_a_material_that_contradicts_the_claim_is_a_finding_of_its_own() -> None:
+    found = _green("Made from recycled materials, kind to the planet. Composition: 100% polyester.")
+    assert found["material_contradicts_claim"].text.startswith("The page says 'made from recycled")
+    assert found["material_contradicts_claim"].text.endswith("but lists 100% polyester.")
+    assert found["material_contradicts_claim"].effect == "raises"
+    assert "generic_green_claim" not in found  # one finding for one claim
+    # Recycled polyester is no contradiction.
+    assert "material_contradicts_claim" not in _green("Eco-friendly: 100% polyester, of which 80% recycled polyester.")
+    # Recycled said right after the material, in any of the page's languages, is no contradiction either.
+    assert "material_contradicts_claim" not in _green(
+        "Duurzaam en gerecycled. Stof: 100% polyester (min. 90% gerecycled)"
+    )
+    assert "material_contradicts_claim" not in _green("Recycelt! Futter: 100% Polyester (recycelt)")
+
+
+def test_a_claim_explained_with_specifics_is_backed_and_a_vague_one_is_not() -> None:
+    backed = _green("Eco-friendly dye: uses 40% less water than conventional dyeing, measured per kilo of yarn.")
+    assert "green_claim_backed" in backed and "explained on the page" in backed["green_claim_backed"].text
+    vague = _green("Eco-friendly dye. It is good for the planet and better for everyone.")
+    assert "generic_green_claim" in vague
+    assert "generic_green_claim" in _green(
+        "Eco-friendly coffee pods: save up to 80% over prepackaged pods."
+    )  # a price
+
+
+def test_a_material_counts_only_as_what_the_product_is_made_of() -> None:
+    assert "generic_green_claim" in _green("Eco-friendly stove liners for your glass cooktop.")
+    assert "green_claim_backed" in _green("Eco-friendly straws, made of stainless steel.")
+
+
+def test_a_recognised_certification_backs_a_claim_and_a_made_up_badge_does_not() -> None:
+    backed = _green("Eco-friendly towel, OEKO-TEX STANDARD 100, 12.HCN.12345.")
+    assert "OEKO-TEX (licence 12.HCN.12345) (certification)" in backed["green_claim_backed"].text
+    assert "green_claim_backed" in _green("eco-friendly", certified=True)
+    fake = _green("Eco-friendly lamp ✓ Eco Certified")
+    assert (
+        fake["unrecognised_badge"].text
+        == "The page shows an 'eco certified' badge that isn't from a recognised scheme."
+    )
+    assert fake["unrecognised_badge"].effect == "raises" and "generic_green_claim" in fake
+    assert "unrecognised_badge" not in _green("EU Ecolabel certified cleaner, eco-friendly.")
+
+
+def test_a_link_to_evidence_near_the_claim_backs_it_when_it_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unfret import net  # noqa: PLC0415
+
+    asked: list[str] = []
+
+    async def fetch(url: str, **_: Any) -> bytes:
+        asked.append(url)
+        return b"<h1>Lumo Widgets impact report 2026</h1>" if "report" in url else b"<h1>Nothing here</h1>"
+
+    monkeypatch.setattr(net, "fetch_public", fetch)
+    monkeypatch.setattr(green, "_LINKS", {})
+    html = '<p>An eco-friendly lamp. <a href="/pages/impact-report.pdf">Our impact report</a></p>'
+    found = _green("An eco-friendly lamp.", html)
+    assert asked == ["https://unfret.net/pages/impact-report.pdf"]
+    assert found["green_claim_backed"].text.endswith("Backed by: a linked report or certificate.")
+    assert found["green_claim_backed"].source_url == "https://unfret.net/pages/impact-report.pdf"
+    _green("An eco-friendly lamp.", html)
+    assert len(asked) == 1  # cached
+    elsewhere = '<p>An eco-friendly lamp. <a href="/pages/other-certificate">Certificate</a></p>'
+    assert "generic_green_claim" in _green("An eco-friendly lamp.", elsewhere)  # doesn't name the product
+    far = "<p>An eco-friendly lamp.</p>" + "x" * 4000 + '<a href="/impact-report.pdf">Report</a>'
+    assert "generic_green_claim" in _green("An eco-friendly lamp.", far)  # not near the claim
+
+
+def test_only_the_shops_words_about_the_product_count() -> None:
+    facts = PageFacts(title="Lumo lamp", reviews=[Review(body="Lovely and so eco-friendly, I recommend it to all!")])
+    cleaned = "Menu Home Lumo lamp Bright light. " + "Specs. " * 800 + "Blog: how we became eco-friendly"
+    zone = green.product_zone(facts, cleaned + " Lovely and so eco-friendly, I recommend it to all!")
+    assert "eco-friendly" not in zone and "Bright light" in zone
 
 
 def test_reviews_are_not_the_shops_claims() -> None:
@@ -340,12 +423,12 @@ def test_materials_repairability_and_take_back_are_stated_facts() -> None:
         "Shell: 95% polyester, 5% elastane. Lining in PU leather. Indice de réparabilité : 3,2/10. "
         "Spare parts available for 7 years. Our take-back programme collects old lamps."
     )
-    by_type = {f.type: f for f in page.findings(PageFacts(), text, certified=False, delivery=None)}
+    by_type = {f.type: f for f in page.findings(PageFacts(), text, delivery=None)}
     assert by_type["materials_stated"].text == "The page states the materials: 95% polyester, 5% elastane, pu leather."
     assert by_type["french_repairability_index"].effect == "raises"
     assert by_type["spare_parts"].effect == "positive"
     assert by_type["take_back"].effect == "note"
-    good = page.findings(PageFacts(), "Indice de réparabilité 8,5/10", certified=False, delivery=None)
+    good = page.findings(PageFacts(), "Indice de réparabilité 8,5/10", delivery=None)
     assert good[0].effect == "positive"
 
 
@@ -379,7 +462,7 @@ def test_collect_on_the_test_shop_needs_no_lookup_without_a_registration_number(
     facts = PageFacts(url=SHOP, title="Lumo lamp", ships_from="China", currency="EUR")
     state = {
         "facts": facts,
-        "cleaned_content": "Lumo lamp. Eco-friendly. 100% cotton shade.",
+        "cleaned_content": "Lumo lamp. Eco-friendly. Shade: 60% cotton, 40% polyester.",
         "page_content": "",
         "findings": [
             Finding(skill="shop_policies", type="long_delivery", evidence="Delivery can take up to 20 days.")

@@ -13,7 +13,7 @@ from typing import Any
 import structlog
 
 from unfret.facts import PageFacts
-from unfret.values import ValueFinding, Values, ecolabel, effect_for, entities, eprel, page
+from unfret.values import ValueFinding, Values, ecolabel, effect_for, entities, eprel, green, page
 
 logger = structlog.get_logger("unfret")
 
@@ -192,7 +192,10 @@ async def collect(state: Mapping[str, Any]) -> Values:
             if getattr(f, "type", None) == "long_delivery" and isinstance(getattr(f, "evidence", None), str)
         ]
         certified = any(f.type == "ecolabel_verified" for f in eco)
-        found += page.findings(facts, text, certified=certified, delivery=page.delivery_days(slow))
+        found += page.findings(facts, text, delivery=page.delivery_days(slow))
+        zone = green.product_zone(facts, str(state.get("cleaned_content") or ""))
+        html = raw if "<a " in raw[:500_000] else ""
+        found += await green.findings(facts, zone, html, certified=certified, date=page.today())
         found += await asyncio.to_thread(_entities, facts)
     except Exception:  # a values check never fails the check it rides on
         logger.warning("values_collect_failed", exc_info=True)

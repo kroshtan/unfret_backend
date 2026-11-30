@@ -359,6 +359,9 @@ class Settings(BaseSettings):
     values_checks: bool = True
     values_eprel_lookup: bool = True
     values_eprel_timeout_s: float = Field(default=5.0, gt=0)
+    # A link to evidence near a green claim (a report, an LCA, a certificate): one cached request, through
+    # fetch_public, to check it resolves and names the product (unfret.values.green). Off: links back nothing.
+    values_evidence_lookup: bool = True
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

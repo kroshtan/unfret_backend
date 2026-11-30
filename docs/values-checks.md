@@ -45,6 +45,31 @@ equal a listed name or alias exactly after folding case, accents and punctuation
 and seller nicknames are never matched. The text is only what the list says: "<Name> is on the US UFLPA Entity List
 since 2024-11-25; the page names it as the company behind the offer (…)".
 
+## Green claims: backed or not (Floris, 2026-11-30)
+
+Not certification for its own sake, but a claim must be verifiable somehow (`src/unfret/values/green.py`). Only the
+shop's own words about the product count: the title, the structured and meta description and 4,000 characters of the
+cleaned page from the title on (buy area, description, specs); not the footer, blog, supplier links or reviews. A
+generic claim is **backed**, and shown as a positive ("Backed by: 100% recycled aluminium (materials)"), when any of
+these holds:
+
+1. **Materials** the page states support it (`SUPPORTS`: recycled metals, plastics and fibres; organic cotton, linen,
+   hemp; natural, plastic-free materials such as solid wood, cork, glass, stainless steel; energy class A or ENERGY
+   STAR for low-energy claims). A wholly synthetic composition contradicts a claim: "The page says 'recycled' but
+   lists 100% polyester".
+2. **An explanation with specifics** near the claim: a number with a comparison or a measured quantity ("40% less
+   water than conventional dyeing", "2.1 kg CO2e").
+3. **A link to evidence** within 1,500 characters of the claim in the page's HTML (a report, LCA, EPD, impact or
+   certificate page, a PDF) that resolves and names the product's brand, a title word or a stated material: one cached
+   request through `fetch_public` (`UNFRET_VALUES_EVIDENCE_LOOKUP`). Only on pages whose HTML Unfret has (the link
+   checker, the API); the extension and the app send the page's text, so their checks don't use this path.
+4. **A recognised certification** (`SCHEMES`: EU Ecolabel, FSC, PEFC, GOTS, OEKO-TEX, Fairtrade, Blue Angel, Nordic
+   Swan, Cradle to Cradle, GRS, RCS, B Corp, EU organic, ENERGY STAR, bluesign), with its licence number when it
+   shows one in the scheme's format, or an EU Ecolabel catalogue match. A badge from no recognised scheme ("Eco
+   Certified ✓") backs nothing: "The page shows an 'eco certified' badge that isn't from a recognised scheme".
+
+With none of the four: "The page calls the product 'eco-friendly' without saying why".
+
 ## What raises (when the topic is ticked)
 
 | Finding | Raises when |
@@ -52,7 +77,9 @@ since 2024-11-25; the page names it as the company behind the offer (…)".
 | EU energy label | the class is one of the two worst on its scale (F, G on A–G); the best two are positive |
 | EU repairability class | D or E; A or B positive |
 | French repairability/durability index | under 4/10; 8/10 or more positive |
-| Generic green claim | "eco-friendly", "climate neutral", … with no certification named on the page and no Ecolabel match |
+| Generic green claim | "eco-friendly", "climate neutral", … in the shop's own words about the product, with none of the four backings below |
+| Material contradicts a claim | "recycled", "organic", "biodegradable", "plastic-free" or a generic claim on a wholly synthetic composition ("100% polyester") with nothing recycled or organic stated |
+| Badge without a scheme | "Eco Certified", "Green approved", … that isn't one of the recognised schemes |
 | Ships from another continent | the page's ship-from is in Asia and the shop's market (currency, domain) is Europe or the Americas; EU stock for a European shop is positive |
 | UFLPA or OFAC SDN | an exact legal-name match |
 
@@ -85,7 +112,10 @@ take 0.5 MB on disk and about 40 MB of memory once loaded (1.4 s, on the first d
 | Sub-topic | Pages with a finding | Raising |
 | --- | --- | --- |
 | Materials stated | 451 | never (note) |
-| Generic green claim | 93 | 93 (about 9 in 10 of a 30-page sample are the shop's own generic claim) |
+| Green claim, unbacked (rule of 2026-11-30) | 61 | 61 (18 of a 20-page sample are the shop's claim about the product on sale; 2 were about another product in a list or about packaging) |
+| Green claim, backed (materials, specifics, link or scheme) | 25 | never (positive) |
+| Badge from no recognised scheme | 2 | 2 (1 a badge, 1 an "Eco-Certified" ingredient) |
+| Material contradicts a claim | 0 | — (3 candidates said "recycled" next to the material in Dutch or German; now read as backing) |
 | Certification named, not verified | 34 | never |
 | EU energy label (EPREL) | 3 | 0 (all class A or B) |
 | EU repairability class (EPREL) | 3 | 0 (all C) |
@@ -93,6 +123,8 @@ take 0.5 MB on disk and about 40 MB of memory once loaded (1.4 s, on the first d
 | Ship-from on another continent | 0 | — (few pages state a ship-from) |
 | UFLPA / OFAC SDN | 0 | — (76 of 800 sampled pages give a legal name; none listed) |
 
-One Environment finding or more on 543 pages (13%); a raising one on 93 (2%). Human rights: none. Entity matching on
+One Environment finding or more on 543 pages (13%); a raising one on 93 (2%) under the first green-claim rule, 63
+under the backed-or-not rule (61 unbacked claims, 2 badges; 13 of the unbacked pages have an evidence-like link near
+the claim that a live check would follow). Human rights: none. Entity matching on
 200 sampled list names written into a copyright line: 198 found, none matched another entity; the same names with
 one letter changed, or with a word in front, matched nothing.

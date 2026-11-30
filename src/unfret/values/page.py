@@ -4,8 +4,7 @@ Environment: what the page itself states about this product, as facts.
 Page-stated facts about the product on sale are low-risk (the shop's own words, quoted), so they count, with the page
 as the source and the check's date. Nothing is estimated: a fact the page doesn't state is no finding.
 
-- **Generic green claims** ("eco-friendly", "climate neutral", …) on a page that shows no certification: a claim of a
-  type EU Directive 2024/825 bans (generic environmental claims, in force since 2026-09-27). Raises.
+- **Green claims** and what backs them: :mod:`unfret.values.green`.
 - **Certifications** (FSC, GOTS, OEKO-TEX, GRS, RCS, Fairtrade, …) named on the page: "claimed, not verified" (their
   certifiers' databases have no open bulk copy); a note. The EU Ecolabel is checked in its catalogue instead
   (:mod:`unfret.values.ecolabel`).
@@ -29,25 +28,7 @@ from unfret.facts import PageFacts
 from unfret.values import Effect, ValueFinding
 
 PAGE = "The page"
-DIRECTIVE = "The page; EU Directive 2024/825 (generic environmental claims)"
-DIRECTIVE_URL = "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
 
-# Generic environmental claims (Directive 2024/825, Annex I point 4a, 4c): phrases, not single words, so "Eco mode"
-# on a washing machine or "durable" ("duurzaam") never count.
-_GREEN_RE = re.compile(
-    r"\b(?:eco[\s-]?friendly|environment(?:ally)?[\s-]friendly|earth[\s-]friendly|planet[\s-]friendly|"
-    r"climate[\s-](?:friendly|neutral|positive)|carbon[\s-]neutral|co2[\s-]neutral|net[\s-]zero\s+product|"
-    r"sustainabl[ey]\s+(?:made|sourced|produced|product|choice|alternative|materials?|fashion)|"
-    r"green(?:er)?\s+choice|kind\s+to\s+the\s+planet|"
-    r"milieuvriendelijk\w*|klimaatneutra\w*|co2[\s-]neutra\w*|duurzaam\s+geproduceerd|"
-    r"umweltfreundlich\w*|klimaneutral\w*|nachhaltig\s+(?:hergestellt|produziert)|"
-    r"[ée]co[\s-]?responsable|respectueu(?:x|se)\s+de\s+l['’]environnement|neutre\s+en\s+carbone)\b",
-    re.IGNORECASE,
-)
-# "not eco-friendly", "how to be more eco-friendly": no claim about the product.
-_NEGATED_RE = re.compile(
-    r"(?:\b(?:not|no|niet|nicht|pas)\s+(?:\w+\s+)?|\bhow\s+to\s+(?:be\s+)?(?:more\s+)?)$", re.IGNORECASE
-)
 # Certification schemes, with the shape of their licence or certificate numbers where they have one.
 _CERTS: tuple[tuple[str, re.Pattern[str], re.Pattern[str] | None], ...] = (
     ("FSC", re.compile(r"\bFSC\b"), re.compile(r"\bFSC[®\s-]*(?:C|N)\d{6}\b")),
@@ -125,7 +106,12 @@ _SHIPS_FROM_RE = re.compile(
 _DAYS_RE = re.compile(r"(\d{1,3})\s*days?")
 
 
-def _today() -> str:
+def today() -> str:
+    """
+    The check's date.
+
+    :return: ISO date (UTC).
+    """
     return datetime.now(UTC).date().isoformat()
 
 
@@ -146,21 +132,6 @@ def certifications(text: str) -> list[tuple[str, str]]:
             m = number.search(text) if number else None
             found.append((name, m.group(0) if m else ""))
     return found
-
-
-def green_claims(text: str) -> list[str]:
-    """
-    The generic environmental claims on the page, as written.
-
-    :param text: The page's text.
-    :return: The claims (at most three, without repeats).
-    """
-    found = []
-    for m in _GREEN_RE.finditer(text):
-        if _NEGATED_RE.search(text[max(0, m.start() - 30) : m.start()]):
-            continue
-        found.append(_quote(m.group(0)))
-    return list(dict.fromkeys(c.lower() for c in found))[:3]
 
 
 def materials(text: str) -> list[str]:
@@ -247,7 +218,7 @@ def shipping(facts: PageFacts, delivery_days: int | None, text: str = "") -> Val
             effect="raises",
             text=f"Ships from {place}{days}: sent from another continent.",
             source=PAGE,
-            date=_today(),
+            date=today(),
         )
     if _EU_RE.search(place) and market == "europe":
         return ValueFinding(
@@ -257,7 +228,7 @@ def shipping(facts: PageFacts, delivery_days: int | None, text: str = "") -> Val
             effect="positive",
             text=f"Ships from {place} (stock in Europe).",
             source=PAGE,
-            date=_today(),
+            date=today(),
         )
     return None
 
@@ -273,33 +244,18 @@ def delivery_days(evidence: list[str]) -> int | None:
     return max(days) if days else None
 
 
-def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | None) -> list[ValueFinding]:  # noqa: C901
+def findings(facts: PageFacts, text: str, *, delivery: int | None) -> list[ValueFinding]:
     """
     Every page-stated Environment fact.
 
     :param facts: The page facts.
     :param text: The page's text (title, description, the cleaned page).
-    :param certified: Whether a registry confirmed an environmental label for this product (the EU Ecolabel).
     :param delivery: The longest delivery time the page states, if any.
     :return: The findings.
     """
-    today = _today()
+    date = today()
     out: list[ValueFinding] = []
     certs = certifications(text)
-    claims = green_claims(text)
-    if claims and not certs and not certified:
-        out.append(
-            ValueFinding(
-                topic="environment",
-                area="green_claim",
-                type="generic_green_claim",
-                effect="raises",
-                text=f"The page uses the generic claim '{claims[0]}' without a certification shown.",
-                source=DIRECTIVE,
-                source_url=DIRECTIVE_URL,
-                date=today,
-            )
-        )
     for name, number in certs[:3]:
         shown = f" (licence {number})" if number else ""
         out.append(
@@ -310,7 +266,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="note",
                 text=f"The page names {name}{shown}: claimed, not verified (no open registry to check it in).",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if found := materials(text):
@@ -322,7 +278,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="note",
                 text="The page states the materials: " + ", ".join(found) + ".",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if m := _REPAIR_RE.search(text):
@@ -338,7 +294,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                     effect=effect,
                     text=f"The page shows a French {kind} index of {m.group(2)}/10.",
                     source="The page (French repairability index, scored by the maker)",
-                    date=today,
+                    date=date,
                 )
             )
     if m := _SPARE_RE.search(text):
@@ -351,7 +307,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="positive",
                 text=f"The page says spare parts are available for {years} years.",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if m := _NOT_RECYCLABLE_RE.search(text):
@@ -363,7 +319,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="note",
                 text=f"The page says: '{_quote(m.group(0))}'.",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if _TAKE_BACK_RE.search(text):
@@ -375,7 +331,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="note",
                 text="The page states a take-back programme: claimed, not verified.",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if m := _EPD_RE.search(text):
@@ -388,7 +344,7 @@ def findings(facts: PageFacts, text: str, *, certified: bool, delivery: int | No
                 effect="note",
                 text=f"The page cites {cited} for the product's footprint: cited, not verified.",
                 source=PAGE,
-                date=today,
+                date=date,
             )
         )
     if (shipped := shipping(facts, delivery, text)) is not None:

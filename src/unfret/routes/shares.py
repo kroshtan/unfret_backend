@@ -272,9 +272,11 @@ def render_share_page(view: dict[str, Any]) -> str:
     if risk:
         level = int(risk["level"])
         label, headline = str(risk["label"]), str(risk.get("explanation") or headline)
+        # A level a values topic raised has its own label ("Level 2 · Raised for Environment"): it names the level.
+        scale = "" if risk.get("raised_by") else f'<p class="scale">Risk level {level} of 4</p>'
         head = (
             f'<div class="verdict level-{level}"><span class="level-num" aria-hidden="true">{level}</span>\n'
-            f'            <div><p class="scale">Risk level {level} of 4</p><p class="label">{html.escape(label)}</p>'
+            f'            <div>{scale}<p class="label">{html.escape(label)}</p>'
             "</div></div>"
         )
     else:

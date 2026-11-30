@@ -341,3 +341,33 @@ def test_the_page_shows_the_risk_level_its_words_and_explanation() -> None:
     assert '<p class="headline">Level 4 because: New web address.</p>' in page
     assert '<meta name="description" content="May not arrive, or may not be safe: Level 4 because' in page
     assert 'class="symbol"' not in page.split('id="result-body"', 1)[1].split("</section>", 1)[0]
+
+
+def test_a_shared_result_raised_by_a_values_topic_shows_the_raise_and_keeps_nothing_else() -> None:
+    from unfret.values import ValueFinding, Values, apply  # noqa: PLC0415
+
+    fact = ValueFinding(
+        topic="environment",
+        area="energy_label",
+        type="energy_label_bottom",
+        effect="raises",
+        text="The EU energy label for this model (Lumo Widgets LW-100) is G on a scale of A–G.",
+        source="EU energy label database (EPREL)",
+    )
+    plain = {"level": 1, "key": "manipulation", "label": "Pressure and tricks", "because": [],
+             "explanation": "Level 1 because: fake countdown.", "source": "band"}  # fmt: skip
+    shown = apply(
+        response()["verdict"] | {"risk": plain, "values": Values(findings=[fact]).model_dump()},
+        ["environment", "human_rights"],
+    )
+    claim = shares.Claim("https://shop.example/p?id=1&x=2", "LED mask", date(2026, 11, 9))
+    preview = shares.preview(claim, response(verdict=shown))
+    risk = preview["result"]["verdict"]["risk"]
+    assert risk["label"] == "Level 2 · Raised for Environment" and risk["raised_by"] == ["environment"]
+    assert risk["explanation"].endswith("Raised to 2 because Environment is on: " + fact.text)
+    # Only the verdict as shown: never which other topics were on, nor the topics' own facts.
+    stored = json.dumps(preview["result"])
+    assert "values" not in preview["result"]["verdict"] and "human_rights" not in stored
+    page = render_share_page(view(result=preview["result"]))
+    assert '<p class="label">Level 2 · Raised for Environment</p>' in page and "Risk level 2 of 4" not in page
+    assert "Raised to 2 because Environment is on" in page

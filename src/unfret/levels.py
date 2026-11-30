@@ -66,7 +66,7 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
     # 4 · won't arrive / a shop that may not be real / data theft / unsafe
     **_table(
         4,
-        "new_domain domain_repurposed short_registration invalid_vat founded_contradicted far_below_market "
+        "data_grab new_domain domain_repurposed short_registration invalid_vat founded_contradicted far_below_market "
         "seller_lookalike linked_new_shops missing_trust_info no_imprint hidden_ai_text safety_gate_alert "
         "brand_photo_reused mailbox_address store_without_address shared_address origin_contradicted "
         # peer-to-peer ads
@@ -104,6 +104,13 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
         "copied_reviews_elsewhere variants_grouped emergency_pressure copied_testimonials placeholder_names "
         "testimonial_dates all_five_testimonials",
     ),
+    # 1: "Are you the product?": what the shop does with the shopper's details (sign-ups that cost your details,
+    # boxes ticked for you, a cookie banner with no refuse, a policy that passes data on for marketing)
+    **_table(
+        1,
+        "gift_signup preticked_consent signup_phone tied_to_order partner_signup signup_no_privacy cookie_no_reject "
+        "policy_shares_data no_privacy_policy privacy_no_company",
+    ),
     # 1: an "only N left" that never changes, or keeps going back up, across days (Unfret's records of the page)
     **_table(1, "scarcity_resets scarcity_static"),
     # Protection modifiers: payment you can't get back raises the level
@@ -120,7 +127,9 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
 RECOURSE_POSITIVES: frozenset[str] = frozenset({"protected_payment", "p2p_protection", "p2p_pickup"})
 # Things missing from the page (= unfret.shopper.ABSENCE_REASONS): evidence the scorer weighs, not something seen, so
 # they never lift a "Looks fine" page off no concern by themselves.
-ABSENCES: frozenset[str] = frozenset({"no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info"})
+ABSENCES: frozenset[str] = frozenset(
+    {"no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info", "no_privacy_policy"}
+)
 # Notes the card shows but that never carry a level by themselves (a contradiction judged immaterial, a reference
 # price the shop discloses): they are listed under the level, never the reason for it.
 NOTES: frozenset[str] = frozenset(

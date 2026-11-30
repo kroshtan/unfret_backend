@@ -23,6 +23,7 @@ from unfret.facts import (
     markup,
     p2p,
     service_platforms,
+    signup,
     testimonials,
     variants,
     walmart,
@@ -191,6 +192,7 @@ def extract_facts(soup: BeautifulSoup, html: str, url: str = "") -> PageFacts:
     if facts.platform in P2P_PLATFORMS:
         facts.seller, facts.json_ld = "", without_seller(facts.json_ld)  # a private seller's name is never kept
     business.extract(soup, url, facts)
+    signup.extract(soup, url, facts)  # what the page asks of the visitor: sign-up forms, the cookie banner
     _services(soup, facts)
     markup.extract(soup, url, facts)
     return facts

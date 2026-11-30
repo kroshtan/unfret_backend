@@ -29,6 +29,7 @@ from unfret.graph.skills.claim_audit import ClaimAuditSkill
 from unfret.graph.skills.claims import ClaimsSkill
 from unfret.graph.skills.content import ContentSkill
 from unfret.graph.skills.dark_patterns import DarkPatternsSkill
+from unfret.graph.skills.data_practices import DataPracticesSkill
 from unfret.graph.skills.domain_age import DomainAgeSkill
 from unfret.graph.skills.domain_history import DomainHistorySkill
 from unfret.graph.skills.doorway_pages import DoorwayPagesSkill
@@ -44,6 +45,7 @@ from unfret.graph.skills.photo_claims import PhotoClaimsSkill
 from unfret.graph.skills.platform_profile import PlatformProfileSkill
 from unfret.graph.skills.price_outlier import PriceOutlierSkill
 from unfret.graph.skills.pricing import PricingSkill
+from unfret.graph.skills.privacy_policy import PrivacyPolicySkill
 from unfret.graph.skills.reverse_image import ReverseImageSkill
 from unfret.graph.skills.review_copies import ReviewCopiesSkill
 from unfret.graph.skills.reviews import ReviewsSkill
@@ -82,6 +84,10 @@ SKILLS: list[Skill] = [
     # signals reach the shopper as reasons and positives (unfret.shopper).
     PaymentMethodsSkill(),
     ClaimsSkill(),
+    # "Are you the product?": the page's sign-up forms and cookie banner, and the shop's privacy policy (read on
+    # deep checks only, once per policy).
+    DataPracticesSkill(),
+    PrivacyPolicySkill(),
     # Every checkable claim on the listing, checked by a stronger model (deep checks only).
     ClaimAuditSkill(),
     MarketPriceSkill(),

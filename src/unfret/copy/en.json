@@ -13,6 +13,50 @@
     "junk_or_scam": "This looks like generic factory goods, or an offer that isn't what it seems."
   },
   "reasons": {
+    "data_grab": {
+      "title": "Asks for card or ID details outside checkout",
+      "detail": "{what} A shop has no need for these outside its checkout: don't enter them here."
+    },
+    "gift_signup": {
+      "title": "A free gift that costs your contact details",
+      "detail": "{what} In the EU, agreeing to marketing can't be made the condition for a gift (GDPR, Art. 7(4))."
+    },
+    "preticked_consent": {
+      "title": "Marketing box ticked for you",
+      "detail": "{what} A box ticked in advance isn't consent in the EU (EU Court of Justice, Planet49): untick it if you don't want it."
+    },
+    "tied_to_order": {
+      "title": "Marketing tied to the terms or your order",
+      "detail": "{what} Ordering or joining shouldn't depend on agreeing to marketing."
+    },
+    "signup_phone": {
+      "title": "Discount sign-up wants your phone number",
+      "detail": "{what}"
+    },
+    "partner_signup": {
+      "title": "Sign-up includes other companies' marketing",
+      "detail": "{what}"
+    },
+    "policy_shares_data": {
+      "title": "Your data goes to partners for marketing",
+      "detail": "{what}"
+    },
+    "cookie_no_reject": {
+      "title": "No way to refuse cookies",
+      "detail": "{what}"
+    },
+    "signup_no_privacy": {
+      "title": "Sign-up without privacy information",
+      "detail": "{what}"
+    },
+    "privacy_no_company": {
+      "title": "Privacy policy names no company",
+      "detail": "The privacy policy names no company responsible for your data, so you can't tell who has it."
+    },
+    "no_privacy_policy": {
+      "title": "No privacy policy",
+      "detail": "The page links to no privacy policy, so you can't see what happens to your details."
+    },
     "timer_resets": {
       "title": "Fake countdown",
       "detail": "This countdown restarts when you reload the page: the deadline isn't real."
@@ -724,6 +768,19 @@
     "dark_patterns.preticked_addons": "Paid extra already ticked",
     "dark_patterns.fee_mentions": "Costs revealed later",
     "dark_patterns.checkout_markup_pct": "Price goes up at checkout",
+    "data_practices.signup_forms": "Sign-up forms",
+    "data_practices.gift_signup": "A free gift that costs your contact details",
+    "data_practices.preticked_consent": "Marketing box ticked for you",
+    "data_practices.signup_phone": "Discount sign-up wants your phone number",
+    "data_practices.tied_to_order": "Marketing tied to the terms or your order",
+    "data_practices.partner_signup": "Sign-up includes other companies' marketing",
+    "data_practices.signup_no_privacy": "Sign-up without privacy information",
+    "data_practices.data_grab": "Asks for card or ID details outside checkout",
+    "data_practices.cookie_no_reject": "No way to refuse cookies",
+    "privacy_policy.linked": "Privacy policy linked",
+    "privacy_policy.read": "Privacy policy read",
+    "privacy_policy.shares_for_marketing": "Your data goes to partners for marketing",
+    "privacy_policy.names_company": "Privacy policy names a company",
     "injection.hidden_chars": "Hidden text",
     "injection.instruction_hidden": "Hidden text aimed at AI",
     "injection.instruction_visible": "Text aimed at AI",
@@ -928,7 +985,8 @@
     "model": "All signals together (Unfret's model)",
     "site_pages": "The site's pages",
     "platform": "The platform's profile",
-    "ad_records": "Ads Unfret has checked"
+    "ad_records": "Ads Unfret has checked",
+    "privacy_policy": "The shop's privacy policy"
   },
   "checklist": {
     "areas": {
@@ -937,7 +995,8 @@
         "product": "The product and the brand",
         "reviews": "Reviews",
         "prices": "Prices, delivery and returns",
-        "tricks": "Hidden tricks"
+        "tricks": "Hidden tricks",
+        "data": "Are you the product?"
       },
       "ad": {
         "seller": "The seller",
@@ -994,7 +1053,9 @@
     "safety_alert": "Read the Safety Gate alert before you buy: the product may not be safe.",
     "p2p_pay_safely": "Pay through the platform, or when you collect the item, and keep the conversation on the platform.",
     "p2p_see_item": "Ask to see the item, or for a new photo of it, before you pay.",
-    "service_quote": "Ask for a written quote with a fixed price before any work starts, and pay once it's done."
+    "service_quote": "Ask for a written quote with a fixed price before any work starts, and pay once it's done.",
+    "your_data": "Read what you sign up to before you give your email or phone number, and untick any box you didn't tick yourself.",
+    "keep_details": "Don't enter card or ID details anywhere but a checkout you trust."
   },
   "same_product": {
     "title": "Looks like the same product, sold elsewhere",

@@ -122,6 +122,18 @@ REASON_SOURCES: dict[str, str] = {
     "photo_count_mismatch": "photos",
     "photo_size_mismatch": "photos",
     "overall": "model",
+    # "Are you the product?": the page's own forms and banner, and the shop's privacy policy.
+    "gift_signup": "page",
+    "preticked_consent": "page",
+    "signup_phone": "page",
+    "tied_to_order": "page",
+    "partner_signup": "page",
+    "signup_no_privacy": "page",
+    "cookie_no_reject": "page",
+    "data_grab": "page",
+    "no_privacy_policy": "page",
+    "policy_shares_data": "privacy_policy",
+    "privacy_no_company": "privacy_policy",
     # Service providers.
     "doorway_pages": "site_pages",
     "linked_sites": "shop_records",
@@ -229,6 +241,8 @@ AREAS: dict[str, dict[str, tuple[str, ...]]] = {
         "reviews": ("reviews", "review_copies"),
         "prices": ("pricing", "market_price", "dark_patterns", "shop_policies", "variant_check"),
         "tricks": ("html_source_signals", "injection", "dark_patterns"),
+        # "Are you the product?": what the shop does with your details.
+        "data": ("data_practices", "privacy_policy"),
     },
     "ad": {
         "seller": ("seller_profile",),
@@ -246,6 +260,22 @@ AREAS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 REASON_AREAS: dict[str, str] = {
+    **dict.fromkeys(
+        (
+            "gift_signup",
+            "preticked_consent",
+            "signup_phone",
+            "tied_to_order",
+            "partner_signup",
+            "signup_no_privacy",
+            "cookie_no_reject",
+            "data_grab",
+            "no_privacy_policy",
+            "policy_shares_data",
+            "privacy_no_company",
+        ),
+        "data",
+    ),
     **dict.fromkeys(
         (
             "no_imprint",
@@ -503,6 +533,22 @@ STEP_FOR_REASON: dict[str, str] = {
     **dict.fromkeys(("variants_grouped", "variant_bait_price"), "check_variant"),
     "irreversible_payment_only": "buyer_protection",
     "safety_gate_alert": "safety_alert",
+    "data_grab": "keep_details",
+    **dict.fromkeys(
+        (
+            "gift_signup",
+            "preticked_consent",
+            "signup_phone",
+            "tied_to_order",
+            "partner_signup",
+            "signup_no_privacy",
+            "cookie_no_reject",
+            "no_privacy_policy",
+            "policy_shares_data",
+            "privacy_no_company",
+        ),
+        "your_data",
+    ),
     **dict.fromkeys(
         (
             "p2p_advance_payment",

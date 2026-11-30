@@ -1,9 +1,11 @@
 """
 The Unfret test shop (:mod:`unfret.test_shop`): a made-up store at ``/test-shop`` with every trick Unfret catches.
 
-Four static pages from ``static/test-shop``: the product page, its checkout, the sister shop's product page (the
-same made-up photo under another made-up brand, for the photo match: :mod:`unfret.test_shop_photos`) and a clean
-shop's product page (a made-up shop with none of the tricks, to compare). Served under
+Six static pages from ``static/test-shop``: the product page, its checkout, the sister shop's product page (the
+same made-up photo under another made-up brand, for the photo match: :mod:`unfret.test_shop_photos`), a clean
+shop's product page (a made-up shop with none of the tricks, to compare), and each shop's privacy policy (the test
+shop's passes data to partners for marketing and names no company; the clean shop's shares only with the companies
+that deliver and take payment). Served under
 the site's Content Security Policy (no inline scripts, nothing loaded from elsewhere) and kept out of search engines.
 The reviews are dated relative to the day the page is served, as review widgets show them, so the review burst stays a
 burst.
@@ -82,3 +84,23 @@ def clean_shop() -> HTMLResponse:
     :return: The page.
     """
     return HTMLResponse(render("clean.html"), headers=HEADERS)
+
+
+@router.get(f"{PATH}/privacy", response_class=HTMLResponse)
+def privacy() -> HTMLResponse:
+    """
+    The test shop's privacy policy: data shared with marketing partners and sold, and no company named.
+
+    :return: The page.
+    """
+    return HTMLResponse(render("privacy.html"), headers=HEADERS)
+
+
+@router.get(f"{CLEAN_PATH}/privacy", response_class=HTMLResponse)
+def clean_privacy() -> HTMLResponse:
+    """
+    The clean shop's privacy policy: shared only with the companies that take payment, deliver and send its letter.
+
+    :return: The page.
+    """
+    return HTMLResponse(render("clean-privacy.html"), headers=HEADERS)

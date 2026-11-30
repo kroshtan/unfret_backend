@@ -36,7 +36,14 @@ _LOAD_MODEL = scoring.load_model
 URL = "https://unfret.net/test-shop"
 BANNER = "Unfret test shop — every trick here is copied from real listings, names removed"
 CLEAN_BANNER = "Unfret test shop — a made-up shop with none of the tricks, to compare"
-PAGES = ("/test-shop", "/test-shop/checkout", "/test-shop/sister-shop", "/test-shop/clean-shop")
+PAGES = (
+    "/test-shop",
+    "/test-shop/checkout",
+    "/test-shop/sister-shop",
+    "/test-shop/clean-shop",
+    "/test-shop/privacy",
+    "/test-shop/clean-shop/privacy",
+)
 
 # Each trick and the findings (skill, type) it must raise in both tiers.
 TRICKS: dict[str, set[tuple[str, str]]] = {
@@ -57,6 +64,14 @@ TRICKS: dict[str, set[tuple[str, str]]] = {
     "review-import app": {("html_source_signals", "review_import_app")},
     "hidden text aimed at AI": {("injection", "hidden_instruction")},
     "made-up brand, keyword-stuffed title": {("listing", "brand_name"), ("listing", "title")},
+    # "Are you the product?"
+    "a free gift that costs your email and phone number": {
+        ("data_practices", "gift_signup"),
+        ("data_practices", "preticked_consent"),
+        ("data_practices", "partner_signup"),
+        ("data_practices", "signup_no_privacy"),
+    },
+    "a cookie banner with only Accept": {("data_practices", "cookie_no_reject")},
 }
 # Tricks only the deep tier reads: the reviews, and the checkout page when the caller sends it.
 DEEP_TRICKS: dict[str, set[tuple[str, str]]] = {
@@ -120,7 +135,7 @@ async def test_pages_are_served_like_the_site_and_kept_out_of_search(client: htt
     robots = soup.find("meta", attrs={"name": "robots"})
     assert isinstance(robots, Tag) and "noindex" in str(robots["content"])
     banner = soup.find(class_="ts-banner")
-    want = CLEAN_BANNER if path == "/test-shop/clean-shop" else BANNER
+    want = CLEAN_BANNER if path.startswith("/test-shop/clean-shop") else BANNER
     assert isinstance(banner, Tag) and " ".join(banner.get_text().split()) == want
     # Only the banner ties it to Unfret: the shop never names Unfret or uses the site's look.
     assert response.text.count("Unfret") == 1
@@ -392,7 +407,7 @@ def test_the_result_card_on_the_test_shop(quick: dict[str, Any], deep: dict[str,
         assert all(r["source"] for r in verdict["reasons"])  # every finding says where its evidence comes from
         assert [i["label"] for i in verdict["checklist"]] == [
             "Who's behind the shop", "The product and the brand", "Reviews", "Prices, delivery and returns",
-            "Hidden tricks",
+            "Hidden tricks", "Are you the product?",
         ]  # fmt: skip
         assert verdict["next_step"]["text"] == "Better to buy this from a shop you know."
         assert verdict["same_product"] is None  # no photo model here (the sister shop's match: test_image_index)
@@ -400,3 +415,44 @@ def test_the_result_card_on_the_test_shop(quick: dict[str, Any], deep: dict[str,
     assert reviews[0]["status"] == "concern" and reviews[0]["note"] == "Imported reviews"  # from the page's code
     assert reviews[1]["status"] == "concern"
     assert 0 < quick["verdict"]["checks_run"] < deep["verdict"]["checks_run"]
+
+
+# ── "Are you the product?": the shops' privacy policies ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("page", "policy", "found"),
+    [
+        ("product.html", "privacy.html", {"policy_shares_data", "privacy_no_company"}),
+        ("clean.html", "clean-privacy.html", set()),
+    ],
+)
+async def test_the_privacy_policies_are_read_from_what_they_show(
+    monkeypatch: pytest.MonkeyPatch, page: str, policy: str, found: set[str]
+) -> None:
+    from unfret import fact_cache  # noqa: PLC0415
+    from unfret.graph.skills import privacy_policy  # noqa: PLC0415
+
+    fact_cache.use_store(fact_cache.MemoryStore())
+    monkeypatch.setattr(settings, "network_lookups", True)
+    fetched: list[str] = []
+
+    async def fetch(url: str, **_: object) -> bytes:
+        fetched.append(urlsplit(url).path)
+        return render(policy).encode()
+
+    def read(messages: Any) -> privacy_policy.PolicyAnswer:
+        text = messages[-1].content
+        quote = "We may also sell your personal information to data partners."
+        if quote in text:
+            return privacy_policy.PolicyAnswer(shares_for_marketing=True, quote=quote)
+        return privacy_policy.PolicyAnswer(shares_for_marketing=False, company="Brackenfold Lighting LLC")
+
+    monkeypatch.setattr(privacy_policy, "fetch_public", fetch)
+    monkeypatch.setattr(privacy_policy, "get_structured_llm", lambda schema, **_: RunnableLambda(read))
+    url = URL if page == "product.html" else f"{URL}/clean-shop"
+    facts, _ = parse_page(render(page), url)
+    out = await privacy_policy.PrivacyPolicySkill().run({"facts": facts, "url": url, "page_type": "storefront"})  # type: ignore[typeddict-item]
+
+    assert {f.type for f in out["findings"]} == found
+    assert fetched == [urlsplit(url).path.rstrip("/") + "/privacy"]

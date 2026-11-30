@@ -11,6 +11,7 @@ from unfret.config import settings
 from unfret.graph.skills import Skill
 from unfret.graph.skills.eu_registry import EuRegistrySkill
 from unfret.graph.skills.pricing import PricingSkill
+from unfret.graph.skills.privacy_policy import PrivacyPolicySkill
 from unfret.levels import Risk
 from unfret.shopper import DeepCheck
 
@@ -34,6 +35,8 @@ QUICK_SKILLS: frozenset[str] = frozenset(
         "us_identity",
         "shop_policies",
         "shop_links",
+        "data_practices",
+        "privacy_policy",  # whether one is linked, without reading it (see skills_for)
     }
 )
 
@@ -82,7 +85,11 @@ def skills_for(tier: Tier, skills: list[Skill]) -> list[Skill]:
     """
     if tier == "deep":
         return skills
-    local = {"eu_registry": EuRegistrySkill(vies=False), "pricing": PricingSkill(history=False)}
+    local = {
+        "eu_registry": EuRegistrySkill(vies=False),
+        "pricing": PricingSkill(history=False),
+        "privacy_policy": PrivacyPolicySkill(read=False),
+    }
     return [local.get(s.name, s) for s in skills if s.name in QUICK_SKILLS]
 
 

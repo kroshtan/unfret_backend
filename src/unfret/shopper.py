@@ -100,6 +100,18 @@ REASON_SEVERITY: dict[str, Severity] = {
     "shared_address": "low",
     "hidden_ai_text": "high",
     "ai_text": "medium",
+    # "Are you the product?": what the shop does with the shopper's details (data_practices, privacy_policy).
+    "data_grab": "high",
+    "gift_signup": "medium",
+    "preticked_consent": "medium",
+    "tied_to_order": "medium",
+    "signup_phone": "low",
+    "partner_signup": "low",
+    "policy_shares_data": "low",
+    "cookie_no_reject": "low",
+    "signup_no_privacy": "low",
+    "privacy_no_company": "low",
+    "no_privacy_policy": "low",
     "overall": "low",
     # Peer-to-peer ads (unfret.shopper_p2p), in their own tie-break order.
     "p2p_advance_payment": "high",
@@ -173,7 +185,7 @@ CONTEXT_FEATURES = frozenset(
 )
 # Reasons that only say something is missing from the page (which a page fetched without its footer, or a shop
 # outside the EU, can lack without being any less reliable).
-ABSENCE_REASONS = ("no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info")
+ABSENCE_REASONS = ("no_withdrawal", "no_return_policy", "no_imprint", "missing_trust_info", "no_privacy_policy")
 
 
 def evidence_rank(reason_type: str) -> tuple[int, int]:
@@ -266,7 +278,7 @@ class CheckItem(BaseModel):
     """One line of the result card's "What we checked": an area, and whether it was checked."""
 
     key: str = Field(
-        description="who, product, reviews, prices, tricks (shops); seller, price, photos, payment, text "
+        description="who, product, reviews, prices, tricks, data (shops); seller, price, photos, payment, text "
         "(ads); company, location, reviews, terms, photos (service providers)."
     )
     label: str = Field(description='The area in words: "Who\'s behind the shop", "Reviews", …')
@@ -1265,6 +1277,34 @@ def _manipulation(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
         fired["ai_text"] = {}
 
 
+# "Are you the product?": each finding's evidence is the fact in words, with its quote (data_practices and
+# privacy_policy).
+DATA_REASONS: dict[str, str] = {
+    "data_grab": "data_practices.data_grab",
+    "gift_signup": "data_practices.gift_signup",
+    "preticked_consent": "data_practices.preticked_consent",
+    "tied_to_order": "data_practices.tied_to_order",
+    "signup_phone": "data_practices.signup_phone",
+    "partner_signup": "data_practices.partner_signup",
+    "cookie_no_reject": "data_practices.cookie_no_reject",
+    "signup_no_privacy": "data_practices.signup_no_privacy",
+    "policy_shares_data": "privacy_policy.shares_for_marketing",
+}
+
+
+def _your_data(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
+    """What the shop does with the shopper's details: sign-ups, ticked boxes, cookies and its privacy policy."""
+    if not e.storefront:
+        return
+    for reason, feature in DATA_REASONS.items():
+        if e.f(feature) >= 1 and (found := e.first(reason)):
+            fired[reason] = {"what": found.evidence}
+    if e.has("privacy_policy.linked") and e.f("privacy_policy.linked") < 1 and e.first("no_privacy_policy"):
+        fired["no_privacy_policy"] = {}
+    if e.f("privacy_policy.read") >= 1 and e.f("privacy_policy.names_company") < 1 and e.first("privacy_no_company"):
+        fired["privacy_no_company"] = {}
+
+
 def _positive_params(e: _Evidence) -> dict[str, dict[str, str]]:
     fired: dict[str, dict[str, str]] = {}
     # Outside evidence that the brand exists (not the LLM's own say-so) outweighs a name that looks generated.
@@ -1392,6 +1432,7 @@ def _fired(evidence: _Evidence) -> dict[str, dict[str, str]]:
         _photo_claims,
         _variants,
         _manipulation,
+        _your_data,
     )
     for rules in rules_in_order:
         rules(evidence, fired)

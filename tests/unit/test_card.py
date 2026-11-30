@@ -88,6 +88,8 @@ CLEAN = {
     "html_source_signals.dropship_app": 0.0,
     "injection.instruction_hidden": 0.0,
     "reverse_image.searched": 1.0,
+    "data_practices.signup_forms": 0.0,
+    "privacy_policy.linked": 1.0,
 }
 
 
@@ -97,9 +99,9 @@ def test_a_clean_result_says_what_and_how_much_was_checked() -> None:
     )
     assert [(i["key"], i["status"]) for i in out["checklist"]] == [
         ("who", "checked"), ("product", "checked"), ("reviews", "checked"), ("prices", "checked"),
-        ("tricks", "checked"),
+        ("tricks", "checked"), ("data", "checked"),
     ]  # fmt: skip
-    assert out["checks_run"] == 10  # each skill that measured something, once
+    assert out["checks_run"] == 12  # each skill that measured something, once
     assert [p["source"] for p in out["positives"]] == ["Domain registry (RDAP)", "EU VAT register (VIES)"]
     assert out["next_step"]["type"] == "reliable" and "buyer protection" in out["next_step"]["text"]
     assert out["same_product"] is None
@@ -194,7 +196,7 @@ def test_a_shared_result_keeps_the_card_and_an_older_result_hashes_as_before() -
     full = card.complete(verdict(positives=("established_domain",)), state(CLEAN, same_product=SAME),
                          available=SKILLS, applicable=SKILLS)  # fmt: skip
     shown = public_result.public_result({"score": 90, "verdict": full})["verdict"]
-    assert shown["checks_run"] == 10 and shown["checklist"][0]["label"] == "Who's behind the shop"
+    assert shown["checks_run"] == 12 and shown["checklist"][0]["label"] == "Who's behind the shop"
     assert shown["next_step"]["type"] == "same_product"
     assert shown["same_product"]["price_text"] == "$12.99"
     assert shown["positives"][0]["source"] == "Domain registry (RDAP)"
@@ -281,8 +283,8 @@ def test_each_area_says_how_many_checks_looked_at_it_and_they_add_up() -> None:
     features = CLEAN | {"dark_patterns.timer": 1.0, "html_source_signals.dropship_app": 1.0}
     out = card.complete(verdict("careful", ("countdown",)), state(features), available=SKILLS, applicable=SKILLS)
     counts = {i["key"]: i["checks"] for i in out["checklist"]}
-    assert sum(counts.values()) == out["checks_run"] == 10
-    assert counts == {"who": 2, "product": 3, "reviews": 1, "prices": 2, "tricks": 2}
+    assert sum(counts.values()) == out["checks_run"] == 12
+    assert counts == {"who": 2, "product": 3, "reviews": 1, "prices": 2, "tricks": 2, "data": 2}
     assert next(i for i in out["checklist"] if i["key"] == "tricks")["status"] == "concern"
 
 

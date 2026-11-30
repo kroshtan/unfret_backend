@@ -83,6 +83,12 @@ class Settings(BaseSettings):
     # On a web shop's own site, the claim audit also reads the shop's returns, shipping, about and contact pages (at
     # most four, unfret.shop_pages) and holds the claims against them; off reads the product page only.
     claim_audit_shop_pages: bool = True
+    # "Are you the product?": deep checks read the shop's privacy policy (once per policy, cached like the other
+    # store-level facts) with llm_model, for sharing or selling data for marketing and the company behind it
+    # (unfret.graph.skills.privacy_policy). Off: only "no privacy policy linked" is told, from the page itself.
+    privacy_policy: bool = True
+    # The policy's visible text sent to the model, at most (its lines about sharing, selling and who is responsible).
+    privacy_policy_chars: int = Field(default=6_000, ge=1_000)
     # Pages the server fetches per account per minute for requests that send only a URL (the web link checker);
     # a page it can't read is free, so this bounds the free fetches.
     analyze_fetch_per_minute: int = Field(default=10, ge=1)

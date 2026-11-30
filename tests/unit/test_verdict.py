@@ -144,6 +144,8 @@ def test_quick_tier_reads_only_the_page_by_rules() -> None:
             "us_identity",
             "shop_policies",
             "shop_links",
+            "data_practices",
+            "privacy_policy",
         }
     )
     # No LLM read, no reviews, no photo index, no domain age (and no VIES or price history: next tests).

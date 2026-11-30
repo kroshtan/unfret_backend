@@ -55,6 +55,19 @@
     setInterval(show, 11000);
   }
 
+  // The free-gift pop-up and the cookie bar: "×" and "Accept all" close them.
+  document.querySelectorAll("[data-dismiss]").forEach((button) => {
+    button.addEventListener("click", () => button.closest("[data-dismissable]")?.classList.add("is-dismissed"));
+  });
+
+  // The sign-up forms send nothing: it's a test shop.
+  document.querySelectorAll(".gift-form, .workshop-letter form").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      form.replaceChildren(Object.assign(document.createElement("p"), { textContent: "Test shop: nothing was sent." }));
+    });
+  });
+
   // The photo gallery.
   const main = document.getElementById("gallery-main");
   document.querySelectorAll(".thumb").forEach((thumb) => {

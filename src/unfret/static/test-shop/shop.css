@@ -203,3 +203,43 @@ a { color: inherit; }
 .sums dt, .sums dd { margin: 0; }
 .sum-total { font-weight: 800; font-size: 18px !important; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px !important; }
 .pay-note { color: var(--muted); font-size: 14px; min-height: 1.5em; }
+
+/* "Are you the product?": the free-gift pop-up and the cookie bar, closed by shop.js. */
+.gift-popup {
+  position: fixed;
+  right: 12px;
+  bottom: 72px;
+  z-index: 11;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 16px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgb(29 26 43 / 28%);
+  font-size: 14px;
+}
+.gift-popup .gift-title { margin: 0 0 4px; font-size: 18px; font-weight: 800; }
+.gift-popup form { display: grid; gap: 8px; }
+.gift-popup input[type="email"], .gift-popup input[type="tel"] { padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.gift-popup .small-print { margin: 0; font-size: 11px; color: var(--muted); }
+.popup-close { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 20px; cursor: pointer; }
+.cookie-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  background: #1d1a2b;
+  color: #fff;
+  font-size: 13px;
+}
+.cookie-bar p { margin: 0; }
+.is-dismissed { display: none; }
+.policy { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+.workshop-letter { max-width: 420px; margin: 16px auto 0; }
+.workshop-letter form { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }

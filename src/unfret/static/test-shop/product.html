@@ -237,10 +237,29 @@
       <a href="/test-shop#shipping">Shipping policy</a>
       <a href="/test-shop#returns">Refund policy</a>
       <a href="/test-shop#contact">Contact us</a>
+      <a href="/test-shop/privacy">Privacy policy</a>
     </nav>
     <p>Taxes and shipping calculated at checkout. We accept all major cards.</p>
     <p>© 2026 Nebulora Home</p>
   </footer>
+
+  <div class="gift-popup" role="dialog" aria-label="Free gift" data-dismissable>
+    <button type="button" class="popup-close" data-dismiss aria-label="Close">×</button>
+    <p class="gift-title">Claim your FREE gift!</p>
+    <p>Get a free Mini Aurora Night Light with your order. Enter your details to unlock it.</p>
+    <form class="gift-form" action="/test-shop" method="get">
+      <input type="email" name="email" placeholder="Email address" aria-label="Email address" required>
+      <input type="tel" name="phone" placeholder="Mobile number" aria-label="Mobile number" required>
+      <label><input type="checkbox" name="offers" checked> Yes, send me offers from Nebulora Home and our partners</label>
+      <button type="submit">Unlock my free gift</button>
+      <p class="small-print">By entering, you agree to receive recurring marketing emails and text messages from Nebulora Home and selected partners.</p>
+    </form>
+  </div>
+
+  <div class="cookie-bar" data-dismissable>
+    <p>We use cookies to give you the best shopping experience.</p>
+    <button type="button" data-dismiss>Accept all</button>
+  </div>
 
   <aside class="sales-pop" data-sales-pop aria-live="polite">
     <img src="/static/test-shop/projector-hero.jpg" width="800" height="800" alt="">

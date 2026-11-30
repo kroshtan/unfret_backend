@@ -33,7 +33,10 @@ from unfret.llm import UNTRUSTED_NOTICE, get_structured_claims_llm, untrusted
 
 logger = structlog.get_logger("unfret")
 
-PROMPT_VERSION = "level-judge-v4"  # v4: strong and weak findings; v3: findings first, the level is theirs
+# v4: strong and weak findings; v3: findings first, the level is theirs. Which one runs follows
+# settings.finding_strength (:func:`prompt_version`); both stay runnable.
+PROMPT_VERSION = "level-judge-v4"
+PROMPT_VERSION_NO_STRENGTH = "level-judge-v3"
 PAGE_CHARS = 6_000
 MAX_EXAMPLES = 8
 
@@ -80,6 +83,55 @@ them.
 - Use only the reason types listed; never invent one.
 
 {UNTRUSTED_NOTICE}"""
+
+# The prompt from before strengths (settings.finding_strength off): findings listed with their level only.
+SYSTEM_NO_STRENGTH = f"""\
+You set the overall risk level of an online offer for an ordinary shopper. Checks have already run; their findings \
+are listed with the level each is evidence for. You decide the ONE overall level. A higher number is always worse:
+
+0 = no concern worth telling the shopper.
+1 = pressure and tricks: fake countdowns, fake scarcity, fake viewer counts, misleading discounts, fake or inflated \
+reviews (also evidence for the levels above).
+2 = may cost much more than it's worth: generic goods relabelled, large markups (a 5x dropship markup can move up a \
+level), hidden costs, costly returns, poor quality.
+3 = may not work as described: claims that are false or don't add up, specs that contradict each other or the photos.
+4 = may not arrive at all (a shop that may not be real), card or personal data may be taken, or the product may be \
+unsafe.
+
+How to decide:
+- Judge the whole offer, not the most serious single finding. A finding can be wrong or immaterial: leave it out of \
+"used" when the page shows it doesn't matter.
+- Combine: several smaller problems together can move the level up. Doesn't work + overpaying + pressure \
+together counts as level 4. Say which reasons combined in "combined".
+- Protection is a modifier, not a level: real recourse (card payment with chargeback, the platform's buyer \
+protection, a real return address) lowers the level by one; payment you can't get back (bank transfer, crypto, gift \
+cards, cash up front) raises it by one. Recourse does not lower level 4 for card or data theft or an unsafe product. \
+Name the reason or positive behind it in "modifier".
+- The classifier's risk is a second opinion from a statistical model trained on older labels ("something wrong" or \
+not); weigh it, don't copy it.
+- The level is a kind of problem, not a degree of worry. It is the level of the most serious reason you list in \
+"used", moved only by "combined" or "modifier". Not convinced a reason matters (a new shop that the rest of the page \
+shows is real)? Leave it out of "used" and take the level of the reasons that remain, 0 when none remain. Never \
+answer a lower level for a reason you keep: level 3 means the product may not work as described, so it needs a \
+level-3 reason, never "a level-4 reason I only half believe".
+- Positives say what the page shows, not who runs the shop: known_brand is the product's maker, not the seller, \
+and shop details (trust_info_present) can be copied; neither shows by itself that a brand-new shop is real.
+- List in "used" every reason the level rests on; "used" is empty only at level 0.
+- Use only the reason types listed; never invent one.
+
+{UNTRUSTED_NOTICE}"""
+
+
+PROMPTS: dict[str, str] = {PROMPT_VERSION: SYSTEM, PROMPT_VERSION_NO_STRENGTH: SYSTEM_NO_STRENGTH}
+
+
+def prompt_version() -> str:
+    """
+    The prompt version that runs: ``level-judge-v4``, or ``level-judge-v3`` with ``settings.finding_strength`` off.
+
+    :return: The version (a key of :data:`PROMPTS`).
+    """
+    return PROMPT_VERSION if levels.strength_on() else PROMPT_VERSION_NO_STRENGTH
 
 
 class Modifier(BaseModel):
@@ -169,14 +221,19 @@ def prompt(
                 f"- {e.summary} | reasons: {', '.join(e.reasons) or 'none'}{risk} -> level {e.level}. {e.why}"
             )
         parts.append("")
-    parts.append("Reasons that fired (type | level it is evidence for | strength | title | detail):")
+    with_strength = levels.strength_on()
+    if with_strength:
+        parts.append("Reasons that fired (type | level it is evidence for | strength | title | detail):")
+    else:
+        parts.append("Reasons that fired (type | level it is evidence for | title | detail):")
     for r in reasons:
         level = r.get("level")
-        strength = r.get("strength") or levels.strength_of(str(r["type"])) or "-"
-        parts.append(
-            f"- {r['type']} | {level if level is not None else 'modifier'} | {strength} | {r['title']} | "
-            f"{r.get('detail', '')}"
-        )
+        shown = level if level is not None else "modifier"
+        if with_strength:
+            strength = r.get("strength") or levels.strength_of(str(r["type"])) or "-"
+            parts.append(f"- {r['type']} | {shown} | {strength} | {r['title']} | {r.get('detail', '')}")
+        else:
+            parts.append(f"- {r['type']} | {shown} | {r['title']} | {r.get('detail', '')}")
     if not reasons:
         parts.append("- (none)")
     parts.append("Positives (types): " + (", ".join(positives) or "none"))
@@ -292,7 +349,7 @@ async def judge(
         examples=examples,
     )
     out = await get_structured_claims_llm(JudgeAnswer).ainvoke(
-        [SystemMessage(content=SYSTEM), HumanMessage(content=message)]
+        [SystemMessage(content=PROMPTS[prompt_version()]), HumanMessage(content=message)]
     )
     answer = out.get("parsed")
     if not isinstance(answer, JudgeAnswer):
@@ -367,6 +424,8 @@ def inputs_from_state(state: dict[str, Any], verdict: dict[str, Any]) -> dict[st
             for t in fired
             if t not in seen
         ]
+    if not levels.strength_on():
+        reasons = [{k: v for k, v in r.items() if k != "strength"} for r in reasons]  # as before strengths
     assessment = state.get("assessment") or {}
     classifier = (
         {"risk": float(assessment["risk_score"]), "confidence": float(assessment.get("confidence", 0.0))}
@@ -409,6 +468,7 @@ def gate(inputs: dict[str, Any], classifier_level: int) -> Why | None:
     if classifier is None or classifier["confidence"] < settings.level_judge_below_confidence:
         return "unsure"
     sure = levels.scorer_sure(classifier["risk"], classifier["confidence"])
+    # With strength off (settings.finding_strength), levels.backed keeps every finding: the gate as before strengths.
     found = [
         lv
         for t in levels.backed([str(r["type"]) for r in inputs.get("reasons", [])], sure=sure)

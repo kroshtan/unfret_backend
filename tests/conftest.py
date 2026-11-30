@@ -37,6 +37,12 @@ def page_fetcher(fetch: Callable[..., Awaitable[bytes]]) -> Callable[..., Awaita
 
 
 @pytest.fixture(autouse=True)
+def finding_strength_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Findings' strength counts (the default), whatever UNFRET_FINDING_STRENGTH says here; tests of it off set it."""
+    monkeypatch.setattr(scoring.settings, "finding_strength", True)
+
+
+@pytest.fixture(autouse=True)
 def no_shipped_scorer(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests use the LLM-judge path unless they pass a model explicitly; the shipped artifact changes over time."""
     monkeypatch.setattr(scoring, "load_model", lambda path=scoring.MODEL_PATH: None)

@@ -257,6 +257,21 @@ def scorer_sure(risk: float | None, confidence: float | None) -> bool:
     return risk >= 0.5 and confidence >= settings.level_judge_below_confidence
 
 
+def strength_on() -> bool:
+    """
+    Whether findings' strength counts (``settings.finding_strength``, ``UNFRET_FINDING_STRENGTH``).
+
+    Off, every finding bears out its level as before strengths existed: :func:`backed` keeps them all,
+    :func:`unbacked` is empty, :func:`combine` and :func:`supported` don't ask for a strong finding, and the level
+    judge gets its earlier prompt without strengths.
+
+    :return: Whether strength counts.
+    """
+    from unfret.config import settings  # noqa: PLC0415 - kept out of the import path of the copy catalogue
+
+    return settings.finding_strength
+
+
 def backed(types: Iterable[str], *, sure: bool = False) -> list[str]:
     """
     The findings that bear out their level: the strong ones, and the weak ones a strong finding or the scorer backs.
@@ -271,6 +286,8 @@ def backed(types: Iterable[str], *, sure: bool = False) -> list[str]:
     :return: The types that bear out their level, in the given order.
     """
     found = [t for t in dict.fromkeys(types) if t not in NOTES and level_of(t) is not None]
+    if not strength_on():
+        return found
     strongest = max((level_of(t) or 0 for t in found if strength_of(t) == "strong"), default=0)
     return [t for t in found if sure or strength_of(t) == "strong" or (level_of(t) or 0) <= strongest]
 
@@ -395,9 +412,10 @@ def combine(levels: Iterable[int], *, strong: bool = True) -> int | None:
     one strong finding among them: weak signals together don't make a shop look fake.
 
     :param levels: The levels found (1–4), of findings that bear them out.
-    :param strong: At least one of those findings is strong.
+    :param strong: At least one of those findings is strong (not asked for when :func:`strength_on` is off).
     :return: 4 when they combine upward, else ``None``.
     """
+    strong = strong or not strength_on()
     found = set(levels)
     return 4 if strong and 4 not in found and {1, 2, 3} <= found else None
 
@@ -429,24 +447,45 @@ def supported(
     :param sure: The scorer is sure the page is bad (:func:`scorer_sure`).
     :return: The level, 0-4.
     """
-    used = list(used)
-    kept = backed([*used, *combined], sure=sure)
-    found = [lv for t in kept if t in used and (lv := level_of(t)) is not None]
-    if not found:
-        return NONE
-    base = max(found)
-    strong = any(strength_of(t) == "strong" for t in kept)
-    combining = [lv for t in combined if t in kept and (lv := level_of(t)) is not None]
-    if combine([*found, *combining], strong=strong) is not None:
-        high = 4
+    if not strength_on():
+        found = [lv for t in used if t not in NOTES and (lv := level_of(t)) is not None]
+        if not found:
+            return NONE
+        base = max(found)
+        combining = [lv for t in combined if (lv := level_of(t)) is not None]
+        high = 4 if combine([*found, *combining]) is not None else base + (1 if len(set(combining)) >= 2 else 0)
     else:
-        high = base + (1 if len(set(combining)) >= 2 else 0)
-        if not strong:
-            high = min(high, max(base, 3))  # weak findings together never reach level 4
+        found, base, high = _supported_strength(list(used), list(combined), sure=sure)
+        if not found:
+            return NONE
     if modifier == "raised":
         high += 1
     low = base - 1 if modifier == "lowered" and 1 < base < 4 else base
     return min(max(level, low), high, 4)
+
+
+def _supported_strength(used: list[str], combined: list[str], *, sure: bool) -> tuple[list[int], int, int]:
+    """
+    :func:`supported` with strengths: the levels found, the base level and the highest level they bear out.
+
+    :param used: The finding types the level rests on.
+    :param combined: The finding types that combined upward.
+    :param sure: The scorer is sure the page is bad.
+    :return: The levels found (empty: no concern), the base and the high level before the protection step.
+    """
+    kept = backed([*used, *combined], sure=sure)
+    found = [lv for t in kept if t in used and (lv := level_of(t)) is not None]
+    if not found:
+        return [], 0, 0
+    base = max(found)
+    strong = any(strength_of(t) == "strong" for t in kept)
+    combining = [lv for t in combined if t in kept and (lv := level_of(t)) is not None]
+    if combine([*found, *combining], strong=strong) is not None:
+        return found, base, 4
+    high = base + (1 if len(set(combining)) >= 2 else 0)
+    if not strong:
+        high = min(high, max(base, 3))  # weak findings together never reach level 4
+    return found, base, high
 
 
 def _lowered(title: str) -> str:

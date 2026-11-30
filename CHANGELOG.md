@@ -13,6 +13,15 @@
   2026-11-30, for legit examples outside the scam-heavy sources), `evals.train --no-llm-agreed` leaves it out, and the
   level classifier treats its level as an unconfirmed proposal (the page keeps its bound).
 
+### Findings' strength behind a setting (off in production)
+
+* `UNFRET_FINDING_STRENGTH` (`settings.finding_strength`, default on) switches the strong and weak findings below.
+  Off, everything is as before them: every finding bears out its level (a brand-new web shop alone is level 4 again),
+  combining needs no strong finding, the level judge gets its earlier prompt (`level-judge-v3`, no strengths; both
+  versions stay in `level_judge.PROMPTS`, `level_judge.prompt_version()` picks one) and gate, and the card marks
+  every finding's area. Production sets it off (`config/deploy.production.yml`) until the retrain settles the
+  fallback for a level with no supported finding, which moved many scam pages on the corpus to level 1; dev keeps it on.
+
 ### Phones get the right way in: Google Play on Android, the link checker on iPhone
 
 * On Android the home page's main button is **Get it on Google Play** (the app's listing,

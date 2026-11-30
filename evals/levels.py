@@ -330,7 +330,7 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
         if pinned:
             cand.pin(corpus, pinned, "the level judge and the scorer disagree on the level")
     report = {
-        "prompt": level_judge.PROMPT_VERSION,
+        "prompt": level_judge.prompt_version(),
         "model": settings.claim_audit_model,
         "band": agreement(band_pairs),
         "judge": agreement(judge_pairs),

@@ -246,15 +246,15 @@ async def test_a_content_timeout_is_degraded_never_lowers_the_level_and_is_not_k
     out = await graph._isolated(ContentSkill())(st, None)
     assert out["features"] == {f"content.{UNAVAILABLE}": 1.0}
 
-    # What the other checks found: a dropshipping app in the page source (level 2).
-    features = CLEAN | out["features"] | {"html_source_signals.dropship_app": 1.0}
+    # What the other checks found: wholesale-site traces in the page source (level 2, strong).
+    features = CLEAN | out["features"] | {"html_source_signals.supplier_trace": 1.0}
     assessment = scoring.score(features, [], scoring.Model.from_dict(json.loads(scoring.MODEL_PATH.read_text())))
     assert assessment is not None and assessment.degraded and assessment.confidence <= 0.3
     verdict = looks_fine(features, [], facts)
     assert verdict["incomplete"]["steps"] == ["content"]
     assert verdict["risk"]["level"] == 2  # what is known, not "no concern"
     whole = verdict | {"band": "reliable"}
-    assert levels.from_band("reliable", ["dropshipping_tools"]).level == levels.NONE  # a full check would say 0
+    assert levels.from_band("reliable", ["supplier_links"]).level == levels.NONE  # a full check would say 0
 
     result = {"score": 90, "assessment": {"degraded": True}, "verdict": verdict}
     assert result_cache.ttl_for(result) == result_cache.DEGRADED_TTL_S < result_cache.RESULT_TTL_S / 10

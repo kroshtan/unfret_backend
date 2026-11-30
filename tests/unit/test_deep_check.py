@@ -97,7 +97,7 @@ def test_on_the_fence_a_deep_check_is_suggested_with_what_it_adds_here() -> None
 
 def test_what_it_adds_follows_the_concern_and_what_the_page_shows() -> None:
     reviews = SHOP.model_copy(update={"reviews": [Review(body="Great", rating=5)]})
-    offer = quick("concerns", reviews, reasons=("review_import_app",))["deep_check"]
+    offer = quick("concerns", reviews, reasons=("duplicate_reviews",))["deep_check"]
     assert [a["key"] for a in offer["adds"]] == ["reviews", "shop_age"]  # the reviews area had the concern
     bare = quick("concerns", PageFacts(title="Lamp", price=9.0), reasons=("big_discount",))["deep_check"]
     assert [a["key"] for a in bare["adds"]] == ["shop_age"]  # no photo to search, no reviews, no brand

@@ -1153,6 +1153,8 @@ def complete(
         titles = every
     # The card orders reasons by level (worst first), then by how strong their evidence is.
     parsed.reasons.sort(key=lambda r: levels.order_key(r.type))
+    assessment: dict[str, Any] = dict(state.get("assessment") or {})
+    sure = levels.scorer_sure(assessment.get("risk_score"), assessment.get("confidence"))
     if parsed.risk is None:
         parsed.risk = levels.from_band(
             parsed.band,
@@ -1162,10 +1164,16 @@ def complete(
             told_only=told,
             degraded=incomplete(features) is not None,
             signs=[shopper.sign_text(sign) for sign in small_signs(state)],
+            sure=sure,
         )
     _because_sources(parsed, features)
+    # A weak finding nothing backs (a brand-new shop alone) is shown as a reason, but marks no area: the level doesn't
+    # rest on it (levels.backed), and a "!" for it would say more than the level does.
+    left_out = set(levels.unbacked(titles, sure=sure or parsed.band == "junk_or_scam"))
     concerns: dict[str, str] = {}
     for key, title in titles.items():
+        if key in left_out:
+            continue
         if (area := area_of(key, kind)) is not None:
             concerns.setdefault(area, title)
     if parsed.band != "reliable":

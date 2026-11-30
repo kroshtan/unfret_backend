@@ -1161,6 +1161,7 @@ def complete(
             titles=every,
             told_only=told,
             degraded=incomplete(features) is not None,
+            signs=[shopper.sign_text(sign) for sign in small_signs(state)],
         )
     _because_sources(parsed, features)
     concerns: dict[str, str] = {}

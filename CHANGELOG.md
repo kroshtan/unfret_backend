@@ -2,12 +2,18 @@
 
 ## Unreleased
 
-### The result card: marks that agree with the level, no "Deep checks are free." in the result
+### The result card: marks that agree with the level, named reasons, no "Deep checks are free." in the result
 
 * "What we checked" marks an area "!" only for what the risk level counts (`card.concerns_as_counted`, after the
   level judge too). A deep check on production 0.16.1 showed "No concerns found" (the judge, changed from level 1)
   with one card under "What we noticed" ("Two small signs") and two areas marked "!" for those signs: at level 0
   nothing is marked now, and with findings behind the level only their areas are, named as the level names them.
+* The level's explanation names what it rests on, in the catalogue's words, worst first, two and how many more:
+  "Level 1 because: fake countdown, pushy sales talk and 1 more." A level from the scorer's small signs alone names
+  them ("a brand we don't know and little information about the seller"), never "Level 1 because: small signs"; with
+  nothing to name there is no explanation (clients show the headline). The `overall` reason's title names the signs
+  the same way (was "Two small signs"); without signs it reads "Scored lower than most pages" (was "Nothing
+  clear-cut"). A combined level 4 reads "…, unknown brand and fake countdown together".
 * No `charge_note` on a shopper's deep check: "Deep checks are free." showed under every result (in the Android app
   right under the level's explanation, as if it were a finding). The link checker no longer guesses a charge line
   from the other fields either (it said "You checked this page recently" for a free check without a note).

@@ -97,11 +97,11 @@ export function headlineOf(headline, label) {
   return rest.split(/\s+/).length >= 2 ? rest[0].toUpperCase() + rest.slice(1) : text;
 }
 
-// Every verdict below "Looks fine" names at least one reason. The server always sends one (its small signs, or "Nothing
-// clear-cut" when nothing else fired); a result without any (from before verdicts had reasons) gets the same words.
+// Every verdict below "Looks fine" names at least one reason. The server always sends one (its small signs by name, or
+// "Scored lower than most pages" when nothing else fired); a result without any (from before verdicts had reasons) gets the same words.
 const OVERALL_REASON = {
   severity: "low",
-  title: "Nothing clear-cut",
+  title: "Scored lower than most pages",
   detail: "Nothing on the page stands out by itself, but taken together it scored lower than most.",
 };
 

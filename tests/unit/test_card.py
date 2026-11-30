@@ -375,7 +375,8 @@ def test_the_signs_that_set_the_band_are_on_the_screen() -> None:
 
     assert result["band"] == "concerns"
     [reason] = result["reasons"]
-    assert reason["title"] == "Two small signs"  # counted, not "several"
+    assert reason["title"] == "A sizeable discount and some pushy sales talk"  # named, never "Two small signs"
+    assert result["risk"]["explanation"] == "Level 1 because: a sizeable discount and some pushy sales talk."
     assert reason["detail"] == (
         "No single big problem, but together these lowered the score: a sizeable discount and some pushy sales talk."
     )
@@ -390,12 +391,12 @@ def test_the_signs_that_set_the_band_are_on_the_screen() -> None:
         assert shopper.sign_text(sign).lower() in notes
 
 
-def test_one_small_sign_is_one_small_sign() -> None:
+def test_one_small_sign_is_named() -> None:
     flags = [{"type": "content.title_word_soup", "evidence": "", "weight": 0.4}]
     result = _card({**LISTING_FEATURES, "content.title_word_soup": 0.5}, flags, 70, "aggregate_listing")
 
     assert result["band"] == "concerns"
-    assert [r["title"] for r in result["reasons"]] == ["One small sign"]
+    assert [r["title"] for r in result["reasons"]] == ["A title full of search terms"]
     assert result["reasons"][0]["detail"].startswith("Not a big problem by itself")
     assert "several" not in json.dumps(result).lower() and "a few" not in result["headline"].lower()
     assert {i["key"]: i["status"] for i in result["checklist"]}["product"] == "concern"
@@ -408,7 +409,9 @@ def test_signs_in_one_area_are_all_in_its_line() -> None:
     ]
     result = _card(LISTING_FEATURES, flags, 40, "storefront")
 
-    assert result["band"] == "careful" and result["reasons"][0]["title"] == "Two signs"  # "small" only at Worth a look
+    assert result["band"] == "careful" and result["reasons"][0]["title"] == (
+        "Some hard-to-believe claims and a brand we don't know"  # named, never "Two signs"
+    )
     product = next(i for i in result["checklist"] if i["key"] == "product")
     assert product["note"] == "Some hard-to-believe claims and a brand we don't know"
 
@@ -449,7 +452,7 @@ def test_every_signal_a_shipped_scorer_weighs_has_words_and_an_area() -> None:
     for name in words:
         assert card.area_of(shopper.SIGN_REASONS[name], "shop") is not None, name
     copy = COPY["small_signs"]
-    shown = [*words.values(), *copy["title"].values(), *copy["title_small"].values(), *copy["detail"].values()]
+    shown = [*words.values(), *copy["detail"].values()]
     assert not public_result.FORBIDDEN_RE.search(json.dumps(shown))  # never "scam" or "fraud"
 
 
@@ -472,7 +475,8 @@ def _counted_verdict(risk: dict[str, Any]) -> dict[str, Any]:
     """A completed "Worth a look" card from dev (an old shop, two small signs) with ``risk`` as the final level."""
     return {
         "band": "concerns",
-        "reasons": [{"type": "overall", "title": "Two small signs", "detail": "", "severity": "low"}],
+        "reasons": [{"type": "overall", "title": "A brand we don't know and little information about the seller",
+                     "detail": "", "severity": "low"}],
         "risk": risk,
         "checklist": [
             {"key": "who", "label": "Who's behind the shop", "status": "concern",
@@ -526,7 +530,7 @@ def test_a_payment_that_raised_the_level_marks_its_area() -> None:
 
 
 def test_a_level_from_the_small_signs_alone_keeps_their_marks() -> None:
-    # Level 1 with nothing behind it but the scorer's signs: the card's one reason ("Two small signs") names them.
+    # Level 1 with nothing behind it but the scorer's signs: the card's one reason names them.
     verdict = _counted_verdict({"level": 1, "key": "manipulation", "label": "x", "because": []})
 
     assert card.concerns_as_counted(verdict, "storefront") == verdict

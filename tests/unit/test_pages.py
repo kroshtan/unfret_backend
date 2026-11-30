@@ -412,7 +412,7 @@ def test_the_result_card_puts_the_same_product_first_and_says_what_was_checked(t
     assert [i["status"] for i in card["checklist"]] == ["concern", "not_checked"]
     assert clean_card["clean"] == "Nothing worrying in 14 checks." and clean_card["positivesFirst"]
     # A result from before the card: its reasons as ever, and no checklist, step or same product.
-    assert older["reasons"][0]["title"] == "Nothing clear-cut"
+    assert older["reasons"][0]["title"] == "Scored lower than most pages"
     assert (older["checklist"], older["nextStep"], older["sameProduct"], older["clean"], older["incomplete"]) == (
         [], None, None, None, None,
     )  # fmt: skip

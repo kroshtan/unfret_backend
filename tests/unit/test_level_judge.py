@@ -23,9 +23,11 @@ def test_the_answer_becomes_the_cards_risk_with_its_reasons_and_steps() -> None:
     risk = level_judge.to_risk(answer, REASONS, [])
     assert (risk.level, risk.key, risk.source, risk.confidence) == (4, "wont_arrive", "judge", 0.8)
     assert [r.type for r in risk.because] == ["claim_contradicted", "generic_brand", "timer_resets"]  # by level
-    assert risk.combined and "Fake countdown" in risk.combined
+    assert risk.combined and "fake countdown" in risk.combined
     assert risk.modifier and risk.modifier.text == "Raised: Only payments you can't get back."
-    assert risk.explanation.startswith("Level 4 because: smaller problems that add up")
+    assert risk.explanation.startswith(
+        "Level 4 because: a claim that doesn't add up, unknown brand and fake countdown together."
+    )
 
 
 def test_no_concern_lists_no_reasons_and_unknown_modifiers_are_dropped() -> None:

@@ -19,7 +19,10 @@ were never trained on. Base entries are pinned to train, except a seeded random 
   Archive's newest capture of the home page, and of a product page it links to when that was archived too;
 - **dead-no-archive**: neither;
 - **robots**: ``robots.txt`` disallows the home page (nothing fetched); **error**: the site answers but can't be read
-  (a bot wall, a page that needs a browser).
+  (a bot wall, a page that needs a browser);
+- **not-a-site**: the entry is an e-mail address (kept in the snapshot as listed, never fetched).
+
+A bare domain is fetched in lower case; the snapshot keeps it as listed.
 
 One request at a time per site, ``--pause`` seconds apart, several sites at once; the archive gets one request at a
 time for the whole run. Every entry's outcome goes to ``status.tsv`` next to the list; re-runs skip entries already
@@ -84,7 +87,8 @@ _SITEMAP_LINE_RE = re.compile(r"^\s*sitemap:\s*(\S+)", re.IGNORECASE | re.MULTIL
 _ROBOTS_MAX_BYTES = 512 * 1024
 _HREF_RE = re.compile(r"""href\s*=\s*["']([^"'#]+)""", re.IGNORECASE)
 _DROPPED = "dropped: home page doesn't look like a shop; "
-STATUSES = ("live", "dead-archived", "dead-no-archive", "robots", "error")
+STATUSES = ("live", "dead-archived", "dead-no-archive", "robots", "error", "not-a-site")
+_EMAIL_RE = re.compile(r"^[^@\s/]+@[^@\s/]+\.[^@\s/]+$")
 
 
 # ── Snapshots ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -264,16 +268,31 @@ class Host:
         return fetched.html, fetched.url, ""
 
 
+def is_email(entry: str) -> bool:
+    """
+    Whether an entry is an e-mail address (a list may name one): kept in the snapshot, never fetched.
+
+    :param entry: A list entry.
+    :return: ``True`` for an e-mail address.
+    """
+    return "://" not in entry and bool(_EMAIL_RE.match(entry))
+
+
 def start_urls(entry: str) -> list[str]:
     """
-    The home page addresses to try for an entry: as listed, else https then http for a bare domain.
+    The home page addresses to try for an entry: as listed, else https then http for a bare domain (lower case).
 
     :param entry: A URL or a domain.
-    :return: The addresses.
+    :return: The addresses; none for an e-mail address.
     """
+    if is_email(entry):
+        return []
     if "://" in entry:
         return [entry]
-    return [f"https://{entry.strip('/')}/", f"http://{entry.strip('/')}/"]
+    domain = entry.strip("/")
+    host, _, path = domain.partition("/")
+    domain = host.lower() + (f"/{path}" if path else "")
+    return [f"https://{domain}/", f"http://{domain}/"]
 
 
 def product_links(html: str, base: str) -> list[str]:
@@ -615,6 +634,10 @@ class Run:
 
         :param entry: The entry.
         """
+        if is_email(entry):
+            first_seen, split = self.entries[entry]
+            await self.store(entry, [], [entry, first_seen, split, "not-a-site", "email", "", ""])
+            return
         async with self.semaphore:
             try:
                 outcome = await collect_live(Host(self.args.pause), entry)

@@ -304,6 +304,7 @@ async def test_content_records_word_soup_and_generic_brand(monkeypatch: pytest.M
         generic_product=0.8,
         title_word_soup=0.9,
         generic_brand=0.85,
+        brand_quote="INSOON",
         brand_recognized=False,
         implausible_claims=0.0,
         missing_trust_info=0.0,

@@ -13,18 +13,6 @@
   not scam from legit. The listing skill still measures it.
 * `--drop-features` leaves further columns out for experiments.
 
-### Content read: well-known brands are no longer called "generic brand"
-
-* The content read was told "Brand: unknown" when a page had no brand field, which is most brands' own shops, and
-  answered "generic brand" (and often "generic product") for them: the main source of false alarms on the golden set
-  of well-known sellers. The header now says "(no brand field)" and gives the shop's domain (only the domain, never
-  the page address); the rubric defines a generic brand as a made-up or interchangeable label on factory goods, with
-  counter-examples (established brands also on their own site, a retailer's own label, a real small maker), and
-  scores 0 when no brand is named.
-* The read must quote the brand name it judged (`brand_quote`); a "generic brand" score without a name the page
-  (or its brand field) really writes is dropped to 0.
-* A prompt change: recorded content answers for the old prompt no longer replay; the next retrain re-records them.
-
 ### Abuse limits and small fixes: wallet sessions, reports, unreadable links
 
 * A wallet's session no longer stands in for a free deep check's proof of work: anyone can sign in with a new wallet.

@@ -56,9 +56,6 @@ class AnalysisState(TypedDict):
     # Whether an LLM writes the headline (default). Agents (x402) read the flags, so they get the template and
     # save a model call.
     explain: NotRequired[bool]
-    # The shop's registrable domain when ``url`` is withheld (corpus runs): the content read names it the same way
-    # it does from ``url`` in production. Only the domain, never the page address.
-    shop_domain: NotRequired[str]
 
     # ── Pipeline (set by nodes) ──────────────────────────────────────────────
     facts: PageFacts

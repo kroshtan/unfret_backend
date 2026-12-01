@@ -13,7 +13,8 @@ The corpus is also training data for the feature scorer, so the test set must me
 - Unlabelled items get no split; an item with only a source's level bound (``level_bound``) is split like a
   labelled one, in its own bound × source × origin dataset stratum (always test-eligible: the bound is the list's).
 - A split its source pinned (``split_pin``: a held-out test set, a snapshot kept for training) is kept as is, and
-  the pinned items are left out of the strata, so pinning never moves another item.
+  the pinned items are left out of the strata, so pinning never moves another item. A gold-set pin (``gold-cal``,
+  ``gold-lock``) is kept on every page, labelled or not: those pages are never train or test.
 - The new page classes (``p2p_listing``, ``service_site``, ``service_listing``) are stratified per class as well, so
   adding them never moves a product page between train and test.
 
@@ -28,7 +29,7 @@ from collections import Counter, defaultdict
 
 import structlog
 
-from evals.corpus import PRODUCT_CLASS, Corpus, LabelRecord, dump_json, page_class
+from evals.corpus import GOLD_SPLITS, PRODUCT_CLASS, Corpus, LabelRecord, dump_json, page_class
 
 logger = structlog.get_logger("unfret.evals")
 
@@ -49,12 +50,14 @@ def assign_splits(records: list[LabelRecord], test_fraction: float, seed: str) -
     :param records: All corpus records.
     :param test_fraction: Share of each stratum's test-eligible items that go to test.
     :param seed: Seed for the ordering hash.
-    :return: The records with ``split`` set (``None`` for unlabelled ones, pinned ones as pinned).
+    :return: The records with ``split`` set (``None`` for unlabelled ones, pinned ones as pinned, gold pins always).
     """
     strata: dict[tuple[str, ...], list[LabelRecord]] = defaultdict(list)
     out: dict[str, LabelRecord] = {}
     for r in records:
-        if r.split_pin is not None and (r.label is not None or r.level_bound is not None):
+        if r.split_pin in GOLD_SPLITS or (
+            r.split_pin is not None and (r.label is not None or r.level_bound is not None)
+        ):
             out[r.id] = r.model_copy(update={"split": r.split_pin})
         elif r.label is None and r.level_bound is not None:
             low, high = r.level_bound

@@ -55,6 +55,10 @@ Every call is recorded in ``reports/llm-label/calls.jsonl`` with its tokens and 
 below; a model without a known price at the dearest), so a re-run replays instead of paying again, and the
 labeller stops before the whole ledger (validation included) passes ``--budget-eur``.
 
+The human gold set (:func:`evals.corpus.is_gold`) is left out of everything here: no command labels a gold page, and
+Floris's gold labels are never examples, validation pages or part of an agreement report. They are measured only on
+purpose, by the gold tooling.
+
 Validation of a level prompt compares the level with Floris's level labels where he gave one (exact, within one) and
 with his older labels' range everywhere (:data:`evals.corpus.LEGACY_LEVELS`), plus "any concern" and the findings.
 
@@ -94,6 +98,7 @@ from evals.corpus import (
     LabelRecord,
     QueueItem,
     dump_json,
+    is_gold,
     is_llm,
     legacy_label,
     now_iso,
@@ -387,15 +392,24 @@ def spent(corpus: Corpus) -> Decimal:
     return sum((Decimal(str(r["cost_eur"])) for r in read_jsonl(corpus.root / CALLS)), Decimal(0))
 
 
+def decisions(corpus: Corpus) -> list[dict[str, Any]]:
+    """Floris's page decisions in order (``label_decisions.jsonl``), the gold set's left out."""
+    gold = corpus.gold_ids()
+    return [r for r in read_jsonl(corpus.root / DECISIONS) if r["id"] not in gold]
+
+
 def human_decisions(corpus: Corpus) -> dict[str, dict[str, Any]]:
-    """Floris's latest page decision per page (``label_decisions.jsonl``), rejections left out."""
-    out = {r["id"]: r for r in read_jsonl(corpus.root / DECISIONS)}
+    """Floris's latest page decision per page (``label_decisions.jsonl``), rejections and the gold set left out."""
+    out = {r["id"]: r for r in decisions(corpus)}
     return {k: v for k, v in out.items() if v.get("label")}
 
 
 def human_findings(corpus: Corpus) -> dict[tuple[str, str], str]:
-    """Floris's finding verdicts by page and evidence (``finding_labels.jsonl``), the latest per finding."""
-    return {(r["id"], r["evidence"]): r["verdict"] for r in read_jsonl(corpus.root / FINDING_LABELS)}
+    """Floris's finding verdicts by page and evidence (``finding_labels.jsonl``), the latest per finding; no gold."""
+    gold = corpus.gold_ids()
+    return {
+        (r["id"], r["evidence"]): r["verdict"] for r in read_jsonl(corpus.root / FINDING_LABELS) if r["id"] not in gold
+    }
 
 
 def points_at(finding_type: str) -> str:
@@ -509,7 +523,7 @@ def level_examples(corpus: Corpus, rows: dict[str, dict[str, Any]], prompt: str)
     if configured and configured.get("ids"):
         return [str(p) for p in configured["ids"]]
     first: dict[str, dict[str, Any]] = {}
-    for decision in read_jsonl(corpus.root / DECISIONS):
+    for decision in decisions(corpus):
         if decision.get("level") is not None and decision["id"] not in first:
             first[decision["id"]] = decision
     latest = human_decisions(corpus)
@@ -921,6 +935,7 @@ def to_label(corpus: Corpus, pages: int, *, relevel: bool = False) -> list[Label
     known = corpus.labels()
     rows = label_rows(corpus)
     reserved = set(reserve_test_set(corpus, 0)) if (corpus.root / TEST_SET).exists() else set()
+    reserved |= corpus.gold_ids()
     latest = {r["id"]: r for r in read_jsonl(corpus.root / LLM_LABELS)}
     out = []
     for item in read_queue(corpus):
@@ -1088,10 +1103,16 @@ def to_second_opinion(corpus: Corpus, name: str, prompt: str, pages: int | None 
         if name_of(r) == name and r["prompt_version"] == prompt
     }
     first = first_proposals(corpus)
+    gold = corpus.gold_ids()
     todo = [
         r
         for p, r in first.items()
-        if p in known and p in rows and p not in done and name_of(r) != name and r["prompt_version"] == prompt
+        if p in known
+        and p in rows
+        and p not in done
+        and p not in gold
+        and name_of(r) != name
+        and r["prompt_version"] == prompt
     ]
     todo.sort(key=lambda r: (least_sure(r), r["id"]))
     return [known[r["id"]] for r in todo[:pages]]
@@ -1159,7 +1180,9 @@ def build_review_queue(
         raise ValueError(msg)
     known = corpus.labels()
     latest = {r["id"]: r for r in read_jsonl(corpus.root / LLM_LABELS)}
-    open_ = [r for k, r in sorted(latest.items()) if k in known and is_llm(known[k].label_source)]
+    open_ = [
+        r for k, r in sorted(latest.items()) if k in known and is_llm(known[k].label_source) and not is_gold(known[k])
+    ]
     if chosen is not None:
         items = disagreement_queue(open_, second_opinions(corpus)[chosen], unsure, audit, stats)
     else:
@@ -1360,7 +1383,11 @@ async def agreed(corpus: Corpus, first: Labeller, second: Labeller, ids: list[st
     :return: The report: counts by outcome, the label and level split of the agreed pages, cost, flagged pages.
     """
     known = corpus.labels()
-    records = [known[i] for i in dict.fromkeys(ids) if i in known and known[i].label_source in (None, LLM_AGREED)]
+    records = [
+        known[i]
+        for i in dict.fromkeys(ids)
+        if i in known and known[i].label_source in (None, LLM_AGREED) and not is_gold(known[i])
+    ]
     rows = label_rows(corpus)
     rows = {r.id: rows.get(r.id, {"findings": [], "new_findings": []}) for r in records} | rows
     bounds = {r.id: r.level_bound or (0, 4) for r in records}

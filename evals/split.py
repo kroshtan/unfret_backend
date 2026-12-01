@@ -14,7 +14,8 @@ The corpus is also training data for the feature scorer, so the test set must me
   labelled one, in its own bound × source × origin dataset stratum (always test-eligible: the bound is the list's).
 - A split its source pinned (``split_pin``: a held-out test set, a snapshot kept for training) is kept as is, and
   the pinned items are left out of the strata, so pinning never moves another item. A gold-set pin (``gold-cal``,
-  ``gold-lock``) is kept on every page, labelled or not: those pages are never train or test.
+  ``gold-lock``) is kept on every page, labelled or not: those pages are never train or test. A gold page still
+  holds its place in its stratum, so pinning one moves no other page between train and test.
 - The new page classes (``p2p_listing``, ``service_site``, ``service_listing``) are stratified per class as well, so
   adding them never moves a product page between train and test.
 
@@ -55,8 +56,10 @@ def assign_splits(records: list[LabelRecord], test_fraction: float, seed: str) -
     strata: dict[tuple[str, ...], list[LabelRecord]] = defaultdict(list)
     out: dict[str, LabelRecord] = {}
     for r in records:
-        if r.split_pin in GOLD_SPLITS or (
-            r.split_pin is not None and (r.label is not None or r.level_bound is not None)
+        if (
+            r.split_pin is not None
+            and r.split_pin not in GOLD_SPLITS
+            and (r.label is not None or r.level_bound is not None)
         ):
             out[r.id] = r.model_copy(update={"split": r.split_pin})
         elif r.label is None and r.level_bound is not None:
@@ -76,6 +79,11 @@ def assign_splits(records: list[LabelRecord], test_fraction: float, seed: str) -
         n_test = round(test_fraction * len(members))
         for i, r in enumerate(members):
             out[r.id] = r.model_copy(update={"split": "test" if i < n_test else "train"})
+    # A gold page keeps its place in its stratum above (so pinning it moves no other page between train and test),
+    # but its own split is the pin, labelled or not.
+    for r in records:
+        if r.split_pin in GOLD_SPLITS:
+            out[r.id] = r.model_copy(update={"split": r.split_pin})
     return [out[r.id] for r in records]
 
 

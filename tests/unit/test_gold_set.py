@@ -57,6 +57,15 @@ def test_gold_pins_survive_the_split_even_unlabelled() -> None:
     assert splits["a"] == GOLD_CAL and splits["b"] == GOLD_LOCK and splits["c"] in {"train", "test"}
 
 
+def test_pinning_gold_pages_moves_no_other_page() -> None:
+    pages = [_record(f"p{i:02d}", label="scam", label_source="dataset") for i in range(40)]
+    before = {r.id: r.split for r in assign_splits(pages, 0.3, "seed")}
+    pinned = [r.model_copy(update={"split_pin": GOLD_LOCK}) if i % 4 == 0 else r for i, r in enumerate(pages)]
+    after = {r.id: r.split for r in assign_splits(pinned, 0.3, "seed")}
+    assert all(after[r.id] == GOLD_LOCK for r in pinned if r.split_pin)
+    assert all(after[r.id] == before[r.id] for r in pinned if not r.split_pin)
+
+
 def test_gold_pages_are_not_usable_nor_queued_nor_llm_labelled(tmp_path: Path) -> None:
     corpus = _gold_corpus(tmp_path)
     assert set(corpus.usable()) == {"dfc-ccc"}

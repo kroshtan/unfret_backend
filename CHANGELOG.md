@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Scorer training: no single source list steers the fit, and no "is it Shopify" feature
+
+* `evals.train` weighs each origin dataset at most `--source-cap` pages (default 300, `0` for equal weights): a list
+  with more training pages has each page weigh `cap / n`. The fit, the cross-validated choice of regularisation and
+  the calibration all use these weights. Before, one scam list held about two thirds of the training pages, and the
+  scorer learned that list's way of collecting pages.
+* The shop software (`listing.is_shopify`, `evals.train.PLATFORM_FEATURES`) is no longer a scorer feature. It was the
+  largest weight of the last retrain and the first feature the source-leakage test found: it told the sources apart,
+  not scam from legit. The listing skill still measures it.
+* `--drop-features` leaves further columns out for experiments.
+
 ### Content read: well-known brands are no longer called "generic brand"
 
 * The content read was told "Brand: unknown" when a page had no brand field, which is most brands' own shops, and

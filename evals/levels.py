@@ -37,7 +37,16 @@ from typing import Any
 import numpy as np
 
 from evals import candidates as cand
-from evals.corpus import Corpus, LabelRecord, confirmed_level, dump_json, is_product, level_bounds, proposal
+from evals.corpus import (
+    Corpus,
+    LabelRecord,
+    confirmed_level,
+    dump_json,
+    is_gold,
+    is_product,
+    level_bounds,
+    proposal,
+)
 from evals.train import Dataset, feature_names, fit, load_features
 from unfret import level_judge, levels, scoring, shopper
 from unfret.config import settings
@@ -298,7 +307,8 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
     """
     rows = cand.label_rows(corpus)
     known = corpus.labels()
-    labelled = [r for r in known.values() if confirmed_level(r) is not None and r.id in rows]
+    # The gold set is measured only on purpose (never the judge's examples or this comparison).
+    labelled = [r for r in known.values() if confirmed_level(r) is not None and r.id in rows and not is_gold(r)]
     built = {r.id: page_inputs(corpus, r, rows[r.id]) for r in labelled}
     inputs = {k: v[1] for k, v in built.items()}
     spent = Decimal(0)
@@ -318,7 +328,11 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
         answers.append({"id": r.id, "label": r.level, "band": built[r.id][0].level, "judge": answer.model_dump()})
     pinned: list[str] = []
     if pin_disagreements:
-        queue = [i for i in cand.read_queue(corpus) if i.id in rows and known.get(i.id) and known[i.id].level is None]
+        queue = [
+            i
+            for i in cand.read_queue(corpus)
+            if i.id in rows and known.get(i.id) and known[i.id].level is None and not is_gold(known[i.id])
+        ]
         for item in queue[:pin_disagreements]:
             if spent >= budget:
                 break

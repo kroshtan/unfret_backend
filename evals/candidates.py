@@ -30,6 +30,12 @@ claims, and the history, variation and cross-page checks as they land) should fi
    labeller gave a level stays in the queue until a person confirms it: its screen shows the proposed level, the
    "because" list and the LLM's verdict per finding, and ``Enter`` (or ``a``) accepts the level, then each finding's
    verdict; any other key corrects it. A blind page shows none of that.
+   ``label --gold`` serves the human gold set (``gold_set.json``, pages pinned to ``gold-cal`` / ``gold-lock``), always
+   blind: the screen shows the page itself (URL, whether the copy is live or archived, title, price, seller, brand),
+   every finding of its recorded deep-check or replay row with its evidence, and a longer excerpt, and nothing else:
+   no page id, source, list, pool, earlier label, score, band, LLM answer or why it was picked. Every finding shown
+   gets ``c`` / ``w`` / ``Enter``. ``o`` opens the stored copy, ``l`` the live URL. Gold pages are left out of every
+   other queue and of the LLM labeller (:func:`evals.corpus.is_gold`).
 
 Usage: ``uv run python -m evals.candidates check [--limit N] [--budget-eur 55] [--concurrency 3] [--rerun]``,
 ``... queue [--seed 7]``, ``... label [--batch 50]`` (``make deep-check``, ``make deep-queue``, ``make deep-label``).
@@ -54,7 +60,17 @@ from typing import Any
 import structlog
 from langchain_core.globals import get_llm_cache
 
-from evals.corpus import Corpus, LabelRecord, QueueItem, dump_json, is_llm, legacy_label, now_iso, proposal
+from evals.corpus import (
+    Corpus,
+    LabelRecord,
+    QueueItem,
+    dump_json,
+    is_gold,
+    is_llm,
+    legacy_label,
+    now_iso,
+    proposal,
+)
 from evals.label import read_key
 from evals.run import configure
 from evals.sources.deep_candidates import DATASET
@@ -92,6 +108,13 @@ FIRED_FEATURES: tuple[str, ...] = (
     "grouped",
     "bait_price",
 )
+# The human gold set: its labelling order and split (``ids``, ``split``), and the recorded deep-check or replay rows
+# its screen shows (made once when the set is drawn, so the screen never needs a new LLM call).
+GOLD_SET = "gold_set.json"
+GOLD_ROWS = Path("reports") / "gold-set" / "rows.jsonl"
+GOLD_EXCERPT_CHARS = 2_000
+# What a gold screen leaves out of the findings: the content read's quotes are an LLM's opinion, not a check's finding.
+OPINION_FINDINGS: frozenset[tuple[str, str]] = frozenset({("content", "quote")})
 UNSURE = 0.4  # scorer confidence below this is "unsure"
 SURE_FINE = 35  # a score below this is the scorer saying the page is fine
 _EXCERPT_CHARS = 900
@@ -519,9 +542,37 @@ def corpus_rows(corpus: Corpus) -> dict[str, dict[str, Any]]:
     return {k: row | {"score": None} for k, row in new_findings.read_results(corpus).items() if "error" not in row}
 
 
+def gold_rows(corpus: Corpus) -> dict[str, dict[str, Any]]:
+    """The gold set's recorded rows (:data:`GOLD_ROWS`), by page id."""
+    path = corpus.root / GOLD_ROWS
+    if not path.exists():
+        return {}
+    rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
+    return {row["id"]: with_new_findings(row) for row in rows}
+
+
 def label_rows(corpus: Corpus) -> dict[str, dict[str, Any]]:
-    """Every page's row for the labelling screen: a candidate's deep check, else the new checks' replay."""
-    return corpus_rows(corpus) | read_results(corpus)
+    """Every page's row for the labelling screen: a gold row, else a candidate's deep check, else the replay's."""
+    return corpus_rows(corpus) | read_results(corpus) | gold_rows(corpus)
+
+
+def gold_findings(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """
+    The findings a gold screen shows and asks about: every finding of the row but opinions and context, once each.
+
+    :param row: The page's row.
+    :return: The findings, in the row's order.
+    """
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for finding in row.get("findings", []):
+        key = (finding["type"], finding.get("evidence", ""))
+        if (finding["skill"], finding["type"]) in OPINION_FINDINGS or finding["type"] in NEUTRAL_FINDINGS:
+            continue
+        if key not in seen:
+            seen.add(key)
+            out.append(finding)
+    return out
 
 
 def _candidate_item(record: LabelRecord, row: dict[str, Any]) -> tuple[QueueItem, bool]:
@@ -571,11 +622,13 @@ def build_queue(corpus: Corpus, seed: int, random_share: int | None = None) -> l
     rest: list[QueueItem] = []
     known = corpus.labels()
     for page, why in read_pins(corpus).items():
+        if page in known and is_gold(known[page]):
+            continue
         if page in label_rows(corpus) and page in known and known[page].label_source != "human":
             items.append(QueueItem(id=page, reason=f"{PINNED}: {why}", priority=10.0))
     pinned = {i.id for i in items}
     for record in known.values():
-        if record.id in pinned or notes_of(record).get("rejected"):
+        if record.id in pinned or notes_of(record).get("rejected") or is_gold(record):
             continue
         if record.origin_dataset == DATASET:
             row = results.get(record.id)
@@ -703,6 +756,74 @@ def describe(
     return "\n".join(lines)
 
 
+def gold_handle(page: str) -> str:
+    """A neutral name for a gold page on its screen: its id would name the source (``wli-``, ``tw-`` …)."""
+    return "g-" + hashlib.sha256(f"gold:{page}".encode()).hexdigest()[:8]
+
+
+_CAPTURE = re.compile(r"(?<!\d)((?:19|20)\d{6})\d{6}(?!\d)")
+
+
+def copy_of(record: LabelRecord) -> str:
+    """
+    Whether the stored copy is live or archived, and from when, in words (no source named).
+
+    :param record: The page's record.
+    :return: E.g. ``live, fetched 2026-11-30`` or ``archived, captured 2023-05-08``.
+    """
+    notes = notes_of(record)
+    if record.source == "live" or notes.get("fetched") == "live":
+        day = record.collected_at[:10]
+        return f"live, fetched {day}" if day else "live"
+    found = _CAPTURE.search(str(notes.get("capture") or "")) or _CAPTURE.search(record.notes or "")
+    if found:
+        day = found.group(1)
+        return f"archived, captured {day[:4]}-{day[4:6]}-{day[6:]}"
+    return "archived copy"
+
+
+def describe_gold(record: LabelRecord, row: dict[str, Any], *, n: int, total: int, html: str) -> str:
+    """
+    A gold page's blind screen: the page and its findings, nothing that says where it came from or what anyone said.
+
+    :param record: The page's record.
+    :param row: Its recorded row.
+    :param n: Its position in the batch.
+    :param total: The batch's size.
+    :param html: The page's HTML.
+    :return: The text.
+    """
+    facts, _ = parse_page(html, record.origin_url)
+    notes = notes_of(record)
+    text = textwrap.shorten(" ".join(clean_html(html).split()), GOLD_EXCERPT_CHARS, placeholder=" …")
+    market = notes.get("marketplace") or record.platform
+    seller = notes.get("marketplace_seller") or facts.seller
+    findings = gold_findings(row)
+    lines = [
+        f"── gold {n}/{total}  ·  {gold_handle(record.id)} " + "─" * 50,
+        f"url: {record.origin_url}",
+        f"copy: {copy_of(record)}  ·  " + (f"sold on {market}" if market else "own site"),
+        f"title: {facts.title[:150]}",
+        (
+            f"price: {facts.price} {facts.currency} (was {facts.list_price})  ·  seller: {seller}  ·  "
+            f"brand: {facts.brand}"
+        ),
+    ]
+    if row.get("piece_count"):
+        lines.append(f"piece count: {json.dumps(row['piece_count'], ensure_ascii=False)[:300]}")
+    lines.append(f"findings ({len(findings)}):" if findings else "findings: none")
+    lines += [f"  {i}. [{f['skill']}] {f['type']}: {f['evidence'][:300]}" for i, f in enumerate(findings, start=1)]
+    lines += [
+        "",
+        f"page text (cleaned, first {GOLD_EXCERPT_CHARS:,} characters):",
+        textwrap.fill(text, 110),
+        "",
+        LEVEL_HELP,
+        "[o]pen the stored copy  [l]ive URL  [r]eject (unusable)  [k] skip  [q]uit",
+    ]
+    return "\n".join(lines)
+
+
 def decide(
     corpus: Corpus,
     record: LabelRecord,
@@ -712,6 +833,7 @@ def decide(
     level: int | None = None,
     proposed: int | None = None,
     second: int | None = None,
+    gold: str | None = None,
 ) -> None:
     """
     Log one decision: the page, its new label (``None``: rejected), the label before, and whether it was blind.
@@ -723,6 +845,7 @@ def decide(
     :param level: The overall level decided (0–4), from the level batches on.
     :param proposed: The LLM labeller's level, when the screen showed it (so anchoring can be measured).
     :param second: The second model's level, when the screen showed it.
+    :param gold: The gold split (``gold-cal`` / ``gold-lock``) of a gold page.
     """
     row = {
         "id": record.id,
@@ -730,6 +853,7 @@ def decide(
         **({"level": level, "level_before": record.level} if level is not None else {}),
         **({"proposed_level": proposed} if proposed is not None else {}),
         **({"second_level": second} if second is not None else {}),
+        **({"gold": gold} if gold is not None else {}),
         "before": record.label,
         "before_source": record.label_source,
         "blind": hidden,
@@ -797,9 +921,12 @@ def pages_to_label(corpus: Corpus, mode: str = "queue") -> list[QueueItem]:
     - ``review``: the LLM labeller's review queue (:mod:`evals.llm_label`): its unsure pages, then a random audit
       sample; pages labelled by hand since drop out.
     - ``test``: the human-only test set (``deep_test_set.json``) pages not labelled by hand yet, in queue order.
+    - ``gold``: the gold set (``gold_set.json``) pages not labelled by hand yet, in its order.
+
+    Gold pages are only ever served by ``gold``.
 
     :param corpus: The corpus.
-    :param mode: ``queue``, ``review`` or ``test``.
+    :param mode: ``queue``, ``review``, ``test`` or ``gold``.
     :return: The queue items.
     """
     from evals import llm_label  # noqa: PLC0415 - it imports this module
@@ -808,7 +935,18 @@ def pages_to_label(corpus: Corpus, mode: str = "queue") -> list[QueueItem]:
     known = corpus.labels()
 
     def usable(item: QueueItem) -> bool:
-        return item.id in known and item.id in results and not notes_of(known[item.id]).get("rejected")
+        return (
+            item.id in known
+            and item.id in results
+            and not notes_of(known[item.id]).get("rejected")
+            and (mode == "gold") == is_gold(known[item.id])
+        )
+
+    if mode == "gold":
+        path = corpus.root / GOLD_SET
+        order = [str(p) for p in json.loads(path.read_text())["ids"]] if path.exists() else []
+        items = [QueueItem(id=p, reason="gold", priority=0.0) for p in order]
+        return [i for i in items if usable(i) and known[i.id].label_source != "human"]
 
     if mode == "review":
         path = corpus.root / llm_label.REVIEW_QUEUE
@@ -832,14 +970,33 @@ def pages_to_label(corpus: Corpus, mode: str = "queue") -> list[QueueItem]:
     ]
 
 
+def page_key(corpus: Corpus, record: LabelRecord, *, gold: bool) -> str:
+    """
+    Read a page's key, opening the page for ``o`` (a gold page: its stored copy, ``l`` its live URL) meanwhile.
+
+    :param corpus: The corpus.
+    :param record: The page.
+    :param gold: Whether it is a gold page.
+    :return: The first other key, lower case.
+    """
+    opens = {"o": record.origin_url}
+    if gold:
+        opens = {"o": corpus.page_path(record.id).resolve().as_uri(), "l": record.origin_url}
+    while True:
+        key = read_key().lower()
+        if key not in opens:
+            return key
+        subprocess.Popen(["xdg-open", opens[key]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603, S607
+
+
 def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:  # noqa: PLR0915 - one interactive loop
     """
     Label the next ``batch`` pages, one keypress per page (and one per new finding).
 
     :param corpus: The corpus.
     :param batch: Pages in this batch.
-    :param mode: Which pages (:func:`pages_to_label`): ``queue``, ``review`` (the LLM's labels to check) or
-        ``test`` (the human-only test set).
+    :param mode: Which pages (:func:`pages_to_label`): ``queue``, ``review`` (the LLM's labels to check),
+        ``test`` (the human-only test set) or ``gold`` (the gold set, blind).
     """
     from evals import llm_label  # noqa: PLC0415 - it imports this module
 
@@ -851,6 +1008,7 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:  # noqa: PLR
         hint = {
             "review": "run `uv run python -m evals.llm_label label` (or `review-queue`) first",
             "test": "the test set is labelled, or not reserved yet (`evals.llm_label label`)",
+            "gold": "the gold set is labelled, or not drawn yet (`gold_set.json` in the corpus)",
         }.get(mode, "run `make deep-queue` after `make deep-check`")
         print(f"Nothing to label: {hint}.")  # noqa: T201 - interactive tool
         return
@@ -860,35 +1018,29 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:  # noqa: PLR
     for n, item in enumerate(todo, start=1):
         record = corpus.labels()[item.id]
         row = results[item.id]
-        # An audit page of the LLM's review queue is blind (unanchored by the LLM's answer), as is one page in five.
-        hidden = blind(record.id) or item.reason.startswith(llm_label.AUDIT)
-        llm = answers.get(record.id) if mode == "review" or proposal(record) else None
+        gold = mode == "gold"
+        # A gold page is always blind; an audit page of the LLM's review queue is blind (unanchored by the LLM's
+        # answer), as is one page in five.
+        hidden = gold or blind(record.id) or item.reason.startswith(llm_label.AUDIT)
+        llm = answers.get(record.id) if not gold and (mode == "review" or proposal(record)) else None
         shown = llm if llm and not hidden else None
         proposed = shown.get("level") if shown else None
         second = seconds.get(record.id) if shown and proposed is not None else None
-        screen = describe(
-            record,
-            row,
-            item,
-            n=n,
-            total=len(todo),
-            html=corpus.read_page(record.id),
-            hidden=hidden,
-            llm=llm,
-            second=second,
-        )
+        html = corpus.read_page(record.id)
+        if gold:
+            screen = describe_gold(record, row, n=n, total=len(todo), html=html)
+        else:
+            screen = describe(
+                record, row, item, n=n, total=len(todo), html=html, hidden=hidden, llm=llm, second=second
+            )
         print("\n" + screen)  # noqa: T201 - interactive tool
-        while True:
-            key = read_key().lower()
-            if key != "o":
-                break
-            subprocess.Popen(["xdg-open", record.origin_url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603, S607
+        key = page_key(corpus, record, gold=gold)
         if key == "q":
             break
         if key == "r":
             notes = notes_of(record) | {"rejected": True}
             corpus.update([record.model_copy(update={"notes": json.dumps(notes, sort_keys=True)})])
-            decide(corpus, record, None, hidden=hidden)
+            decide(corpus, record, None, hidden=hidden, gold=record.split_pin if gold else None)
             tally["rejected"] += 1
             print("→ rejected")  # noqa: T201 - interactive tool
             continue
@@ -900,11 +1052,21 @@ def label(corpus: Corpus, batch: int, mode: str = "queue") -> None:  # noqa: PLR
         level = LEVEL_KEYS[key]
         page_label = legacy_label(level)
         print(f"→ level {level}" + (" (LLM's)" if level == proposed else ""))  # noqa: T201 - interactive tool
-        if row.get("new_findings"):
+        asked = gold_findings(row) if gold else row.get("new_findings", [])
+        if asked:
             theirs = {f["evidence"]: f["verdict"] for f in shown["findings"] if f.get("verdict")} if shown else None
-            save_finding_labels(corpus, record, ask_findings(row["new_findings"], theirs), hidden=hidden)
+            save_finding_labels(corpus, record, ask_findings(asked, theirs), hidden=hidden)
         later = second.get("level") if second else None  # the second model's level, when the screen showed it
-        decide(corpus, record, page_label, hidden=hidden, level=level, proposed=proposed, second=later)
+        decide(
+            corpus,
+            record,
+            page_label,
+            hidden=hidden,
+            level=level,
+            proposed=proposed,
+            second=later,
+            gold=record.split_pin if gold else None,
+        )
         update = {"label": page_label, "label_source": "human", "confidence": 1.0, "level": level}
         corpus.update([record.model_copy(update=update | {"level_source": "human"})])
         tally[f"level {level}"] += 1
@@ -932,6 +1094,7 @@ def main() -> None:
         "--review", dest="mode", action="store_const", const="review", default="queue", help="the LLM's review queue"
     )
     lab.add_argument("--test-set", dest="mode", action="store_const", const="test", help="the human-only test set")
+    lab.add_argument("--gold", dest="mode", action="store_const", const="gold", help="the human gold set, blind")
     sub.add_parser("summary", help="print the set's numbers")
     args = parser.parse_args()
     corpus = Corpus()

@@ -1,4 +1,4 @@
-.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list remove-source balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test llm-label
+.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list remove-source balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check deep-review deep-label-test deep-label-gold llm-label
 .DEFAULT_GOAL := help
 
 TEST_DB_CONTAINER = unfret-test-postgres
@@ -103,6 +103,9 @@ deep-review:  ## Check the LLM labeller's labels: its unsure pages, then a rando
 
 deep-label-test:  ## Label the human-only test set the LLM labeller never labels (BATCH=50)
 	uv run python -m evals.candidates label --test-set --batch $(or $(BATCH),50)
+
+deep-label-gold:  ## Label the human gold set blind: the page and its findings only, overall level 0-4 and each finding (BATCH=50)
+	uv run python -m evals.candidates label --gold --batch $(or $(BATCH),50)
 
 llm-label:  ## LLM-label the deep-label queue with overall levels after validating on the human labels (LLM_LABEL_ARGS="label --model glm-5.3 --pages 600 --relevel", or "second-opinion --model glm-5.3 --reasoning medium --budget-eur 52", or "agreed --ids F --name N --model M1 --model M2")
 	uv run python -m evals.llm_label $(or $(LLM_LABEL_ARGS),validate --model glm-5.3)

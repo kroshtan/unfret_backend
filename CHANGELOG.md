@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Evaluation tooling: a human gold set, labelled blind
+
+* Pages can be pinned to a gold set (`split_pin` `gold-cal` or `gold-lock`, kept by `make split` even before they have
+  a label): a calibration part and a lockbox, for checking an AI labeller against a person.
+* `make deep-label-gold` serves them always blind: the page's URL, whether the copy is live or archived, title, price,
+  seller, brand, every finding of its recorded check with its evidence, and a 2,000-character excerpt. No page id,
+  source, earlier label, score, band, LLM answer or reason for the pick. The keys are the overall level 0-4 and
+  correct / wrong per finding; `o` opens the stored copy, `l` the live URL. Decisions are logged as blind, with the
+  gold split.
+* Gold pages are left out of training and evaluation (`Corpus.usable`), of the labelling, review and test queues, of
+  every LLM labeller command, and of the few-shot examples, validation and agreement reports (`evals.llm_label`,
+  `evals.levels`).
+
 ### Scorer training: no single source list steers the fit, and no "is it Shopify" feature
 
 * `evals.train` weighs each origin dataset at most `--source-cap` pages (default 300, `0` for equal weights): a list

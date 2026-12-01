@@ -42,7 +42,14 @@ def is_llm(source: str | None) -> bool:
     return source is not None and (source == "llm" or source.startswith(LLM_SOURCE))
 
 
-Split = Literal["train", "test"]
+Split = Literal["train", "test", "gold-cal", "gold-lock"]
+# The human gold set (Floris labels it blind, ``make deep-label-gold``): a calibration part that may be looked at and
+# tuned on, and a lockbox looked at once per prompt version. Gold pages are pinned there (``split_pin``) and are never
+# training data, few-shot examples or tuning input: :meth:`Corpus.usable` leaves them out, as do the LLM labeller's
+# and the labelling queue's page lists. Only the gold tooling reads them (``labels()``, :func:`is_gold`).
+GOLD_CAL = "gold-cal"
+GOLD_LOCK = "gold-lock"
+GOLD_SPLITS: frozenset[str] = frozenset({GOLD_CAL, GOLD_LOCK})
 UNRELIABLE: frozenset[str] = frozenset({"junk", "scam"})
 # Page classes. ``product`` is every product page (``aggregate_listing``, ``storefront``, or no page type recorded):
 # the shipped scorers, product metrics and the product split only ever see those. The new classes each have their
@@ -81,7 +88,8 @@ class LabelRecord(BaseModel):
     split_pin: Split | None = Field(
         default=None,
         description="A split its source fixed, which ``make split`` keeps: a held-out test set (entries a list "
-        "added after its first snapshot, a sample kept out of training) or a snapshot kept for training.",
+        "added after its first snapshot, a sample kept out of training), a snapshot kept for training, or the "
+        "human gold set (``gold-cal`` / ``gold-lock``, kept even on a page without a label yet).",
     )
     confidence: float = 0.0
     platform: str = Field(default="", description="Marketplace name, or empty for a brand's own shop.")
@@ -100,7 +108,9 @@ class LabelRecord(BaseModel):
     llm_confidence: float = 0.0
     llm_reason: str = ""
     # Training support for the feature scorer.
-    split: Split | None = Field(default=None, description="Fixed, seeded train/test split; None while unlabelled.")
+    split: Split | None = Field(
+        default=None, description="Fixed, seeded train/test split (or the gold set's pin); None while unlabelled."
+    )
     rule_features: list[str] = Field(
         default_factory=list, description="Features a labelling rule used; exclude or check them when training."
     )
@@ -178,6 +188,11 @@ def page_class(record: LabelRecord) -> str:
     :return: The class name.
     """
     return record.page_type if record.page_type in NEW_CLASSES else PRODUCT_CLASS
+
+
+def is_gold(record: LabelRecord) -> bool:
+    """Whether a page is in the human gold set (pinned to ``gold-cal`` or ``gold-lock``): never trained or tuned on."""
+    return record.split_pin in GOLD_SPLITS or record.split in GOLD_SPLITS
 
 
 def is_product(record: LabelRecord) -> bool:
@@ -272,14 +287,20 @@ class Corpus:
 
     def usable(self) -> dict[str, LabelRecord]:
         """
-        The label records training and evaluation may use: :meth:`labels` without the excluded sources.
+        The records training and evaluation may use: :meth:`labels` without the excluded sources and the gold set.
 
-        Read-modify-write code must keep using :meth:`labels`, or it would drop the excluded records from the file.
+        The gold set (:func:`is_gold`) is measured only by its own tooling, so no scorer, classifier or report trains,
+        tunes or looks at it by accident. Read-modify-write code must keep using :meth:`labels`, or it would drop the
+        excluded records from the file.
 
         :return: The records, keyed by id.
         """
         excluded = self.excluded_sources()
-        return {k: r for k, r in self.labels().items() if r.origin_dataset not in excluded}
+        return {k: r for k, r in self.labels().items() if r.origin_dataset not in excluded and not is_gold(r)}
+
+    def gold_ids(self) -> set[str]:
+        """The pages of the human gold set (:func:`is_gold`), which LLM labellers, examples and queues leave out."""
+        return {k for k, r in self.labels().items() if is_gold(r)}
 
     def write_labels(self, records: Iterable[LabelRecord]) -> None:
         """Replace ``labels.jsonl`` with ``records``, sorted by id."""

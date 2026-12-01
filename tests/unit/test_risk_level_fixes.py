@@ -136,7 +136,7 @@ def test_looks_fine_stays_no_concern_without_a_finding_seen() -> None:
     assert told.level == levels.NONE
     assert frozenset(shopper.ABSENCE_REASONS) == levels.ABSENCES
     lifted = levels.from_band("reliable", ["invalid_vat", "countdown"])
-    assert lifted.level == 3 and lifted.because[0].type == "invalid_vat"  # translated as "Worth a look"
+    assert lifted.level == 4 and lifted.because[0].type == "invalid_vat"  # the level its finding points at
 
 
 # ── 4: recourse needs evidence the method is offered ─────────────────────────────────────────────────────────
@@ -246,15 +246,15 @@ async def test_a_content_timeout_is_degraded_never_lowers_the_level_and_is_not_k
     out = await graph._isolated(ContentSkill())(st, None)
     assert out["features"] == {f"content.{UNAVAILABLE}": 1.0}
 
-    # What the other checks found: a dropshipping app in the page source (level 2).
-    features = CLEAN | out["features"] | {"html_source_signals.dropship_app": 1.0}
+    # What the other checks found: wholesale-site traces in the page source (level 2, strong).
+    features = CLEAN | out["features"] | {"html_source_signals.supplier_trace": 1.0}
     assessment = scoring.score(features, [], scoring.Model.from_dict(json.loads(scoring.MODEL_PATH.read_text())))
     assert assessment is not None and assessment.degraded and assessment.confidence <= 0.3
     verdict = looks_fine(features, [], facts)
     assert verdict["incomplete"]["steps"] == ["content"]
     assert verdict["risk"]["level"] == 2  # what is known, not "no concern"
     whole = verdict | {"band": "reliable"}
-    assert levels.from_band("reliable", ["dropshipping_tools"]).level == levels.NONE  # a full check would say 0
+    assert levels.from_band("reliable", ["supplier_links"]).level == levels.NONE  # a full check would say 0
 
     result = {"score": 90, "assessment": {"degraded": True}, "verdict": verdict}
     assert result_cache.ttl_for(result) == result_cache.DEGRADED_TTL_S < result_cache.RESULT_TTL_S / 10
@@ -262,7 +262,7 @@ async def test_a_content_timeout_is_degraded_never_lowers_the_level_and_is_not_k
 
     # The judge runs (the scorer is unsure), but never sets a lower level than the findings that came in.
     async def says_fine(**kwargs: Any) -> tuple[levels.Risk, level_judge.JudgeAnswer, dict[str, int]]:
-        answer = level_judge.JudgeAnswer(level=0, confidence=0.7)
+        answer = level_judge.JudgeAnswer(used=[], level=0, confidence=0.7)
         return level_judge.to_risk(answer, kwargs["reasons"], []), answer, {}
 
     monkeypatch.setattr(level_judge, "judge", says_fine)

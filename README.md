@@ -120,7 +120,8 @@ an optional contributor key made on the device earns reputation, points and an o
 page goes into a review queue, worth most first (how far the reporter says the score is off, pages and
 shops the labelled data lacks, confirmations); a full queue (`UNFRET_REPORT_QUEUE_CAP`, 1000) gives up its least
 valuable item for a better one. Each queued report gets one second opinion from a stronger model than the
-analysis's own (`UNFRET_REPORT_SECOND_OPINION_MODEL`, at most `UNFRET_REPORT_SECOND_OPINIONS_PER_DAY` calls a day): a
+analysis's own (`UNFRET_REPORT_SECOND_OPINION_MODEL`, at most `UNFRET_REPORT_SECOND_OPINIONS_PER_DAY` calls a day,
+none while the free pool is used up; at most `UNFRET_REPORTS_PER_NETWORK_PER_DAY` reports per visitor network a day): a
 proposed label, a confidence and a reason. `make reports` shows the queue with the proposals, confirms the
 confident ones in bulk after a preview and goes through the rest one by one; each decision is written to the corpus
 as a human label and becomes a training sample (a report pays nothing). A proposal nobody confirmed is never a label. Reports of the test shop never enter

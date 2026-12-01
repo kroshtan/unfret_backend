@@ -162,6 +162,21 @@ async def test_a_free_check_over_its_limit_is_refused_without_a_fetch(
     assert len(shop["calls"]) == 1
 
 
+async def test_an_unreadable_page_gives_the_networks_deep_check_back(
+    client: httpx.AsyncClient, graph: FakeGraph, shop: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(analyze, "_free_deep_rate", analyze.RateLimit(1, window_s=3600))
+    shop["error"] = status_error(403)
+    unreadable = await client.post("/v1/analyze", json={"url": URL, "proof_of_work": await solved(client)})
+    assert unreadable.status_code == 422 and "No check was used." in unreadable.json()["detail"]
+
+    shop["error"] = None
+    response = await client.post("/v1/analyze", json={"url": URL, "proof_of_work": await solved(client)})
+
+    assert response.status_code == 200, response.text
+    assert len(graph.calls) == 1
+
+
 async def test_fetches_are_rate_limited_per_account(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, wallet: Wallet, shop: dict[str, Any]
 ) -> None:

@@ -109,3 +109,32 @@ def test_product_links_prefer_product_hints() -> None:
     links = url_list.product_links(html, "https://shop.example/")
     assert links[0] == "https://shop.example/products/blue-mug"
     assert "https://shop.example/about" not in links
+
+
+def test_malformed_links_are_skipped() -> None:
+    html = '<a href="http://[broken/x">a</a><a href="/products/blue-mug">b</a>'
+    assert url_list.product_links(html, "https://shop.example/") == ["https://shop.example/products/blue-mug"]
+
+
+def test_bare_domains_are_fetched_in_lower_case() -> None:
+    assert url_list.start_urls("Shop-Example.COM") == ["https://shop-example.com/", "http://shop-example.com/"]
+    assert url_list.start_urls("Example.com/Path") == ["https://example.com/Path/", "http://example.com/Path/"]
+    assert url_list.start_urls("https://Example.com/A") == ["https://Example.com/A"]
+
+
+def test_email_entries_are_never_fetched() -> None:
+    assert url_list.is_email("someone@example.com")
+    assert url_list.start_urls("someone@example.com") == []
+    assert not url_list.is_email("example.com")
+    assert not url_list.is_email("https://user@example.com/")
+
+
+def test_pinned_entries_go_to_test(tmp_path: Path) -> None:
+    index = url_list.add_snapshot(tmp_path, "2026-11-30", "shop-a.example\nwww.shop-b.example\nshop-c.example\n")
+    index["hold_out"] = {"n": 1, "seed": 1, "entries": ["shop-a.example"], "pinned": ["https://shop-b.example/"]}
+    pins = url_list.pins(index, tmp_path)
+    assert {e: s for e, (_, s) in pins.items()} == {
+        "shop-a.example": "test",
+        "www.shop-b.example": "test",
+        "shop-c.example": "train",
+    }

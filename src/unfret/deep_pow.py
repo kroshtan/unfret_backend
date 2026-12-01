@@ -58,7 +58,7 @@ class DeepChallenges:
         """
         body, _, mac = challenge.rpartition(".")
         parts = body.split(".")
-        if len(parts) != 3 or not self.secret or not hmac.compare_digest(mac, self._mac(body)):
+        if len(parts) != 3 or not self.secret or not hmac.compare_digest(mac.encode(), self._mac(body).encode()):
             return False
         try:
             expires, bits = int(parts[0]), int(parts[2])

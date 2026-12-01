@@ -511,3 +511,26 @@ async def test_the_pause_says_until_midnight(client: httpx.AsyncClient, pool: as
     )
     assert off.json()["metadata"]["scope"] == "day" and "donate_url" not in off.json()["metadata"]
     assert (await client.get("/v1/pricing")).json()["free"]["back_at"] == "00:00 UTC"
+
+
+async def test_a_wallets_session_does_not_stand_in_for_the_work(
+    client: httpx.AsyncClient, graph: FakeGraph, session_wallet_headers: Any
+) -> None:
+    # Anyone can sign in with a new wallet: only an older client's pass skips the proof of work.
+    _, headers = session_wallet_headers()
+    refused = await client.post("/v1/analyze", json=PAGE, headers=headers)
+    assert (refused.status_code, refused.json()["error_code"]) == (428, "PROOF_OF_WORK_REQUIRED")
+    assert (await free_deep(client, headers=headers)).status_code == 200
+    assert len(graph.calls) == 1
+
+
+async def test_quick_checks_count_per_network_whatever_the_account(
+    client: httpx.AsyncClient, quick: FakeGraph, session_wallet_headers: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(analyze, "_quick_rate", analyze.RateLimit(2))
+    codes = []
+    for n in range(3):  # a new wallet each time
+        _, headers = session_wallet_headers()
+        body = {**PAGE, "url": f"https://shop.test/{n}", "tier": "quick"}
+        codes.append((await client.post("/v1/analyze", json=body, headers=headers)).status_code)
+    assert codes == [200, 200, 429]

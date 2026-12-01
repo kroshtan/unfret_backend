@@ -51,7 +51,7 @@ def test_the_explanation_names_what_the_level_rests_on_or_says_nothing() -> None
 
 
 def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
-    raised = levels.from_band("careful", ["generic_brand", "irreversible_payment_only"])
+    raised = levels.from_band("careful", ["generic_product", "irreversible_payment_only"])
     assert raised.level == 3 and raised.modifier and raised.modifier.direction == "raised"
     assert raised.explanation.endswith("Raised: Only payments you can't get back.")
     lowered = levels.from_band("careful", ["claim_contradicted"], positive_types=["protected_payment"])
@@ -61,8 +61,15 @@ def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
     assert kept.level == 4 and kept.modifier is None
 
 
-def test_the_translation_is_as_mild_as_the_band() -> None:
-    assert levels.from_band("concerns", ["new_domain"]).level == 3  # "Worth a look" is never level 4
+def test_the_translation_follows_the_findings_it_names() -> None:
+    # never "Level 3 because: Safety Gate alert"
+    worth_a_look = levels.from_band("concerns", ["safety_gate_alert"])
+    assert worth_a_look.level == 4
+    assert worth_a_look.explanation == "Level 4 because: on the EU list of dangerous products."
+    # A brand-new shop alone is a weak finding: the level doesn't rest on it (shown, not in "because")
+    new = levels.from_band("concerns", ["new_domain"])
+    assert new.level == 1 and new.because == [] and new.explanation == ""
+    assert levels.from_band("concerns", ["new_domain"], sure=True).level == 4  # the scorer is sure the page is bad
     assert levels.from_band("junk_or_scam", ["countdown"]).level == 4  # the scorer is sure
     assert levels.from_band("careful", []).level == 1  # only small signs
     assert levels.from_band("careful", ["data_inconsistency"]).level == 1  # a note is never the reason
@@ -105,7 +112,7 @@ def test_every_finding_behind_the_level_says_where_its_evidence_comes_from() -> 
         label="Think twice",
         headline="x",
         reasons=[Reason(type="timer_resets", title="Fake countdown", detail="d", severity="high", source="The page")],
-        risk=levels.from_band("careful", ["timer_resets", "new_domain"]),
+        risk=levels.from_band("careful", ["timer_resets", "new_domain", "invalid_vat"]),
     )
     card._because_sources(verdict, {})
     assert verdict.risk is not None

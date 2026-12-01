@@ -8,6 +8,7 @@ corpus sizes of a few thousand pages and keeps the files diff-friendly in the co
 import fcntl
 import hashlib
 import json
+import os
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -19,8 +20,11 @@ from pydantic import AfterValidator, BaseModel, Field
 from evals.config import eval_settings
 
 Label = Literal["legit", "junk", "scam"]
-SOURCES: frozenset[str] = frozenset({"dataset", "rule", "llm", "agreed", "human"})
+SOURCES: frozenset[str] = frozenset({"dataset", "rule", "llm", "agreed", "human", "llm-agreed"})
 LLM_SOURCE = "llm:"  # an LLM labeller's labels: ``llm:<model>:<prompt version>`` (evals.llm_label)
+# Two LLM labellers agreed on a page no person labelled (``evals.llm_label agreed``): a label for the binary scorer
+# (``evals.train --no-llm-agreed`` leaves them out), but its level stays a proposal for the level classifier.
+LLM_AGREED = "llm-agreed"
 
 
 def _label_source(value: str) -> str:
@@ -121,8 +125,16 @@ def legacy_label(level: int) -> Label:
 
 
 def proposal(record: LabelRecord) -> bool:
-    """Whether a page's level is an LLM labeller's proposal no person has confirmed yet (``make deep-label``)."""
-    return record.level is not None and is_llm(record.level_source) and record.label_source != "human"
+    """
+    Whether a page's level is an LLM labeller's proposal no person has confirmed yet (``make deep-label``).
+
+    Two labellers agreeing (:data:`LLM_AGREED`) is still no person: its level is a proposal too.
+    """
+    return (
+        record.level is not None
+        and (is_llm(record.level_source) or record.level_source == LLM_AGREED)
+        and record.label_source != "human"
+    )
 
 
 def confirmed_level(record: LabelRecord) -> int | None:
@@ -141,16 +153,16 @@ def level_bounds(record: LabelRecord) -> tuple[int, int] | None:
     """
     What a record's labels say about its level: exact for a level label, a range for an old one.
 
-    An unconfirmed LLM level proposal (:func:`proposal`) says nothing yet, nor does the legacy label derived from it:
-    both wait for a person in ``make deep-label``.
+    An unconfirmed LLM level proposal (:func:`proposal`) says nothing beyond the page's source bound
+    (``level_bound``, if any), nor does the legacy label derived from it: both wait for a person in
+    ``make deep-label``. A page with only a source's bound (``level_bound``, no level and no legacy label) gives that
+    bound.
 
     :param record: The record.
-    A page with only a source's bound (``level_bound``, no level and no legacy label) gives that bound.
-
-    :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed.
+    :return: ``(lowest, highest)``, or ``None`` when unlabelled or only proposed (without a bound).
     """
     if proposal(record):
-        return None
+        return record.level_bound
     if record.level is not None:
         return record.level, record.level
     if record.label is not None:
@@ -177,6 +189,10 @@ def _unset_optional(record: LabelRecord) -> set[str] | None:
     exclude = {"level", "level_source"} if record.level is None and record.level_source is None else set()
     exclude |= {name for name in ("level_bound", "split_pin") if getattr(record, name) is None}
     return exclude or None
+
+
+EXCLUDED_SOURCES = "excluded_sources.json"
+EXCLUDE_ENV = "UNFRET_EXCLUDE_SOURCES"
 
 
 class QueueItem(BaseModel):
@@ -238,6 +254,32 @@ class Corpus:
             return {}
         records = (LabelRecord.model_validate_json(line) for line in self.labels_path.read_text().splitlines())
         return {r.id: r for r in records}
+
+    def excluded_sources(self) -> dict[str, str]:
+        """
+        Sources (``origin_dataset``) that training and evaluation must leave out, and why.
+
+        Listed in the corpus's ``excluded_sources.json`` (``{origin_dataset: reason}``, e.g. a source whose terms
+        are not settled yet), plus any named in ``UNFRET_EXCLUDE_SOURCES`` (comma-separated) for one run. The pages
+        and labels stay in the corpus: only :meth:`usable` leaves them out.
+
+        :return: ``{origin_dataset: reason}``.
+        """
+        path = self.root / EXCLUDED_SOURCES
+        listed: dict[str, str] = json.loads(path.read_text()) if path.exists() else {}
+        extra = (name.strip() for name in os.environ.get(EXCLUDE_ENV, "").split(","))
+        return {**listed, **{name: f"{EXCLUDE_ENV}" for name in extra if name and name not in listed}}
+
+    def usable(self) -> dict[str, LabelRecord]:
+        """
+        The label records training and evaluation may use: :meth:`labels` without the excluded sources.
+
+        Read-modify-write code must keep using :meth:`labels`, or it would drop the excluded records from the file.
+
+        :return: The records, keyed by id.
+        """
+        excluded = self.excluded_sources()
+        return {k: r for k, r in self.labels().items() if r.origin_dataset not in excluded}
 
     def write_labels(self, records: Iterable[LabelRecord]) -> None:
         """Replace ``labels.jsonl`` with ``records``, sorted by id."""

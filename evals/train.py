@@ -14,6 +14,10 @@ measure too:
 - **C**: B without the feature columns that mirror the rule features, an estimate of how much the score leans on
   re-learning the rules.
 
+``--no-llm-agreed`` leaves out the labels two LLM labellers agreed on (``label_source`` ``llm-agreed``,
+:mod:`evals.llm_label` ``agreed``); they train by default (Floris, 2026-11-30: the legit examples the trust-mark
+lists lack). Such pages are pinned to train, so the test set never holds one.
+
 ``--quick`` trains on the quick tier's skills only (a server runs it with ``UNFRET_MODEL_QUICK_PATH``): the full
 model uses features the quick tier doesn't compute (e.g. network lookups).
 
@@ -53,7 +57,7 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from evals import release
-from evals.corpus import Corpus, LabelRecord, dump_json, is_product
+from evals.corpus import LLM_AGREED, Corpus, LabelRecord, dump_json, is_product
 from evals.metrics import Outcome, binary_metrics, roc_auc, score_distributions
 from unfret.graph import SKILLS
 from unfret.scoring import (
@@ -650,6 +654,10 @@ def to_markdown(report: dict[str, Any]) -> str:
     :return: Markdown.
     """
     lines = [f"# Unfret scorer {report['stamp']}", "", f"Features: `{report['features_file']}`", ""]
+    if report.get("excluded_sources"):
+        lines += [f"Sources left out: {', '.join(f'`{s}`' for s in report['excluded_sources'])}", ""]
+    if "llm_agreed_labels" in report:
+        lines += [f"Labels two LLM labellers agreed on (llm-agreed): {report['llm_agreed_labels']}", ""]
     lines += [
         "| model | AUC | AUC marketplace | AUC storefront | F1 <30 | F1 <40 | F1 <50 | Brier |",
         "|---" * 8 + "|",
@@ -703,6 +711,13 @@ def main() -> None:
     parser.add_argument(
         "--needs-reason", action="store_true", help="the shopper's 'Worth a look' needs a reason with this scorer"
     )
+    parser.add_argument(
+        "--llm-agreed",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="train on the labels two LLM labellers agreed on (label_source llm-agreed); --no-llm-agreed leaves "
+        "them out",
+    )
     args = parser.parse_args()
 
     corpus = Corpus()
@@ -713,7 +728,10 @@ def main() -> None:
         for record_id, row in load_features(extra).items():
             if record_id in features:
                 features[record_id] = {**features[record_id], **row}
-    labelled = [r for r in corpus.labels().values() if is_product(r) and r.label and r.split in {"train", "test"}]
+    labelled = [r for r in corpus.usable().values() if is_product(r) and r.label and r.split in {"train", "test"}]
+    llm_agreed = sum(r.label_source == LLM_AGREED for r in labelled)
+    if not args.llm_agreed:
+        labelled = [r for r in labelled if r.label_source != LLM_AGREED]
     names = feature_names()
     if args.quick:
         names = [n for n in names if n.split(".", 1)[0] in QUICK_SKILLS]
@@ -731,7 +749,13 @@ def main() -> None:
         ),
     }
     test_records = [r for r in labelled if r.split == "test"]
-    report: dict[str, Any] = {"stamp": stamp, "features_file": path.name, "variants": {}}
+    report: dict[str, Any] = {
+        "stamp": stamp,
+        "features_file": path.name,
+        "excluded_sources": sorted(corpus.excluded_sources()),
+        "llm_agreed_labels": llm_agreed if args.llm_agreed else f"left out ({llm_agreed})",
+        "variants": {},
+    }
     models: dict[str, Model] = {}
     for key, (description, cols, keep) in variants.items():
         train = build([r for r in labelled if r.split == "train" and keep(r)], features, cols)

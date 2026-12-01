@@ -283,7 +283,7 @@ def main() -> None:
 
     labelled = [
         r
-        for r in corpus.labels().values()
+        for r in corpus.usable().values()
         if r.label
         and args.split in {"all", r.split}
         and page_class(r) in args.classes

@@ -14,6 +14,110 @@
   (or its brand field) really writes is dropped to 0.
 * A prompt change: recorded content answers for the old prompt no longer replay; the next retrain re-records them.
 
+### Abuse limits and small fixes: wallet sessions, reports, unreadable links
+
+* A wallet's session no longer stands in for a free deep check's proof of work: anyone can sign in with a new wallet.
+  Only an older store client's pass (`ufk_…`) still does, a few an hour. Quick checks and server-side fetches now
+  count against the visitor's network as well as the account, so new sessions don't buy more of them.
+* "Wrong result?" reports (`POST /v1/labels` and `POST /v1/reports`) are limited per visitor network a day
+  (`UNFRET_REPORTS_PER_NETWORK_PER_DAY`, default 30; in memory, salted hashes, nothing stored), so one network can't
+  use up the day's anonymous reports or second opinions. Second opinions wait while the free pool is used up for the
+  day, like over their daily cap.
+* A link that can't be read gives the network its free deep check back, as the 422 ("No check was used.") says.
+* A forged token or challenge with a non-ASCII signature is refused instead of answered with a 500.
+* The fact cache keeps a fact's expiry to the hour, not the second.
+
+### Detectors that don't know a page's language read "not found" as missing
+
+* On a page in a language a detector's word patterns don't cover (Czech, Danish, Polish, Swedish, Portuguese; for
+  some detectors also Spanish and Italian), its "not found" is now reported as missing
+  (`<skill>.<feature>.not_applicable`, scored at the training mean) instead of "absent": no imprint, no withdrawal
+  right, no protected or irreversible payment method, no low-stock claim, no fees, no long delivery, no return
+  wording, no instruction aimed at an AI. Before, every Czech shop read as having no imprint and no protected payment,
+  which taught the scorer "Czech means scam". A hit still counts, and the matching absence finding ("No company
+  identity found") isn't shown. The languages each feature's patterns know are in `unfret.language.PATTERN_LANGUAGES`;
+  the page's language comes from the stop-word count the domain history used (moved to `unfret.language`). A page
+  whose language doesn't clearly lead is read as before.
+
+### Evals: AI-only labels where two LLM labellers agree (`llm-agreed`)
+
+* `evals.llm_label agreed --ids FILE --name N --model M1 --model M2` labels a list of pages no person labelled (such
+  as a trust-mark list's pages, which carry only a level bound) with two models and the same level prompt, and keeps
+  the label only where both give the same legacy label (legit vs junk) and levels at most one apart. A level outside
+  the page's bound (a 4 on a "likely to arrive" page) flags the page for a person and labels nothing. Both answers and
+  the outcome go to `llm_agreed.jsonl` in the corpus.
+* The new label source `llm-agreed` is apart from human labels: the binary scorer trains on it by default (Floris,
+  2026-11-30, for legit examples outside the scam-heavy sources), `evals.train --no-llm-agreed` leaves it out, and the
+  level classifier treats its level as an unconfirmed proposal (the page keeps its bound).
+
+## [0.16.2](https://github.com/kroshtan/unfret_backend/compare/0.16.1...0.16.2) (2026-11-30)
+
+### Findings' strength behind a setting (off in production)
+
+* `UNFRET_FINDING_STRENGTH` (`settings.finding_strength`, default on) switches the strong and weak findings below.
+  Off, everything is as before them: every finding bears out its level (a brand-new web shop alone is level 4 again),
+  combining needs no strong finding, the level judge gets its earlier prompt (`level-judge-v3`, no strengths; both
+  versions stay in `level_judge.PROMPTS`, `level_judge.prompt_version()` picks one) and gate, and the card marks
+  every finding's area. Production sets it off (`config/deploy.production.yml`) until the retrain settles the
+  fallback for a level with no supported finding, which moved many scam pages on the corpus to level 1; dev keeps it on.
+
+### Phones get the right way in: Google Play on Android, the link checker on iPhone
+
+* On Android the home page's main button is **Get it on Google Play** (the app's listing,
+  `play_store_url`), with "No Google Play? Download the app from Unfret" (`/android#download`, the APK) one line
+  below, and in Firefox for Android the Firefox add-on there too. It used to offer "Add to Chrome", which Chrome on
+  Android can't install.
+* On an iPhone or iPad (an iPad asking for desktop pages as a Mac included) there's no app and no add-on: the link
+  checker is the only button, with a line to the extension for a computer.
+* Computers are unchanged: Chrome's store for Chrome, Edge, Brave and Opera, Firefox Add-ons for Firefox, the link
+  checker first in a narrow window.
+* Detected in the browser only (`install-button.js`): User-Agent Client Hints' low-entropy platform and mobile flag
+  where the browser has them (so Chrome on Android asking for desktop pages still counts as Android), the
+  User-Agent otherwise. Nothing is asked for or sent. Without JavaScript the page lists every way: Chrome, Firefox,
+  Google Play and the APK.
+* /extension's phone section names the Android app too (Google Play, or the APK). The Play app's own pages
+  (`?app=play`) don't have this part at all.
+
+### Corpus tooling: leave a source out of training, or remove it completely
+
+* A corpus can list sources (`origin_dataset`) that training and evaluation leave out, with the reason, in
+  `excluded_sources.json`, or name them for one run in `UNFRET_EXCLUDE_SOURCES` (comma-separated).
+  `Corpus.usable()` is the records without them; `make train`, `make levels`, `make eval`, `make accuracy`,
+  `make golden`, the markets and US-market reports read it. The scorer report names the sources left out.
+* `make remove-source ARGS="--dataset D [--list N] [--dry-run]"` removes a source completely: its pages, label
+  records, every per-page row in the corpus's JSONL files (queues, decisions, finding labels, features, eval
+  outcomes), its pins and its URL lists' folders and reports. Retrain afterwards.
+* `make url-list ... collect --pin-test FILE` pins named entries to test besides the seeded sample (recorded as
+  `hold_out.pinned`).
+
+### Strong and weak findings: weak signals don't set a severe level alone
+
+* Every finding type has a strength as well as a level (`levels.FINDING_LEVELS`, with the reasons for each choice in
+  the table's comments): `strong` when it alone makes its kind of problem likely, `weak` when honest shops and
+  sellers often have it too (a brand-new domain, a short registration, missing shop details, a new account without
+  ratings). On dev, shops that deliver but with issues (about level 2) got level 4 because their worst finding was
+  "Brand-new web shop".
+* A weak finding supports its level only next to a strong finding of the same or a higher level, or when the scorer is
+  sure the page is bad (`levels.scorer_sure`: calibrated risk at least 0.5 with the level judge's own confidence cut,
+  `level_judge_below_confidence`). Otherwise the level comes from the findings that are supported; the weak one is
+  still shown as a reason, without being named in the level's explanation or marking its area "!".
+* Combining (levels 1, 2 and 3 together count as 4) uses only supported findings and needs a strong one.
+* The level judge sees each finding's strength and is told that weak signals alone don't set a level (prompt
+  `level-judge-v4`); `levels.supported` holds it to that, and its gate no longer runs it for a weak finding alone.
+
+### Risk levels agree with the findings they name
+
+* The level judge names the findings its level rests on before the level (`used` is required and comes first in its
+  answer; prompt `level-judge-v3`). With `used` optional the model left it out and answered a bare number between
+  the scorer's "fine" and the findings' level: on dev, brand-new web shops the scorer liked got "May not work as
+  described" or "May cost more than it's worth" with no finding behind it, and an empty explanation.
+* The judge's level is the one its findings support (`levels.supported`: the worst finding it names, one step up for
+  problems that combine or payment you can't get back, one step down for recourse, never from level 4). A lower
+  level for a finding it keeps is moved up to that finding's level; a level above 0 that rests on no listed finding
+  is no answer, and the band's level (with its reasons) stays.
+* The band translation no longer caps "Worth a look" at level 3 below a level-4 finding it names ("Level 3 because:
+  brand-new web shop"): the level is the finding's, and the level judge decides whether that finding matters.
+
 ### The result card: marks that agree with the level, named reasons, no "Deep checks are free." in the result
 
 * "What we checked" marks an area "!" only for what the risk level counts (`card.concerns_as_counted`, after the
@@ -43,6 +147,8 @@
 * `evals.hidden_text`: deterministic detection of hidden text (hidden attribute, aria-hidden, inline or simple
   `<style>` hiding, screen-reader classes, same colour as the background) that instructs AI tools, in English and
   Dutch; every page the URL-list import stores is scanned.
+* `make url-list`: an e-mail address on a list is kept in its snapshot but never fetched (status `not-a-site`); a
+  bare domain listed with capitals is fetched in lower case.
 * `make thuiswinkel-list`: the Thuiswinkel Waarborg member list as a dated URL list (stored in the corpus only).
 
 ## [0.16.1](https://github.com/kroshtan/unfret_backend/compare/0.16.0...0.16.1) (2026-11-30)

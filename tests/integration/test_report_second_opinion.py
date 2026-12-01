@@ -11,6 +11,7 @@ from pydantic import SecretStr
 
 from tests.integration.conftest import FakeGraph
 from tests.integration.test_reports import Wallet, check, page, report
+from unfret import spend
 from unfret.config import settings
 from unfret.reports import second_opinion
 from unfret.reports.second_opinion import Opinion
@@ -237,3 +238,18 @@ async def test_the_test_shop_is_never_queued_nor_asked_about(
     assert await pool.fetchval("SELECT COUNT(*) FROM reports") == 0
     assert model.prompts == []
     assert json.dumps(await queue(client)).count("test-shop") == 0
+
+
+async def test_second_opinions_wait_while_the_free_pool_is_used_up(
+    client: httpx.AsyncClient, pool: asyncpg.Pool, model: FakeModel, wallet: Wallet
+) -> None:
+    await pool.execute(
+        "INSERT INTO free_pool (id, micro_eur, day_funds_micro_eur, credited_day) VALUES (1, 0, 0, $1) "
+        "ON CONFLICT (id) DO UPDATE SET micro_eur = 0, day_funds_micro_eur = 0, credited_day = $1",
+        spend.today(),
+    )
+    await queued(client, wallet)
+
+    assert (await queue(client))["second_opinions"] == {"waiting": 1}
+    assert model.prompts == []
+    assert await second_opinion.catch_up(pool, settings) == 0  # still paused today

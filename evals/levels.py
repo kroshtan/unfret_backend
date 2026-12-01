@@ -133,12 +133,12 @@ def train(corpus: Corpus, *, features_path: Any, min_level_labels: int, dry_run:
     :return: The report.
     :raises SystemExit: With too few level labels and not a dry run.
     """
-    labelled = [r for r in corpus.labels().values() if is_product(r) and level_bounds(r) is not None]
+    labelled = [r for r in corpus.usable().values() if is_product(r) and level_bounds(r) is not None]
     with_level = [r for r in labelled if confirmed_level(r) is not None]
     report: dict[str, Any] = {
         "level_labels": len(with_level),
         "levels": dict(Counter(str(confirmed_level(r)) for r in with_level)),
-        "unconfirmed_proposals": sum(1 for r in corpus.labels().values() if is_product(r) and proposal(r)),
+        "unconfirmed_proposals": sum(1 for r in corpus.usable().values() if is_product(r) and proposal(r)),
         "thresholds": {},
     }
     split = [r for r in labelled if r.split == "train"]
@@ -198,12 +198,16 @@ def page_inputs(corpus: Corpus, record: LabelRecord, row: dict[str, Any]) -> tup
         sorted(fired, key=levels.order_key),
         told_only=shopper.told_on_looks_fine(**page) if band == "reliable" else shopper.told_only(features),
         degraded=bool(scoring.unavailable_skills(features) & scoring.KEY_SKILLS),
+        sure=levels.scorer_sure(row.get("risk"), row.get("confidence")),
     )
     # Every reason that fired, as the engine gives the judge (unfret.level_judge.inputs_from_state).
     because = [levels.LevelReason(type=t, level=levels.level_of(t), title=levels.title_of(t)) for t in fired]
     inputs = {
         "page_text": text,
-        "reasons": [{"type": b.type, "title": b.title, "level": b.level, "detail": ""} for b in because],
+        "reasons": [
+            {"type": b.type, "title": b.title, "level": b.level, "strength": levels.strength_of(b.type), "detail": ""}
+            for b in because
+        ],
         "positives": [],
         "findings": [f.model_dump() for f in findings],
         "classifier": (
@@ -326,7 +330,7 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
         if pinned:
             cand.pin(corpus, pinned, "the level judge and the scorer disagree on the level")
     report = {
-        "prompt": level_judge.PROMPT_VERSION,
+        "prompt": level_judge.prompt_version(),
         "model": settings.claim_audit_model,
         "band": agreement(band_pairs),
         "judge": agreement(judge_pairs),

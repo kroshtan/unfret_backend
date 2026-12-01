@@ -8,7 +8,7 @@ import pytest
 from unfret import scoring
 from unfret.net import FetchedPage
 from unfret.reports import second_opinion
-from unfret.visitors import RateLimit
+from unfret.visitors import DailyLimit, RateLimit
 
 
 def unavailable(reason: str) -> NoReturn:
@@ -34,6 +34,12 @@ def page_fetcher(fetch: Callable[..., Awaitable[bytes]]) -> Callable[..., Awaita
         return FetchedPage(await fetch(url, **kwargs), url)
 
     return fetch_page
+
+
+@pytest.fixture(autouse=True)
+def finding_strength_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Findings' strength counts (the default), whatever UNFRET_FINDING_STRENGTH says here; tests of it off set it."""
+    monkeypatch.setattr(scoring.settings, "finding_strength", True)
 
 
 @pytest.fixture(autouse=True)
@@ -93,7 +99,7 @@ def restore_app_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def fresh_free_check_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Free deep checks are counted per visitor network and per older client's pass in memory: each test afresh."""
+    """Checks and reports are counted per visitor network and per account in memory: each test afresh."""
     from unfret.routes import analyze  # noqa: PLC0415 - keep the app out of import time for unrelated tests
 
     monkeypatch.setattr(
@@ -102,6 +108,11 @@ def fresh_free_check_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         analyze, "_legacy_pass_rate", RateLimit(analyze.settings.legacy_pass_free_deep_per_hour, window_s=3600)
     )
+    monkeypatch.setattr(analyze, "_quick_rate", RateLimit(analyze.settings.quick_checks_per_minute))
+    monkeypatch.setattr(analyze, "_fetch_rate", RateLimit(analyze.settings.analyze_fetch_per_minute))
+    from unfret.routes import labels  # noqa: PLC0415 - as above
+
+    monkeypatch.setattr(labels, "_reports_from", DailyLimit(labels.settings.reports_per_network_per_day, 1 << 62))
 
 
 @pytest.fixture

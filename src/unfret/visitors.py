@@ -95,6 +95,15 @@ class RateLimit:
         hits.append(now)
         return None
 
+    def release(self, ip: str) -> None:
+        """
+        Take back the newest counted request, for one that turned out to cost nothing.
+
+        :param ip: The client address (or any other key).
+        """
+        if hits := self._hits.get(visitor_key(ip)):
+            hits.pop()
+
 
 @dataclass
 class DailyLimit:

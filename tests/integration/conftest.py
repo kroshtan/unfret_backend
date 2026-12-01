@@ -141,10 +141,26 @@ def make_pass(pool: asyncpg.Pool) -> Callable[[], Awaitable[tuple[str, str]]]:
 
 
 @pytest.fixture
-def wallet() -> Callable[[int], Awaitable[tuple[str, dict[str, str]]]]:
-    """A wallet signed in with the B2B service (its session token): its address and auth headers."""
+def wallet(
+    make_pass: Callable[[], Awaitable[tuple[str, str]]],
+) -> Callable[[int], Awaitable[tuple[str, dict[str, str]]]]:
+    """
+    An older store client's credentials: a pass (it stands in for a deep check's proof of work), its account and
+    auth headers. A wallet's session no longer does (:func:`session_wallet_headers`).
+    """
 
     async def _create(_lamports: int = 0) -> tuple[str, dict[str, str]]:
+        token, account = await make_pass()
+        return account, {"Authorization": f"Bearer {token}"}
+
+    return _create
+
+
+@pytest.fixture
+def session_wallet_headers() -> Callable[[], tuple[str, dict[str, str]]]:
+    """A wallet signed in with the B2B service (its session token): its address and auth headers."""
+
+    def _create() -> tuple[str, dict[str, str]]:
         address = "W" + secrets.token_hex(16)
         return address, bearer(address)
 

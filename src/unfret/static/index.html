@@ -40,11 +40,13 @@
               <button type="button" class="link" data-example="/test-shop">Try the test shop</button></p>
           </form>
           <div class="buttons get-buttons">
-            <a class="button primary" data-get="main" href="{{store_url}}" rel="noopener">Add to Chrome</a>
+            <a class="button primary" data-get="main" data-store="chrome" href="{{store_url}}" rel="noopener">Add to
+              Chrome</a>
             <a class="button quiet" data-get="link" href="/check">Check a link instead</a>
           </div>
-          <p class="also" data-get="also">Also for <a href="{{firefox_url}}" rel="noopener">Firefox</a> and
-            <a href="/extension#phone">your phone</a>.</p>
+          <p class="also" data-get="also">Also for <a data-store="firefox" href="{{firefox_url}}"
+              rel="noopener">Firefox</a> and Android: <a data-store="play" href="{{play_url}}" rel="noopener">get it on
+              Google Play</a>, or <a href="/android#download">download the app</a> without Play.</p>
           <p class="also">Some big shops, bol.com and eBay among them, turn automatic checks away, so
             <a href="/check">checking a link</a> from them on this site doesn't work: the browser extension and the
             Android app still read them, in your own browser.</p>

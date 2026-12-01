@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     # most serious level a finding that fired points at is level_judge_disagreement_levels or more above the
     # classifier's level. A page without a scorer (peer-to-peer ads, service providers) counts as unsure.
     level_judge: bool = False
+    # Findings' strength (unfret.levels.FINDING_LEVELS, strength_on): a weak finding (a brand-new domain, no imprint)
+    # bears out its level only next to a strong one or a scorer sure the page is bad; combining to level 4 needs a
+    # strong finding; the level judge sees strengths (prompt level-judge-v4). Off: every finding bears out its level,
+    # the combining step, the judge's prompt (level-judge-v3) and gate, and the card's marks are as before strengths.
+    # Production keeps it off until the retrain settles the "no supported finding" fallback (config/deploy.*.yml).
+    finding_strength: bool = True
     level_judge_below_confidence: float = Field(default=0.5, ge=0, le=1)
     level_judge_disagreement_levels: int = Field(default=2, ge=1, le=4)
     level_judge_examples_path: str | None = None
@@ -279,6 +285,9 @@ class Settings(BaseSettings):
     report_second_opinion_model: str = "qwen3.5-397b-a17b"
     report_second_opinions_per_day: int = Field(default=200, ge=0)
     report_second_opinion_timeout_s: float = Field(default=120.0, gt=0)
+    # Reports ("Wrong result?", both endpoints) per visitor network a day (in memory, salted hashes, never stored), so
+    # one network can't use up the day's anonymous reports or second opinions on its own.
+    reports_per_network_per_day: int = Field(default=30, ge=0)
 
     # Shared results ("Share this result", POST /v1/shares). A result's share_token can be used for
     # share_token_ttl_s after the check; a shared result stays up share_days. At most shares_per_visitor_per_day per
@@ -345,7 +354,9 @@ class Settings(BaseSettings):
         ("Its sister shop: the same product under another brand, for less", "/test-shop/sister-shop"),
         ("A made-up shop with none of the tricks, to compare", "/test-shop/clean-shop"),
     ]
-    # Where the home page and /extension send people to install the extension.
+    # Where the home page and /extension send people to install the extension, and the Android app's Play listing
+    # (the package ID is the app's applicationId, net.unfret.android).
+    play_store_url: str = "https://play.google.com/store/apps/details?id=net.unfret.android"
     chrome_store_url: str = "https://chromewebstore.google.com/detail/unfret/giiengbpechhnphignbicmlcbklmcpjo"
     firefox_store_url: str = "https://addons.mozilla.org/en-US/firefox/addon/unfret/"
     log_json: bool = True  # one JSON object per line (False: human-readable, for local development)

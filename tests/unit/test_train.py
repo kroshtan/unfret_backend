@@ -17,10 +17,13 @@ from evals.train import (
     feature_names,
     fit,
     source_leakage,
+    source_weights,
 )
 
 
-def record(i: int, label: Label, split: Split, source: str = "synthetic", page_type: str = "") -> LabelRecord:
+def record(
+    i: int, label: Label, split: Split, source: str = "synthetic", page_type: str = "", *, origin: str = "test"
+) -> LabelRecord:
     return LabelRecord(
         id=f"p{i}",
         label=label,
@@ -29,7 +32,7 @@ def record(i: int, label: Label, split: Split, source: str = "synthetic", page_t
         platform="Amazon",
         page_type=page_type or ("aggregate_listing" if i % 2 else "storefront"),
         source=source,
-        origin_dataset="test",
+        origin_dataset=origin,
         origin_url="",
         origin_id=str(i),
         collected_at="2026",
@@ -44,6 +47,7 @@ def test_feature_names_cover_offline_skills_only() -> None:
     # Of the photo check, only its brand comparison, which a replay measures offline (evals.photo_brands).
     assert [n for n in names if n.startswith("reverse_image.")] == list(OFFLINE_FEATURES)
     assert {c for cols in RULE_MIRRORS.values() for c in cols} <= set(names)
+    assert "listing.is_shopify" not in names  # the shop software says how a source was collected, not what a shop is
 
 
 def test_fit_separates_a_learnable_signal_and_calibrates() -> None:
@@ -180,3 +184,37 @@ def test_source_leakage_spots_a_feature_that_names_the_source() -> None:
     # Knowing only the source says a lot (dataset is all scam, live all legit), the origin dataset the same here.
     assert report["grouping"]["source"] > 0.7
     assert set(report["grouping"]) == {"source", "origin_dataset"}
+
+
+def test_source_weights_cap_a_large_origin_dataset_and_leave_small_ones() -> None:
+    records = [record(i, "scam", "train", origin="big") for i in range(400)]
+    records += [record(400 + i, "legit", "train", origin="small") for i in range(50)]
+
+    assert source_weights(records, None) is None
+    weights = source_weights(records, 100)
+    assert weights is not None
+    assert weights[:400].sum() == pytest.approx(100)  # the big list weighs 100 pages in total
+    assert set(weights[400:].tolist()) == {1.0}
+
+
+def test_a_capped_source_no_longer_teaches_its_own_marker() -> None:
+    # One huge scam list whose pages all carry a platform marker, and a smaller mixed set where the marker says
+    # nothing: capping the huge list's weight shrinks what the fit learns from the marker.
+    rng = random.Random(3)
+    names = ["listing.is_shopify", "listing.discount_pct"]
+    records, features = [], {}
+    for i in range(1200):
+        big = i < 900
+        label: Label = "scam" if big or i % 2 else "legit"
+        records.append(record(i, label, "train", origin="big" if big else "mixed"))
+        unreliable = label == "scam"
+        features[f"p{i}"] = {
+            "listing.is_shopify": 1.0 if big else float(rng.random() < 0.5),
+            "listing.discount_pct": rng.uniform(0.3, 0.9) if unreliable else rng.uniform(0.0, 0.6),
+        }
+    train = build(records, features, names)
+
+    plain = fit(train, names, "v-plain")
+    capped = fit(train, names, "v-capped", sample_weight=source_weights(train.records, 150))
+
+    assert capped.coefficients[0] < plain.coefficients[0]

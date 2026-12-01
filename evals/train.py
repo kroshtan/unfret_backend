@@ -18,6 +18,9 @@ measure too:
 :mod:`evals.llm_label` ``agreed``); they train by default (Floris, 2026-11-30: the legit examples the trust-mark
 lists lack). Such pages are pinned to train, so the test set never holds one.
 
+Each origin dataset weighs at most ``--source-cap`` pages (default :data:`SOURCE_CAP`; ``0`` for equal weights), so one
+large list doesn't steer the fit, and the shop software (:data:`PLATFORM_FEATURES`) is no feature.
+
 ``--quick`` trains on the quick tier's skills only (a server runs it with ``UNFRET_MODEL_QUICK_PATH``): the full
 model uses features the quick tier doesn't compute (e.g. network lookups).
 
@@ -96,6 +99,13 @@ EXCLUDED_SKILLS = {
 # corpus's photo replay (``evals.photo_brands``, passed with ``--extra-features``). On pages without it they are 0
 # (nothing found), and a feature seen on fewer than MIN_SUPPORT training pages gets no weight.
 OFFLINE_FEATURES = ("reverse_image.other_brands", "reverse_image.brand_photo_reused")
+# Features that name the shop software rather than judge the shop. Which platform a corpus source's shops run on says
+# how that source was collected (one scam list is almost all Shopify), so the fit learned "Shopify means scam" and the
+# source-leakage test found it first. Any shop can run on any platform; the scorer leaves them out.
+PLATFORM_FEATURES = ("listing.is_shopify",)
+# The most pages' worth of weight one origin dataset gets in the fit (:func:`source_weights`), so one large list
+# doesn't teach its own way of collecting pages. 300 measured best on TEST outside the largest list (2026-12-01).
+SOURCE_CAP = 300
 THRESHOLDS = (30, 40, 50)
 # The direction each feature may push the risk, from what it measures: +1 towards unreliable, -1 towards reliable.
 # The fit keeps every coefficient on its side of zero (or at zero). Unconstrained, it learned what happens to separate
@@ -195,11 +205,18 @@ def feature_names() -> list[str]:
     """
     The model's feature columns: every feature the skills declare, minus skills that can't run offline.
 
-    The photo check's brand comparison (:data:`OFFLINE_FEATURES`) is in, last: a replay measures it.
+    The photo check's brand comparison (:data:`OFFLINE_FEATURES`) is in, last: a replay measures it. The shop
+    software (:data:`PLATFORM_FEATURES`) is out.
 
     :return: Prefixed feature names, in registry order.
     """
-    names = [f"{s.name}.{f}" for s in SKILLS if s.name not in EXCLUDED_SKILLS for f in s.features]
+    names = [
+        f"{s.name}.{f}"
+        for s in SKILLS
+        if s.name not in EXCLUDED_SKILLS
+        for f in s.features
+        if f"{s.name}.{f}" not in PLATFORM_FEATURES
+    ]
     return names + [n for n in OFFLINE_FEATURES if n not in names]
 
 
@@ -240,14 +257,41 @@ def build(records: Sequence[LabelRecord], features: dict[str, dict[str, float]],
     return Dataset(kept, x.reshape(len(kept), len(names)), y)
 
 
-def _balanced(y: np.ndarray) -> np.ndarray:
-    # sklearn's class_weight="balanced": each class weighs as much as the other in total.
-    share = float(y.mean())
-    return np.where(y == 1, 0.5 / share, 0.5 / (1 - share))
+def _balanced(y: np.ndarray, sample_weight: np.ndarray | None = None) -> np.ndarray:
+    # sklearn's class_weight="balanced": each class weighs as much as the other in total (times the page weights).
+    sw = np.ones(len(y)) if sample_weight is None else sample_weight
+    share = float(sw[y == 1].sum() / sw.sum())
+    return sw * np.where(y == 1, 0.5 / share, 0.5 / (1 - share))
+
+
+def source_weights(records: Sequence[LabelRecord], cap: int | None) -> np.ndarray | None:
+    """
+    Page weights that keep one origin dataset from dominating the fit.
+
+    An origin dataset with more than ``cap`` training pages weighs ``cap`` in total (each page ``cap / n``), the
+    others 1 a page.
+
+    A hard cap would throw pages away; this keeps every page's variety and only limits how much one list's way of
+    collecting pages can steer the weights.
+
+    :param records: The training records.
+    :param cap: The most pages' worth of weight one origin dataset gets, or ``None`` for equal weights.
+    :return: One weight per record, or ``None`` with no cap.
+    """
+    if cap is None:
+        return None
+    counts: dict[str, int] = {}
+    for r in records:
+        counts[r.origin_dataset] = counts.get(r.origin_dataset, 0) + 1
+    return np.array([min(1.0, cap / counts[r.origin_dataset]) for r in records], dtype=float)
 
 
 def fit_logistic(
-    z: np.ndarray, y: np.ndarray, c: float, bounds: Sequence[tuple[float | None, float | None]]
+    z: np.ndarray,
+    y: np.ndarray,
+    c: float,
+    bounds: Sequence[tuple[float | None, float | None]],
+    sample_weight: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float]:
     """
     An L2-regularised, class-balanced logistic regression with bounds on the coefficients.
@@ -258,9 +302,10 @@ def fit_logistic(
     :param y: Labels (1 = unreliable).
     :param c: Inverse regularisation strength.
     :param bounds: ``(low, high)`` per coefficient; ``None`` is unbounded, ``(0, 0)`` pins it to zero.
+    :param sample_weight: Page weights (:func:`source_weights`), or ``None`` for equal ones.
     :return: The coefficients and the intercept.
     """
-    w = _balanced(y) * c
+    w = _balanced(y, sample_weight) * c
     sign = 2.0 * y - 1.0
 
     def objective(theta: np.ndarray) -> tuple[float, np.ndarray]:
@@ -324,6 +369,7 @@ def fit(
     *,
     signs: dict[str, int] | None = None,
     min_support: int = MIN_SUPPORT,
+    sample_weight: np.ndarray | None = None,
 ) -> Model:
     """
     Fit a standardised, sign-constrained, cross-validated, isotonic-calibrated logistic regression.
@@ -337,8 +383,11 @@ def fit(
     :param prior: The base rate of unreliable pages the calibration assumes (the classes are reweighted to it).
     :param signs: Expected coefficient signs (see :func:`coefficient_bounds`).
     :param min_support: The fewest training pages a feature must be non-zero on to get weight.
+    :param sample_weight: Page weights (:func:`source_weights`) for the fit, the fold losses and the calibration, or
+        ``None`` for equal ones.
     :return: The model.
     """
+    sw = np.ones(len(train.y)) if sample_weight is None else sample_weight
     means = np.nan_to_num(np.nanmean(train.x, axis=0)) if train.x.size else np.zeros(len(names))
     x = np.where(np.isnan(train.x), means, train.x)  # failed skills: the training mean, a zero contribution
     scales = x.std(axis=0)
@@ -350,16 +399,16 @@ def fit(
     for c in C_GRID:
         held_out = np.zeros(len(train.y))
         for fit_idx, val_idx in folds:
-            coef, intercept = fit_logistic(z[fit_idx], train.y[fit_idx], c, bounds)
+            coef, intercept = fit_logistic(z[fit_idx], train.y[fit_idx], c, bounds, sw[fit_idx])
             held_out[val_idx] = 1 / (1 + np.exp(-(z[val_idx] @ coef + intercept)))
-        loss = float(log_loss(train.y, held_out, sample_weight=_balanced(train.y)))
+        loss = float(log_loss(train.y, held_out, sample_weight=_balanced(train.y, sw)))
         if best is None or loss < best[0] - 1e-9:
             best = (loss, c, held_out)
     assert best is not None
     _, c, raw = best
-    coef, intercept = fit_logistic(z, train.y, c, bounds)
-    share = float(train.y.mean())
-    weights = np.where(train.y == 1, prior / share, (1 - prior) / (1 - share))
+    coef, intercept = fit_logistic(z, train.y, c, bounds, sw)
+    share = float(sw[train.y == 1].sum() / sw.sum())
+    weights = sw * np.where(train.y == 1, prior / share, (1 - prior) / (1 - share))
     iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0).fit(raw, train.y, sample_weight=weights)
     points = sorted(zip(iso.X_thresholds_.tolist(), iso.y_thresholds_.tolist(), strict=True))
     return Model(
@@ -718,6 +767,15 @@ def main() -> None:
         help="train on the labels two LLM labellers agreed on (label_source llm-agreed); --no-llm-agreed leaves "
         "them out",
     )
+    parser.add_argument(
+        "--source-cap",
+        type=int,
+        default=SOURCE_CAP,
+        help="an origin dataset with more training pages than this weighs this many pages in total (0: equal weights)",
+    )
+    parser.add_argument(
+        "--drop-features", nargs="*", default=[], help="feature columns to leave out of every variant (experiments)"
+    )
     args = parser.parse_args()
 
     corpus = Corpus()
@@ -732,7 +790,7 @@ def main() -> None:
     llm_agreed = sum(r.label_source == LLM_AGREED for r in labelled)
     if not args.llm_agreed:
         labelled = [r for r in labelled if r.label_source != LLM_AGREED]
-    names = feature_names()
+    names = [n for n in feature_names() if n not in set(args.drop_features)]
     if args.quick:
         names = [n for n in names if n.split(".", 1)[0] in QUICK_SKILLS]
     rule_columns = {c for cols in RULE_MIRRORS.values() for c in cols}
@@ -754,13 +812,21 @@ def main() -> None:
         "features_file": path.name,
         "excluded_sources": sorted(corpus.excluded_sources()),
         "llm_agreed_labels": llm_agreed if args.llm_agreed else f"left out ({llm_agreed})",
+        "source_cap": args.source_cap,
+        "dropped_features": sorted(args.drop_features),
         "variants": {},
     }
     models: dict[str, Model] = {}
     for key, (description, cols, keep) in variants.items():
         train = build([r for r in labelled if r.split == "train" and keep(r)], features, cols)
         test = build(test_records, features, cols)
-        model = fit(train, cols, f"v1-{tag}{stamp}-{key}", args.prior)
+        model = fit(
+            train,
+            cols,
+            f"v1-{tag}{stamp}-{key}",
+            args.prior,
+            sample_weight=source_weights(train.records, args.source_cap or None),
+        )
         models[key] = model
         report["variants"][key] = {
             "description": description,

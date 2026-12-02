@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Hidden text out of the AI reads; the level judge names only the card's findings
+
+* **Hidden text** (`UNFRET_STRIP_HIDDEN_TEXT`, off by default and in production, on in dev): the text a page hides
+  from people is left out of everything the AI reads (the content read, the page-type classifier, the claim audit and
+  the shop's other pages, the variant check, the level judge) and out of the text signals (imprint, VAT number, fees,
+  stock claim). A hidden "Impressum" no longer counts as an imprint, and a hidden "note for reviewers" no longer talks
+  the content read down. `unfret.hidden_html` finds it from the HTML: the `hidden` attribute, inline `display:none`,
+  `visibility:hidden`, `opacity:0` and zero size with `overflow:hidden`, fonts of 2px or less, far off-screen text,
+  text in its background's colour, the "hidden" utility classes and the classes and ids the page's own styles hide
+  everywhere (not only inside `@media`). What a shopper opens with a click or sees at another screen width (tabs,
+  accordions, drawers, pop-ups, carousels, "read more", `hidden md:block`) stays in, and so does text for screen
+  readers (`sr-only`, `aria-hidden`). The injection check still reads the hidden text. On the corpus it changes the
+  text of 4.5% of the pages.
+* **The level judge's vocabulary** (with findings' strength on, `level-judge-v4`: dev): the prompt lists the only
+  reason types the answer may name, the answer's schema holds them as an enum, and an answer that names others (or a
+  level above 0 with nothing in `used`, or doesn't parse) is asked once more with the list restated. A second such
+  answer keeps the band's level.
+* **No "unsupported → no concern"** (strength on): a judged level above 0 that rests only on findings that bear out
+  no level (weak ones nothing backs) is no answer, and the band's level stands, instead of level 0.
+* Production (strength off, `level-judge-v3`, hidden text kept) is unchanged: a replay of 400 corpus pages with
+  production's settings gives the same levels, scores, findings and LLM prompts before and after.
+
 ### Evaluation tooling: a human gold set, labelled blind
 
 * Pages can be pinned to a gold set (`split_pin` `gold-cal` or `gold-lock`, kept by `make split` even before they have

@@ -27,6 +27,9 @@ env:
     # Findings' strength (weak signals alone set no level) stays off here until the retrain settles the fallback for
     # "no supported finding": levels and the judge's prompt as before strengths (unfret.levels.strength_on). Dev: on.
     UNFRET_FINDING_STRENGTH: "false"
+    # Hidden text stays in the AI reads here: this scorer was trained on reads that saw it. Dev: on
+    # (unfret.hidden_html).
+    UNFRET_STRIP_HIDDEN_TEXT: "false"
     # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
     # to /donate). The same as dev's.
     UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18

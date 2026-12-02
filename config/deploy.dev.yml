@@ -23,6 +23,9 @@ env:
     # findings point two or more levels above it; the classifier decides the clear cases. Its spend draws from the
     # free pool like the other LLM calls.
     UNFRET_LEVEL_JUDGE: "true"
+    # Leave the text a page hides from people out of the AI reads and the text signals (unfret.hidden_html); the
+    # injection check still reads it. Production keeps it off until a scorer trained on such reads ships.
+    UNFRET_STRIP_HIDDEN_TEXT: "true"
     # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
     # to /donate).
     UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18

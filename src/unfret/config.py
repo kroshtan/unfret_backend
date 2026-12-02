@@ -96,6 +96,13 @@ class Settings(BaseSettings):
     # transient error (dropped connection, provider 5xx, rate limit): LangGraph's RetryPolicy. 1 turns retries off.
     graph_retry_attempts: int = Field(default=2, ge=1, le=5)
 
+    # Leave the text a page hides from people (unfret.hidden_html: display:none, a 1px font, text in the background's
+    # colour, …) out of everything the AI reads (content read, classifier, claim audit, variant check, level judge)
+    # and out of the text signals (imprint, VAT number, fees, stock). The injection check still reads it. Off: as
+    # before. Dev turns it on; production keeps it off while its scorer is the one trained on reads that saw hidden
+    # text (config/deploy.*.yml).
+    strip_hidden_text: bool = False
+
     # The page classes beyond product pages: peer-to-peer listings (Marktplaats, Vinted, eBay private sellers),
     # service providers on a platform (Werkspot, Thumbtack) and service companies' own sites. Off: classification
     # behaves exactly as before, and those pages are treated as they always were (as a product page, or not analysed).

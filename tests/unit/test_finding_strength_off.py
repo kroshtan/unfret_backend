@@ -125,3 +125,23 @@ async def test_the_judged_level_on_a_brand_new_shop_is_as_before(monkeypatch: py
     risk = (await graph._level_judged(st, verdict))["risk"]  # type: ignore[arg-type]
     assert (risk["source"], risk["level"], risk["changed_from"]) == ("judge", 4, 0)
     assert risk["explanation"] == "Level 4 because: brand-new web shop."
+
+
+async def test_production_judge_has_no_type_list_and_no_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Strength off (production): the level-judge-v3 prompt and schema, one call, as before.
+    calls: list[tuple[type, str]] = []
+
+    class Fake:
+        def __init__(self, schema: type) -> None:
+            self.schema = schema
+
+        async def ainvoke(self, messages: list[Any]) -> dict[str, Any]:
+            calls.append((self.schema, messages[1].content))
+            return {"parsed": level_judge.JudgeAnswer(used=["unknown_type"], level=4, confidence=0.7), "raw": None}
+
+    monkeypatch.setattr(level_judge, "get_structured_claims_llm", Fake)
+    reasons = [{"type": "seller_lookalike", "title": "Looks like another shop", "level": 4}]
+    with pytest.raises(ValueError, match="rests on no listed finding"):
+        await level_judge.judge(page_text="", reasons=reasons, positives=[], findings=[], classifier=None, examples=[])
+    assert len(calls) == 1 and calls[0][0] is level_judge.JudgeAnswer
+    assert "The only reason types" not in calls[0][1]

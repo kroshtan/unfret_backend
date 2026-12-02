@@ -9,12 +9,14 @@ peer-to-peer platforms (and eBay) :mod:`unfret.facts.p2p` reads the ad and the s
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urljoin, urlparse, urlsplit
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
+from unfret.config import settings
 from unfret.facts import (
     amazon,
     bolcom,
@@ -31,6 +33,7 @@ from unfret.facts import (
 from unfret.facts._parse import parse_count, parse_date, parse_number, parse_rating
 from unfret.facts.brand import clean_brand
 from unfret.facts.schema import P2P_PLATFORMS, PRIVATE_SELLER_PLATFORMS, Checkbox, PageFacts, Platform, Review
+from unfret.hidden_html import hidden_elements
 from unfret.html_cleaner import strip_to_text
 
 _HIDDEN_STYLE_RE = business.HIDDEN_STYLE_RE
@@ -138,34 +141,46 @@ _MAX_HIDDEN_CHARS = 300
 _MAX_SNIPPETS = 20
 
 
-def parse_page(html: str, url: str = "") -> tuple[PageFacts, str]:
+def parse_page(html: str, url: str = "", *, drop_hidden: bool | None = None) -> tuple[PageFacts, str]:
     """
     Extract the facts from a page and the plain text for the LLM, parsing the HTML once.
 
+    With ``drop_hidden`` (``settings.strip_hidden_text`` by default), the text the page hides from people
+    (:func:`unfret.hidden_html.hidden_elements`) is left out of the plain text and the text signals, and kept in
+    :attr:`PageFacts.hidden_text` for the injection check.
+
     :param html: Raw HTML of the page.
     :param url: The page's URL, used to resolve relative links and to recognise the platform.
+    :param drop_hidden: Leave hidden text out; ``None``: ``settings.strip_hidden_text``.
     :return: The facts and the cleaned page text.
     """
     soup = BeautifulSoup(html, "html.parser")
-    facts = extract_facts(soup, html, url)
-    return facts, strip_to_text(soup)
+    drop = settings.strip_hidden_text if drop_hidden is None else drop_hidden
+    hidden = [tag for tag, _ in hidden_elements(soup)] if drop else None
+    facts = extract_facts(soup, html, url, hidden=hidden)
+    for tag in hidden or ():
+        tag.decompose()
+    return facts, strip_to_text(soup, drop_hidden=False)
 
 
-def extract_facts(soup: BeautifulSoup, html: str, url: str = "") -> PageFacts:
+def extract_facts(soup: BeautifulSoup, html: str, url: str = "", *, hidden: Sequence[Tag] | None = None) -> PageFacts:
     """
     Extract the facts from a parsed page without modifying it.
 
     :param soup: The parsed page.
     :param html: The raw HTML (some signals live in script text the soup keeps as strings).
     :param url: The page's URL.
+    :param hidden: Elements the page hides from people: their text is left out of the text signals (imprint, VAT
+        number, fees, stock) and added to :attr:`PageFacts.hidden_text`. ``None``: every element's text counts.
     :return: The facts.
     """
     facts = PageFacts(url=url, platform=_platform(soup, html, url))
     _scripts_and_meta(soup, url, facts)
-    _hidden_text(soup, facts)
+    _hidden_text(soup, facts, hidden or ())
     facts.checkboxes = _checkboxes(soup)[:100]
     _timers(soup, facts)
-    _text_signals(soup, facts)
+    with _left_out(hidden or ()):
+        _text_signals(soup, facts)
     _policy_links(soup, url, facts)
     _images(soup, url, facts)
     structured = _structured_data(soup, facts)
@@ -257,7 +272,22 @@ def _scripts_and_meta(soup: BeautifulSoup, url: str, facts: PageFacts) -> None:
     facts.meta = meta
 
 
-def _hidden_text(soup: BeautifulSoup, facts: PageFacts) -> None:
+@contextmanager
+def _left_out(tags: Sequence[Tag]) -> Iterator[None]:
+    # Take elements out of the soup for a while (an empty string stands in for each), and put them back after.
+    stand_ins = []
+    for tag in tags:
+        stand_in = NavigableString("")
+        tag.replace_with(stand_in)
+        stand_ins.append((stand_in, tag))
+    try:
+        yield
+    finally:
+        for stand_in, tag in stand_ins:
+            stand_in.replace_with(tag)
+
+
+def _hidden_text(soup: BeautifulSoup, facts: PageFacts, left_out: Sequence[Tag]) -> None:
     hidden: list[str] = []
     for tag in soup.find_all(True):
         if tag.name in _SKIP_HIDDEN:
@@ -267,6 +297,8 @@ def _hidden_text(soup: BeautifulSoup, facts: PageFacts) -> None:
             text = _text(tag)
             if len(text) >= 20:
                 hidden.append(text[:_MAX_HIDDEN_CHARS])
+    # The text left out of the AI reads, after the hidden text found here as before.
+    hidden += [text[:_MAX_HIDDEN_CHARS] for tag in left_out if len(text := _text(tag)) >= 20]
     facts.hidden_text = _dedupe(hidden)[:100]
 
 

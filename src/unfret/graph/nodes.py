@@ -66,6 +66,12 @@ async def preprocess_node(state: AnalysisState) -> dict:
     if supplied is not None and supplied.stock_left is None and extracted.stock_left is not None:
         # A client's extractor that predates the stock claim (only the scarcity check reads it): the server's reading.
         supplied = supplied.model_copy(update={"stock_left": extracted.stock_left})
+    if supplied is not None and settings.strip_hidden_text:
+        # The text the server left out of the AI reads (settings.strip_hidden_text) stays in front of the injection
+        # check, whatever the client's extractor counted as hidden.
+        extra = [t for t in extracted.hidden_text if t not in supplied.hidden_text]
+        if extra:
+            supplied = supplied.model_copy(update={"hidden_text": [*supplied.hidden_text, *extra][:100]})
     if supplied is not None and not cleaned:
         cleaned = _facts_text(supplied)  # facts only: give the LLM steps their text from the facts
     return {

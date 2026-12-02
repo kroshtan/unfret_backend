@@ -104,11 +104,12 @@ async def test_a_bare_level_without_findings_keeps_the_bands_level(monkeypatch: 
 
 @pytest.mark.parametrize("answered", [2, 3, 4])
 async def test_weak_findings_alone_are_no_level(monkeypatch: pytest.MonkeyPatch, answered: int) -> None:
-    # The judge keeps the brand-new shop as its reason, at any level: a weak finding alone bears out none of them.
+    # The judge keeps the brand-new shop as its reason, at any level: a weak finding alone bears out none of them,
+    # so its answer is no answer and the band's level stands (never "no concern" because the judge's level fell).
     verdict, st = checked(90, confidence=0.3)
     fake_llm(level_judge.JudgeAnswer(used=["new_domain"], level=answered, confidence=0.5), monkeypatch)
     risk = (await graph._level_judged(st, verdict))["risk"]  # type: ignore[arg-type]
-    assert (risk["source"], risk["level"], risk["because"]) == ("judge", 0, []) and agrees(risk)
+    assert risk == verdict["risk"] and risk["source"] == "band" and agrees(risk)
 
 
 async def test_a_sure_scorer_backs_the_weak_finding(monkeypatch: pytest.MonkeyPatch) -> None:

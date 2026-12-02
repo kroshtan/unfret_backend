@@ -155,10 +155,18 @@ def test_the_judge_is_told_each_findings_strength() -> None:
     assert level_judge.PROMPT_VERSION == "level-judge-v4"
 
 
+def test_a_level_only_weak_findings_back_is_no_answer_not_no_concern() -> None:
+    # Weak findings alone bear out no level, and that never becomes "no concern": the band's level stands.
+    used = ["new_domain", "no_imprint"]
+    reasons = [{"type": t, "title": levels.title_of(t), "level": levels.level_of(t)} for t in used]
+    answer = level_judge.JudgeAnswer(used=used, level=4, confidence=0.7)
+    with pytest.raises(level_judge.UnsupportedLevelError):
+        level_judge.to_risk(answer, reasons, [], sure=False)
+
+
 @pytest.mark.parametrize(
     ("used", "sure", "level"),
     [
-        (["new_domain", "no_imprint"], False, 0),  # weak only: no level
         (["new_domain", "no_imprint"], True, 4),  # the scorer is sure
         (["new_domain", "seller_lookalike"], False, 4),  # a strong finding backs it
         (["new_domain", "generic_product"], False, 2),  # only up to the strong finding's level
@@ -179,3 +187,83 @@ def test_the_gate_counts_only_findings_that_bear_out_their_level() -> None:
     assert level_judge.gate(weak, levels.NONE) is None
     strong = {"reasons": [{"type": "new_domain"}, {"type": "safety_gate_alert"}], "classifier": sure_fine}
     assert level_judge.gate(strong, levels.NONE) == "disagrees"
+
+
+# ── The judge's finding vocabulary ─────────────────────────────────────────────────────────────────────────────
+
+VOCAB_REASONS = [
+    {"type": "seller_lookalike", "title": "Looks like another shop", "level": 4, "strength": "strong"},
+    {"type": "new_domain", "title": "Brand-new web shop", "level": 4, "strength": "weak"},
+]
+
+
+class Scripted:
+    """A judge model that gives the scripted answers in turn and keeps the messages it was sent."""
+
+    def __init__(self, *answers: level_judge.JudgeAnswer | None) -> None:
+        self.answers = list(answers)
+        self.messages: list[str] = []
+        self.schemas: list[type] = []
+
+    def __call__(self, schema: type) -> Scripted:
+        self.schemas.append(schema)
+        return self
+
+    async def ainvoke(self, messages: list[Any]) -> dict[str, Any]:
+        self.messages.append(messages[1].content)
+        answer = self.answers.pop(0)
+        return {"parsed": answer, "raw": None, "parsing_error": None if answer else "not in the enum"}
+
+
+async def _judge(model: Scripted, monkeypatch: pytest.MonkeyPatch) -> levels.Risk:
+    monkeypatch.setattr(level_judge, "get_structured_claims_llm", model)
+    risk, _, _ = await level_judge.judge(
+        page_text="", reasons=VOCAB_REASONS, positives=["protected_payment"], findings=[], classifier=None, examples=[]
+    )
+    return risk
+
+
+def test_the_judge_is_given_the_cards_types_and_the_schema_holds_them() -> None:
+    message = level_judge.prompt(
+        page_text="", reasons=VOCAB_REASONS, positives=["protected_payment"], findings=[], classifier=None, examples=()
+    )
+    assert (
+        "The only reason types you may name in used and combined, written exactly so: seller_lookalike, new_domain"
+        in (message)
+    )
+    schema = level_judge.answer_schema(level_judge.vocabulary(VOCAB_REASONS))
+    items = schema.model_json_schema()["properties"]["used"]["items"]
+    assert items["enum"] == ["seller_lookalike", "new_domain"]
+    assert level_judge.answer_schema([]) is level_judge.JudgeAnswer
+
+
+async def test_an_answer_naming_unlisted_types_is_asked_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = Scripted(
+        level_judge.JudgeAnswer(used=["no_company_details"], level=4, confidence=0.8),
+        level_judge.JudgeAnswer(used=["seller_lookalike"], level=4, confidence=0.8),
+    )
+    risk = await _judge(model, monkeypatch)
+    assert risk.level == 4 and [b.type for b in risk.because] == ["seller_lookalike"]
+    assert len(model.messages) == 2 and "no_company_details" in model.messages[1]
+    assert "written exactly so: seller_lookalike, new_domain" in model.messages[1].split("previous answer")[1]
+
+
+async def test_an_unparsable_answer_is_asked_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = Scripted(None, level_judge.JudgeAnswer(used=["seller_lookalike"], level=4, confidence=0.8))
+    assert (await _judge(model, monkeypatch)).level == 4
+
+
+async def test_a_second_unlisted_answer_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = level_judge.JudgeAnswer(used=["implausible_price"], level=4, confidence=0.8)
+    model = Scripted(bad, bad)
+    with pytest.raises(level_judge.UnlistedTypesError):
+        await _judge(model, monkeypatch)
+    assert len(model.messages) == 2  # one retry, no more
+
+
+async def test_a_level_with_nothing_in_used_is_asked_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = Scripted(
+        level_judge.JudgeAnswer(used=[], level=3, confidence=0.6),
+        level_judge.JudgeAnswer(used=[], level=0, confidence=0.6),
+    )
+    assert (await _judge(model, monkeypatch)).level == 0 and len(model.messages) == 2

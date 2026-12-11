@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.16.3](https://github.com/kroshtan/unfret_backend/compare/0.16.2...0.16.3) (2026-12-11)
+
 ### Production on the app box
 
 * Production (unfret.net, `config/deploy.production.yml`) runs on the app box (89.58.58.13), next to dev, behind the

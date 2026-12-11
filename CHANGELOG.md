@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Production on the app box
+
+* Production (unfret.net, `config/deploy.production.yml`) runs on the app box (89.58.58.13), next to dev, behind the
+  same Caddy and kamal-proxy; its database (`unfret-prod-db`) and scorer moved with it.
+* Lock: filelock 4.5.0 (pip-audit: the CVE-2026-1443xx batch, fixed in 4.3.0; a dev-tool dependency).
+
 ### Hidden text out of the AI reads; the level judge names only the card's findings
 
 * **Hidden text** (`UNFRET_STRIP_HIDDEN_TEXT`, off by default and in production, on in dev): the text a page hides

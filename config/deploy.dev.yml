@@ -1,6 +1,13 @@
 # dev: dev.unfret.net (the engine; payments on devnet are unfret_b2b's). Deployed automatically on every push to main
 # (.forgejo/workflows/deploy-dev.yaml, through cd.yaml). Secrets: .kamal/secrets-common + .kamal/secrets.dev, fed from
 # the DEV_* repo secrets.
+# The app box (netcup VPS 1000) by its address, with kroshtan-web, bonbr and unfret_b2b dev behind the same Caddy and
+# kamal-proxy (forge-infra hosting/).
+servers:
+  web:
+    hosts:
+      - 89.58.58.13
+
 proxy:
   hosts:
     - dev.unfret.net
@@ -53,7 +60,7 @@ accessories:
     # Its own container name (unfret-dev-db): both destinations' accessories share one host and service.
     service: unfret-dev-db
     image: postgres:17-alpine
-    host: git.kroshtan.com
+    host: 89.58.58.13
     env:
       clear:
         POSTGRES_USER: unfret

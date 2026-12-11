@@ -2,6 +2,13 @@
 # deploy-production workflow (.forgejo/workflows/deploy-production.yaml), for a release tag whose exact image already
 # ran on dev. Secrets: .kamal/secrets-common + .kamal/secrets.production, fed from the PROD_* repo secrets.
 # Its database (unfret-prod-db) is its own: devnet balances and scan cursors never reach mainnet.
+# Still the forge box (git.kroshtan.com, which resolves straight to it, not through Cloudflare): production moves to the
+# app box (89.58.58.13) with its next release, database and all.
+servers:
+  web:
+    hosts:
+      - git.kroshtan.com
+
 proxy:
   hosts:
     - unfret.net

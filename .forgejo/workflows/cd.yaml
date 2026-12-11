@@ -107,6 +107,8 @@ jobs:
           UNFRET_INTERNAL_TOKEN: ${{ secrets.DEV_INTERNAL_TOKEN }}
           # Read-only access to the private model store (README, "The model"); unset: the open baseline scorer.
           MODEL_READ_TOKEN: ${{ secrets.MODEL_READ_TOKEN }}
+          # Dev's box (config/deploy.dev.yml), where scripts/private-model.sh installs the scorer.
+          MODEL_HOST: kamal@89.58.58.13
         run: |
           set -euo pipefail
           [[ -n "$UNFRET_LLM_API_KEY" ]] || { echo "::error::repo secret LLM_API_KEY is not set"; exit 1; }

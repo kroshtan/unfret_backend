@@ -126,7 +126,7 @@ jobs:
           UNFRET_E2E_COMMIT: ${{ steps.release.outputs.sha }}
           UNFRET_E2E_INTERNAL_TOKEN: ${{ secrets.DEV_INTERNAL_TOKEN }}
           # Search dev's logs and database for the run's marker (the deploy key loaded above); a skipped part fails.
-          UNFRET_E2E_SSH: kamal@git.kroshtan.com
+          UNFRET_E2E_SSH: kamal@89.58.58.13  # dev's box (config/deploy.dev.yml)
           UNFRET_E2E_NO_SKIP: "1"
         run: |
           set -euo pipefail

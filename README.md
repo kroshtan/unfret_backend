@@ -734,7 +734,7 @@ src/unfret/
 
 ## Deploying
 
-Two environments, both deployed with [Kamal](https://kamal-deploy.org) to the same server (behind the forge's Caddy
+Two environments, both deployed with [Kamal](https://kamal-deploy.org) to the same server (the app box, behind its Caddy
 and kamal-proxy), one Kamal service (`unfret`) with a destination each, and each destination with its own database
 accessory and session secret. The developer service runs next to it on the same server and database, at the same
 URLs: Caddy sends the developer paths to it and everything else here.
@@ -803,7 +803,7 @@ card payments, `/mcp`) have their own sweep with the developer service.
 | --- | --- |
 | `UNFRET_E2E_ADMIN_TOKEN` | dev's operator token (repo secret `DEV_ADMIN_TOKEN` in the production gate) |
 | `UNFRET_E2E_INTERNAL_TOKEN` | optional: dev's internal token, to check that even the right token gets 404 from outside |
-| `UNFRET_E2E_SSH` | `kamal@git.kroshtan.com`: where to read dev's logs and dump its database; without it the privacy check is skipped |
+| `UNFRET_E2E_SSH` | `kamal@89.58.58.13`: where to read dev's logs and dump its database; without it the privacy check is skipped |
 | `UNFRET_E2E_URL`, `UNFRET_E2E_COMMIT`, `UNFRET_E2E_FIXTURE_REF`, `UNFRET_E2E_NO_SKIP` | the target (default dev), the commit it must run, the commit to serve the fixtures from (default: the one dev runs), and whether a skip fails the run (the gate sets it) |
 
 ## Design notes

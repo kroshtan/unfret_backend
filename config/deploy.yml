@@ -14,7 +14,7 @@ image: kroshtan/unfret
 
 servers:
   web:
-    # hosts: per destination (dev on the app box, production on the forge box until its next release moves it).
+    # hosts: per destination (both on the app box, 89.58.58.13).
     # The app writes nothing to disk and needs no privileges.
     options:
       read-only: true

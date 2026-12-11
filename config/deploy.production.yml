@@ -2,12 +2,11 @@
 # deploy-production workflow (.forgejo/workflows/deploy-production.yaml), for a release tag whose exact image already
 # ran on dev. Secrets: .kamal/secrets-common + .kamal/secrets.production, fed from the PROD_* repo secrets.
 # Its database (unfret-prod-db) is its own: devnet balances and scan cursors never reach mainnet.
-# Still the forge box (git.kroshtan.com, which resolves straight to it, not through Cloudflare): production moves to the
-# app box (89.58.58.13) with its next release, database and all.
+# The app box (netcup VPS 1000) by its address, as dev, behind the same Caddy and kamal-proxy (forge-infra hosting/).
 servers:
   web:
     hosts:
-      - git.kroshtan.com
+      - 89.58.58.13
 
 proxy:
   hosts:
@@ -56,12 +55,12 @@ volumes:
 
 accessories:
   # Reached by the app as unfret-prod-db on the `kamal` network; never published. forge-infra's nightly backup
-  # pg_dumps it (APP_PG in backup/forge-backup.sh). It holds customers' balances.
+  # pg_dumps it (hosting/ backup). It holds customers' balances.
   db:
     # Its own container name (unfret-prod-db): both destinations' accessories share one host and service.
     service: unfret-prod-db
     image: postgres:17-alpine
-    host: git.kroshtan.com
+    host: 89.58.58.13
     env:
       clear:
         POSTGRES_USER: unfret

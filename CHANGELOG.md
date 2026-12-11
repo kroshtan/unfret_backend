@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [0.16.3](https://github.com/kroshtan/unfret_backend/compare/0.16.2...0.16.3) (2026-12-11)
+
+### Production on the app box
+
+* Production (unfret.net, `config/deploy.production.yml`) runs on the app box (89.58.58.13), next to dev, behind the
+  same Caddy and kamal-proxy; its database (`unfret-prod-db`) and scorer moved with it.
+* Lock: filelock 4.5.0 (pip-audit: the CVE-2026-1443xx batch, fixed in 4.3.0; a dev-tool dependency).
+* `make audit` ignores orjson's PYSEC-2026-4403..4406: they name every release up to 3.13.0, the newest, with no fix;
+  the app never calls orjson (only langgraph-sdk's remote client and langsmith's tracing import it). Dropped once a
+  fixed orjson exists.
+
 ### Hidden text out of the AI reads; the level judge names only the card's findings
 
 * **Hidden text** (`UNFRET_STRIP_HIDDEN_TEXT`, off by default and in production, on in dev): the text a page hides

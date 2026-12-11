@@ -14,6 +14,13 @@ install:  ## Install the package with dev dependencies and pre-commit hooks
 lint:  ## Run all pre-commit hooks (ruff, mypy, pydoclint, ...) on every file
 	uv run pre-commit run --all-files
 
+# orjson's advisories PYSEC-2026-4403..4406 (seen 2026-12-11) name every release up to 3.13.0, the newest, and no
+# fixed one. Only langgraph-sdk's remote client and langsmith's tracing import it; the app uses neither (tracing is
+# forced off in unfret.llm), so nothing calls orjson on a page's or a request's data. Ignored with the owner's OK:
+# drop these four once a fixed orjson exists, and bump it.
+AUDIT_IGNORE = --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 \
+	--ignore-vuln PYSEC-2026-4406
+
 audit:  ## Check the locked dependencies for known vulnerabilities (pip-audit)
 	uv export --frozen --all-groups --no-hashes --no-emit-project > .audit-requirements.txt
 	uv export --project mcp --frozen --all-groups --no-hashes --no-emit-project > .audit-requirements-mcp.txt
@@ -21,9 +28,9 @@ audit:  ## Check the locked dependencies for known vulnerabilities (pip-audit)
 	@# One run per environment: both lock the MCP SDK and its dependencies, and pip-audit refuses a package twice.
 	@# Its own cache directory: platformdirs 4.14.8 refuses a ~/.cache that another user can write (the CI runner's).
 	status=0; \
-		uvx pip-audit -r .audit-requirements.txt --no-deps --disable-pip --cache-dir .audit-cache || status=1; \
-		uvx pip-audit -r .audit-requirements-mcp.txt --no-deps --disable-pip --cache-dir .audit-cache || status=1; \
-		uvx pip-audit -r .audit-requirements-client.txt --no-deps --disable-pip --cache-dir .audit-cache || status=1; \
+		uvx pip-audit -r .audit-requirements.txt --no-deps --disable-pip --cache-dir .audit-cache $(AUDIT_IGNORE) || status=1; \
+		uvx pip-audit -r .audit-requirements-mcp.txt --no-deps --disable-pip --cache-dir .audit-cache $(AUDIT_IGNORE) || status=1; \
+		uvx pip-audit -r .audit-requirements-client.txt --no-deps --disable-pip --cache-dir .audit-cache $(AUDIT_IGNORE) || status=1; \
 		rm -f .audit-requirements.txt .audit-requirements-mcp.txt .audit-requirements-client.txt; exit $$status
 
 vat-rates-check:  ## Compare the vendored Cloudflare ranges with their source (monthly; exit 1 on change)

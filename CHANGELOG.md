@@ -20,6 +20,18 @@
   as before). `none` keeps a model that reasons by default (GLM-5.3 Flash) from thinking before every short answer.
 * Evaluations record and replay only remote embeddings; the local model runs as is.
 
+### The teacher labeller (evals only)
+
+* `evals.teacher` (`teacher-v1`): two LLMs from different families label a page's overall risk level for the corpus,
+  seeing more than production (12,000 characters of page text with hidden text removed, payment methods and company
+  identity read from the HTML, the checks' findings, the shop's recorded info pages) and nothing that anchors them
+  (no score, band, source or earlier label). The answer: the level, "because" items each with its evidence, a
+  confidence and a "level 4 can't be told from this page" flag. Rules: v4's, except that payment protection never
+  lowers a level (no disputable payment method at all raises it by one) and an installment offer that costs more than
+  the cash price is level 2. The two answers combine: the same level; one apart, the higher from 3 up, else the
+  lower; further apart, an adjudication queue. Measured against the corpus's gold reference with 95% intervals
+  (the G1 gate); the lockbox opens once per prompt version and every look is recorded. No production change.
+
 ### Installments that cost more than the price
 
 * **New check** (`installments`, storefronts): installment and financing offers in the page text whose payments add
@@ -351,7 +363,6 @@
 * **Readiness** drops the x402, credits and fiat fields and says `internal_api` (on or off).
 * **The engine's dev sweep** (`make e2e`) covers what shoppers' clients use; passes, x402, top-ups and OAuth move to
   the B2B service's own sweep.
-
 
 ### The payment workers can be off (the split)
 

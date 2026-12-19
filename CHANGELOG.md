@@ -19,6 +19,25 @@
   the photo model's calls, as `UNFRET_CLAIM_AUDIT_REASONING_EFFORT` already did for the claim audit (empty: not sent,
   as before). `none` keeps a model that reasons by default (GLM-5.3 Flash) from thinking before every short answer.
 * Evaluations record and replay only remote embeddings; the local model runs as is.
+### Installments that cost more than the price
+
+* **New check** (`installments`, storefronts): installment and financing offers in the page text whose payments add
+  up to more than paying at once, also when the page never says "interest": "10 payments of $12" for a $100 item is
+  $120, 20% more. A down payment or a plan fee in the same offer counts towards the total. Finding
+  `installment_markup` (level 2, strong), with evidence such as "10 payments of $12 add up to $120 for a $100 item:
+  20% more than paying at once." Where no offer can be added up but the page states an interest rate above 0% for
+  paying over time ("19.99% APR", "Sollzinssatz 9,9 %", "JKP 14%", "RPSN 15,2 %", "ÅOP 19,9 %"), finding
+  `installment_interest` (level 2, weak). 0% plans whose installments add up to the price ("pay in 4") are no finding,
+  and neither is a range from 0% ("0-36% APR").
+* The cash price is the one written right before the offer ("$100 or 4 payments of $25"), else the page's price; an
+  offer that adds up to any variant's price is a fair plan for that option, one above the page's price is measured
+  against the dearest option it could belong to, and one far above the price it is measured against (another item in
+  a carousel, a bundle) is left alone, as are offers in another currency.
+* English, German, Dutch, Czech and Danish wording. Offers that only a payment provider's script draws on the page
+  (on-site messaging widgets) are not in the page text and aren't seen.
+* Findings only: the level comes from the level judge (both types are in its vocabulary), and the new features
+  (`installments.costs_more`, `.markup_pct`, `.interest_stated`) reach the scorer at its next retrain. New next step
+  "pay at once" on the card.
 
 ### The photo check: a result the product can't give
 

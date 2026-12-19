@@ -69,4 +69,5 @@ def test_a_skill_that_does_not_apply_is_left_alone() -> None:
 def test_coverage_table() -> None:
     assert uncovered("injection", "de") == {"injection.instruction_hidden", "injection.instruction_visible"}
     assert uncovered("injection", "") == frozenset()
-    assert all(langs <= {"en", "nl", "de", "fr", "es", "it"} for langs in PATTERN_LANGUAGES.values())
+    assert all(langs <= {"en", "nl", "de", "fr", "es", "it", "cs", "da"} for langs in PATTERN_LANGUAGES.values())
+    assert uncovered("installments", "cs") == frozenset()  # Czech and Danish installment wording is known

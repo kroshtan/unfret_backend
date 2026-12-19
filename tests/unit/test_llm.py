@@ -9,10 +9,11 @@ import openai
 import pytest
 from langchain_core.runnables import RunnableLambda
 from langsmith import utils as langsmith_utils
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from unfret import llm
 from unfret.config import settings
+from unfret.text_embeddings import LocalEmbeddings
 
 _BACKOFF = llm._backoff  # before the fixture replaces it
 
@@ -236,3 +237,37 @@ def test_langsmith_tracing_is_always_off() -> None:
     # Set when unfret.llm is imported, whatever the environment said.
     assert all(os.environ[v] == "false" for v in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"))
     assert not langsmith_utils.tracing_is_enabled()
+
+
+def test_the_embedding_provider_is_a_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    llm._remote_embeddings.cache_clear()
+    monkeypatch.setattr(settings, "llm_base_url", "https://llm.test/v1")
+    monkeypatch.setattr(settings, "llm_api_key", SecretStr("chat-key"))
+    remote = llm.get_embeddings()
+    assert isinstance(remote, llm._ThrottledEmbeddings)
+    assert remote.inner.openai_api_base == "https://llm.test/v1"  # type: ignore[attr-defined]
+    assert llm.embedding_model_name() == settings.embedding_model
+    llm._remote_embeddings.cache_clear()
+    monkeypatch.setattr(settings, "embedding_base_url", "https://embed.test/v1")
+    monkeypatch.setattr(settings, "embedding_api_key", SecretStr("embed-key"))
+    inner = llm.get_embeddings().inner  # type: ignore[attr-defined]
+    assert inner.openai_api_base == "https://embed.test/v1"
+    assert inner.openai_api_key.get_secret_value() == "embed-key"
+    llm._remote_embeddings.cache_clear()
+
+    monkeypatch.setattr(settings, "embedding_provider", "local")
+    assert isinstance(llm.get_embeddings(), LocalEmbeddings)
+    assert llm.embedding_model_name() == "local:multilingual-e5-small"
+
+
+def test_reasoning_effort_is_sent_only_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "llm_api_key", SecretStr("key"))
+    for get in (llm.get_llm, llm.get_vision_llm):
+        get.cache_clear()
+    assert llm.get_llm().reasoning_effort is None  # type: ignore[attr-defined]
+    monkeypatch.setattr(settings, "llm_reasoning_effort", "none")
+    monkeypatch.setattr(settings, "photo_claims_reasoning_effort", "none")
+    for get in (llm.get_llm, llm.get_vision_llm):
+        get.cache_clear()
+        assert get().reasoning_effort == "none"  # type: ignore[attr-defined]
+        get.cache_clear()

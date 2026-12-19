@@ -21,7 +21,7 @@ import structlog
 from unfret.facts import PageFacts, Review
 from unfret.graph.skills import Observation, Skill, SkillOutput
 from unfret.graph.state import AnalysisState
-from unfret.llm import get_embeddings
+from unfret.llm import embedding_model_name, get_embeddings
 
 logger = structlog.get_logger("unfret")
 
@@ -29,9 +29,31 @@ _NON_ALNUM_RE = re.compile(r"[^a-z0-9 ]+")
 _WS_RE = re.compile(r"\s+")
 _MAX_EMBEDDED_REVIEWS = 20
 _EMBED_CHARS = 600
-_OFF_TOPIC_SIMILARITY = 0.35
-# On a shop's own page, a review is off-topic only when it is also this far below the page's median review.
-_OUTLIER_MARGIN = 0.1
+# A review less similar to the title than this is off-topic, and on a shop's own page only when it is also this far
+# below the page's median review: (threshold, margin) per embedding model, as their similarities sit on different
+# scales. Set for bge-multilingual-gemma2; the others are the same points mapped onto each model's own distribution
+# (the same percentile of 1,831 corpus reviews' similarities, the margin scaled by the interquartile range). A model
+# not listed gets the first one's.
+_CALIBRATION = {
+    "bge-multilingual-gemma2": (0.35, 0.1),
+    "greenpt/green-embeddings": (0.42, 0.12),
+    "greenpt/qwen3-embedding-8b": (0.43, 0.12),
+    "local:multilingual-e5-small": (0.77, 0.03),
+}
+_DEFAULT_CALIBRATION = _CALIBRATION["bge-multilingual-gemma2"]
+
+
+def _calibration() -> tuple[float, float]:
+    return _CALIBRATION.get(embedding_model_name(), _DEFAULT_CALIBRATION)
+
+
+def off_topic_threshold() -> float:
+    """
+    The similarity below which a review is off-topic, for the embedding model in use.
+
+    :return: The threshold.
+    """
+    return _calibration()[0]
 
 
 def _normalise(text: str) -> str:
@@ -214,14 +236,14 @@ def off_topic_share(similarities: list[float], *, marketplace: bool) -> float:
 
     :param similarities: Each review's similarity to the product title.
     :param marketplace: A marketplace listing (an absolute threshold); otherwise a review must also sit
-        ``_OUTLIER_MARGIN`` below the page's median review.
+        the calibrated margin below the page's median review.
     :return: The share (0 without similarities).
     """
     if not similarities:
         return 0.0
-    threshold = _OFF_TOPIC_SIMILARITY
+    threshold, margin = _calibration()
     if not marketplace:
-        threshold = min(threshold, statistics.median(similarities) - _OUTLIER_MARGIN)
+        threshold = min(threshold, statistics.median(similarities) - margin)
     return sum(1 for s in similarities if s < threshold) / len(similarities)
 
 

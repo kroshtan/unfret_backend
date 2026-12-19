@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,16 +15,29 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="UNFRET_", env_file=".env", extra="ignore")
 
-    # LLM: any OpenAI-compatible chat completions API (Scaleway Generative APIs by default)
+    # LLM: any OpenAI-compatible chat completions API (Scaleway Generative APIs by default; config/deploy.*.yml set
+    # the provider each environment uses). Every model below (llm_model, claim_audit_model, photo_claims_model,
+    # report_second_opinion_model) is a model name at this one provider.
     llm_api_key: SecretStr = SecretStr("")
     llm_base_url: str = "https://api.scaleway.ai/v1"
     llm_model: str = "mistral-small-3.2-24b-instruct-2506"
+    # Sent as the OpenAI "reasoning_effort" with llm_model's calls: "none" stops a model that reasons by default
+    # (GLM-5.3 Flash) from thinking before every short answer; "": not sent (the model's default).
+    llm_reasoning_effort: str = ""
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 1
     # The judge's LLM writes the shopper headline; off (evaluation runs) → a template per verdict band.
     llm_explanations: bool = True
-    # Embeddings for review/title similarity, from the same OpenAI-compatible provider.
+    # Embeddings for review/title similarity. "remote": embedding_model at an OpenAI-compatible endpoint,
+    # embedding_base_url and embedding_api_key (empty: llm_base_url and llm_api_key). "local": a small multilingual
+    # model run in-process on the CPU (unfret.text_embeddings; nothing leaves the server), from text_model_path
+    # (`python -m unfret.text_embeddings <path>` downloads it; the container image doesn't carry it).
+    embedding_provider: Literal["local", "remote"] = "remote"
     embedding_model: str = "bge-multilingual-gemma2"
+    embedding_base_url: str = ""
+    text_model_path: str = "models/multilingual-e5-small-int8.onnx"
+    text_model_threads: int = Field(default=1, ge=1, le=8)
+    embedding_api_key: SecretStr = SecretStr("")
     # At most this many LLM/embedding calls in flight per process; a rate-limited (429) call is retried after a
     # jittered exponential backoff (base seconds), up to llm_max_retries times (as are dropped connections, 5xx).
     llm_max_concurrency: int = Field(default=8, ge=1)
@@ -204,6 +217,8 @@ class Settings(BaseSettings):
     # its longest side. The prices (euros per million tokens) are only for the cost the skill logs per check.
     photo_claims: bool = True
     photo_claims_model: str = "mistral-small-3.2-24b-instruct-2506"
+    # As llm_reasoning_effort, for photo_claims_model ("": not sent).
+    photo_claims_reasoning_effort: str = ""
     photo_claims_max_images: int = Field(default=3, ge=1, le=5)
     photo_claims_image_px: int = Field(default=768, ge=256, le=1536)
     # An answer the model gives with less confidence (0–1) than this is dropped.

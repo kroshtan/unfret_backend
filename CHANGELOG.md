@@ -19,6 +19,7 @@
   the photo model's calls, as `UNFRET_CLAIM_AUDIT_REASONING_EFFORT` already did for the claim audit (empty: not sent,
   as before). `none` keeps a model that reasons by default (GLM-5.3 Flash) from thinking before every short answer.
 * Evaluations record and replay only remote embeddings; the local model runs as is.
+
 ### Installments that cost more than the price
 
 * **New check** (`installments`, storefronts): installment and financing offers in the page text whose payments add

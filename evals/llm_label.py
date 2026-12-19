@@ -136,9 +136,17 @@ PRICES: dict[str, tuple[Decimal, Decimal]] = {
     "glm-5.3": (Decimal("1.80"), Decimal("5.50")),
     "deepseek-v4.1-flash-1017": (Decimal("0.60"), Decimal("1.80")),
     "qwen3.5-397b-a17b": (Decimal("0.60"), Decimal("3.60")),
+    # Not in the provider's public catalog yet: charged as its predecessor (1017).
+    "deepseek-v4.1-flash-1214": (Decimal("0.60"), Decimal("1.80")),
+    "gpt-oss-120b": (Decimal("0.15"), Decimal("0.60")),
+    "qwen3-235b-a22b-instruct-2507": (Decimal("0.75"), Decimal("2.25")),
+    "mistral-medium-3.5-128b": (Decimal("1.50"), Decimal("7.50")),
 }
 # Euros per million cached input tokens, where the provider bills them lower (others: the input price).
-CACHED_PRICES: dict[str, Decimal] = {"deepseek-v4.1-flash-1017": Decimal("0.12")}
+CACHED_PRICES: dict[str, Decimal] = {
+    "deepseek-v4.1-flash-1017": Decimal("0.12"),
+    "deepseek-v4.1-flash-1214": Decimal("0.12"),
+}
 DEAREST = (Decimal("1.80"), Decimal("5.50"))
 CALL_MARGIN = Decimal("0.05")  # a dear call, kept free under the cap for each call that may still land
 
@@ -387,9 +395,9 @@ def append_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def spent(corpus: Corpus) -> Decimal:
-    """What every recorded call of this labeller has cost so far, in euros."""
-    return sum((Decimal(str(r["cost_eur"])) for r in read_jsonl(corpus.root / CALLS)), Decimal(0))
+def spent(corpus: Corpus, ledger: Path = CALLS) -> Decimal:
+    """What every recorded call in a ledger (this labeller's by default) has cost so far, in euros."""
+    return sum((Decimal(str(r["cost_eur"])) for r in read_jsonl(corpus.root / ledger)), Decimal(0))
 
 
 def decisions(corpus: Corpus) -> list[dict[str, Any]]:
@@ -623,6 +631,8 @@ def messages(
 class Labeller:
     """One model, its call ledger and the spending cap."""
 
+    calls: Path = CALLS  # the call ledger, relative to the corpus
+
     def __init__(
         self,
         corpus: Corpus,
@@ -632,6 +642,8 @@ class Labeller:
         concurrency: int,
         *,
         prompt: str = PROMPT_VERSION,
+        ledger: Path = CALLS,
+        schema: type[BaseModel] | None = None,
     ) -> None:
         """
         Set up the client.
@@ -641,16 +653,19 @@ class Labeller:
         :param reasoning: OpenAI ``reasoning_effort`` (``""``: the model's default).
         :param budget: Stop before the whole ledger passes this many euros.
         :param concurrency: Calls in flight at once.
-        :param prompt: The prompt version (:data:`PROMPTS`).
+        :param prompt: The prompt version (:data:`PROMPTS`, or a subclass's own).
+        :param ledger: The call ledger, relative to the corpus; the budget caps this ledger's total.
+        :param schema: The answer's model (default: by the prompt version).
         """
         self.corpus = corpus
+        self.calls = ledger
         self.model = model
         self.reasoning = reasoning
         self.prompt = prompt
         self.budget = budget
         self.semaphore = asyncio.Semaphore(concurrency)
-        self.ledger = {r["key"]: r for r in read_jsonl(corpus.root / CALLS)}
-        self.spent = spent(corpus)
+        self.ledger = {r["key"]: r for r in read_jsonl(corpus.root / ledger)}
+        self.spent = spent(corpus, ledger)
         self.in_flight = 0
         self.answers: dict[str, dict[str, Any]] = {}  # the last validation's ledger rows by page
         client = ChatOpenAI(
@@ -662,7 +677,7 @@ class Labeller:
             timeout=300,
             max_retries=0,  # retried by throttled()
         )
-        schema = LevelLabel if prompt in LEVEL_PROMPTS else PageLabel
+        schema = schema or (LevelLabel if prompt in LEVEL_PROMPTS else PageLabel)
         self.structured = client.with_structured_output(schema, method="function_calling", include_raw=True)
 
     @property
@@ -674,6 +689,16 @@ class Labeller:
         """Whether the next call could pass the cap (a margin of one dear call, also for each call in flight)."""
         return self.spent + CALL_MARGIN * (self.in_flight + 1) > self.budget
 
+    def messages(self, record: LabelRecord, rows: dict[str, dict[str, Any]]) -> list[Any]:
+        """
+        The prompt for one page (a subclass builds its own).
+
+        :param record: The page's record.
+        :param rows: Every page's row.
+        :return: The system and user messages.
+        """
+        return messages(self.corpus, record, rows, self.prompt)
+
     async def label(self, record: LabelRecord, rows: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
         """
         Label one page (replayed from the ledger when this exact prompt was answered before).
@@ -682,7 +707,7 @@ class Labeller:
         :param rows: Every page's row.
         :return: The ledger row (answer, tokens, cost, model version), or ``None`` (failed, or over budget).
         """
-        prompt = messages(self.corpus, record, rows, self.prompt)
+        prompt = self.messages(record, rows)
         digest = hashlib.sha256("\n".join(str(m.content) for m in prompt).encode()).hexdigest()[:16]
         key = f"{self.name}:{self.prompt}:{record.id}:{digest}"
         if key in self.ledger and self.ledger[key].get("answer"):
@@ -705,7 +730,7 @@ class Labeller:
         cached = int((usage.get("input_token_details") or {}).get("cache_read", 0) or 0)
         cost = call_cost(self.model, tokens_in, tokens_out, cached)
         self.spent += cost
-        parsed: PageLabel | LevelLabel | None = result.get("parsed")
+        parsed: BaseModel | None = result.get("parsed")
         row = {
             "key": key,
             "id": record.id,
@@ -724,7 +749,7 @@ class Labeller:
             "at": now_iso(),
         }
         self.ledger[key] = row
-        append_jsonl(self.corpus.root / CALLS, [row])
+        append_jsonl(self.corpus.root / self.calls, [row])
         return row
 
     async def label_all(self, records: list[LabelRecord], rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:

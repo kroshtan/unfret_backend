@@ -257,6 +257,10 @@
       "title": "Looks bigger in the photos than its stated size",
       "detail": "The listing gives the size as {claim}, but next to the {reference} in photo {photo} it looks about {size} across."
     },
+    "photo_result_mismatch": {
+      "title": "A photo shows a result this product can't give",
+      "detail": "Photo {photo} shows {result} as what this {kind} gives{specs}, but it looks like a stock or professional picture. A {kind} like this one can't do that."
+    },
     "irreversible_payment_only": {
       "title": "Only payments you can't get back",
       "detail": "The shop mentions {methods} and no card, PayPal or other method with buyer protection. Money sent that way can't be reclaimed if nothing arrives."
@@ -791,6 +795,8 @@
     "photo_claims.count_seen": "Pieces seen in the photos",
     "photo_claims.count_mismatch": "Fewer pieces in the photo than stated",
     "photo_claims.size_mismatch": "Looks bigger in the photos than stated",
+    "photo_claims.result_photos": "Photos of the product's results checked",
+    "photo_claims.result_mismatch": "A photo shows a result the product can't give",
     "shop_links.shared_address_shops": "Address shared by other shops",
     "service_identity.kvk_shown": "KvK number shown",
     "service_identity.kvk_malformed": "KvK number looks wrong",
@@ -978,6 +984,7 @@
     "same_product": "Compare before you buy: the same product is sold elsewhere, maybe for less.",
     "compare_elsewhere": "Search for the product under other names: the same item is often sold elsewhere, for less.",
     "check_listing": "Go by the measurements and the number of pieces in the listing's text, not the photos, and look for buyers' own photos in the reviews.",
+    "check_results": "Don't go by the listing's pictures of what the product can do: look for buyers' own photos and results in the reviews.",
     "check_variant": "Pick the option you actually want and check its own price, photos and reviews: the listing's star rating covers every option.",
     "real_brand": "If you want the brand's product, buy it from the brand itself or a shop you know.",
     "compare_price": "Compare the price at a shop you know: a discount this good is rarely real.",

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### The photo check: a result the product can't give
+
+* `photo_claims` asks one more question for products whose photos may show their output or result (microscopes,
+  telescopes and binoculars, cameras and dashcams, night vision, projectors, magnifiers, flashlights, hair, skin, teeth
+  and weight-loss products, cleaners): does a photo show what the product produces rather than the product, and is
+  that realistic for this kind of product at its price and stated specs, or a stock or professional image of
+  something it can't do? A kids' microscope pictured with a micrograph of single bacteria is the case it was built
+  for. The kind comes from words in the title or the product's structured name or category (no extra model call;
+  accessories such as "camera bag" or "projector screen" left out).
+* New finding and card reason `photo_result_mismatch` ("A photo shows a result this product can't give"), level 3,
+  weak (the vision model's judgement; an honest maker's sample shot can look professional too), severity medium, next
+  step `check_results` (look for buyers' own photos and results in the reviews). No band rule: the level judge and the
+  learned model weigh it.
+* Cost bound: at most `photo_claims_max_images` photos per question; from a bigger gallery photo 1 (it often shows a
+  result on the product's own screen) and the photos the contact sheet (one call, as for count and size) names as
+  showing a result.
+  About 1,000 input and 60 output tokens per photo: under €0.0005 per check.
+
 ## [0.16.3](https://github.com/kroshtan/unfret_backend/compare/0.16.2...0.16.3) (2026-12-11)
 
 ### Production on the app box

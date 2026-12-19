@@ -93,6 +93,7 @@ REASON_SEVERITY: dict[str, Severity] = {
     "safety_gate_alert": "high",
     "photo_count_mismatch": "medium",
     "photo_size_mismatch": "medium",
+    "photo_result_mismatch": "medium",
     "irreversible_payment_only": "high",
     "founded_contradicted": "high",
     "far_below_market": "high",
@@ -1246,11 +1247,16 @@ _PHOTO_SIZE_RE = re.compile(
     r'^Says "(?P<claim>.{1,150}?)"; in photo (?P<photo>\d) it looks about (?P<cm>\d+) cm across next to the '
     r"(?P<reference>[^.]{1,30})\."
 )
+_PHOTO_RESULT_RE = re.compile(
+    r"^Photo (?P<photo>\d) shows (?P<result>[^\W\d_][^;()\d]{0,49}?) as what this (?P<kind>[a-z -]{1,30}?) gives"
+    r"(?: \(stated (?P<specs>[^()]{1,120})\))?;"
+)
+_STRAIGHT_QUOTES_RE = re.compile(r'"([^"]*)"')
 _INCHES_RE = re.compile(r"\d\s*(?:in\b|inch|\"|''|”|″)", re.IGNORECASE)
 
 
 def _photo_claims(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
-    """The listing's piece count or size against what its own photos show (photo_claims)."""
+    """The listing's piece count, size or results against what its own photos show (photo_claims)."""
     count = e.first("photo_count_mismatch")
     if count and e.f("photo_claims.count_mismatch") >= 1 and (m := _PHOTO_COUNT_RE.match(count.evidence)):
         fired["photo_count_mismatch"] = {
@@ -1269,6 +1275,14 @@ def _photo_claims(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
             "photo": m.group("photo"),
             "size": looks,
             "reference": m.group("reference"),
+        }
+    result = e.first("photo_result_mismatch")
+    if result and e.f("photo_claims.result_mismatch") >= 1 and (m := _PHOTO_RESULT_RE.match(result.evidence)):
+        fired["photo_result_mismatch"] = {
+            "photo": m.group("photo"),
+            "result": m.group("result"),
+            "kind": m.group("kind"),
+            "specs": f" (sold as {_STRAIGHT_QUOTES_RE.sub(r'“\1”', m.group('specs'))})" if m.group("specs") else "",
         }
 
 

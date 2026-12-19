@@ -139,11 +139,13 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
     # on goods shipped from overseas, a price that belongs to another item, hard-to-believe claims (the content
     # read's impression, but on the corpus 13% of scam pages and under 1% of legit ones; an established shop's one
     # such note is already dropped, shopper.build). Weak: a title of search terms (62% of junk pages, but also 5% of
-    # legit ones: common on marketplaces), visible text addressed to AI tools, and the note on details that don't
-    # match.
+    # legit ones: common on marketplaces), visible text addressed to AI tools, the note on details that don't
+    # match, and a photo of a result the product can't give (the vision model's judgement: an honest maker's sample
+    # shot can look professional too).
     **_table(
         3,
         "claim_contradicted:s implausible_claims:s data_inconsistency:w photo_count_mismatch:s photo_size_mismatch:s "
+        "photo_result_mismatch:w "
         "origin_doubt:s word_soup:w ai_text:w variant_bait_price:s",
     ),
     # 2 · overpaying: generic goods relabelled, dropship markup, hidden costs, costly returns, poor quality

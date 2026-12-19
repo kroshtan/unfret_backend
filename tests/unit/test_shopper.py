@@ -169,6 +169,9 @@ def _params() -> dict[str, str]:
         "price": "$100",
         "rate": "19.99%",
         "reference": "sofa",
+        "result": "individual bacteria",
+        "kind": "microscope",
+        "specs": " (sold as “200x”)",
     }
 
 

@@ -123,6 +123,7 @@ REASON_SOURCES: dict[str, str] = {
     "safety_gate_alert": "safety_gate",
     "photo_count_mismatch": "photos",
     "photo_size_mismatch": "photos",
+    "photo_result_mismatch": "photos",
     "overall": "model",
     # Service providers.
     "doorway_pages": "site_pages",
@@ -286,6 +287,7 @@ REASON_AREAS: dict[str, str] = {
             "safety_gate_alert",
             "photo_count_mismatch",
             "photo_size_mismatch",
+            "photo_result_mismatch",
         ),
         "product",
     ),
@@ -504,6 +506,7 @@ STEP_FOR_REASON: dict[str, str] = {
     ),
     "brand_photo_reused": "real_brand",
     **dict.fromkeys(("photo_count_mismatch", "photo_size_mismatch"), "check_listing"),
+    "photo_result_mismatch": "check_results",
     **dict.fromkeys(("variants_grouped", "variant_bait_price"), "check_variant"),
     "irreversible_payment_only": "buyer_protection",
     **dict.fromkeys(("installment_markup", "installment_interest"), "pay_at_once"),

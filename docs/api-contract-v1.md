@@ -2122,3 +2122,15 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   `installment_interest` (weak: an interest rate above 0% stated for paying over time, where no offer could be added
   up). 0% plans whose installments add up to the price are no finding. New next step `pay_at_once`. Clients that map
   reason keys should fall back to the `title`/`detail` text they already get.
+
+## Changes (a product photo showing a result the product can't give; backwards-compatible)
+
+- New reason type `photo_result_mismatch` on product pages (deep checks only), severity medium, level 3 (`doesnt_work`),
+  weak; source `photos`, checklist area `product`, next step `check_results` (new): "A photo shows a result this
+  product can't give". For products whose photos may show what they produce or achieve (microscopes, telescopes,
+  binoculars, cameras and dashcams, night vision, projectors, magnifiers, flashlights, hair, skin, teeth and
+  weight-loss products, cleaners), a photo of that result which the vision model reads as unrealistic for the kind of
+  product at its price, and as a stock or professional image (single bacteria under a kids' microscope). It changes no
+  band by itself. Clients that map reason keys should fall back to `title`/`detail`, as before.
+- Skill `photo_claims`: new features `photo_claims.result_photos` and `.result_mismatch` (not in the scorer); it now
+  also counts in "What we checked" when the product is such a kind and a photo could be read.

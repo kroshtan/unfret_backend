@@ -15,6 +15,8 @@ from pydantic import BaseModel
 
 from unfret.config import settings
 from unfret.spend import SpendMeter
+from unfret.text_embeddings import MODEL_NAME as LOCAL_MODEL_NAME
+from unfret.text_embeddings import local_embeddings
 
 logger = structlog.get_logger("unfret")
 
@@ -40,6 +42,7 @@ def get_llm() -> BaseChatModel:
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
         temperature=0,
+        reasoning_effort=settings.llm_reasoning_effort or None,
         timeout=settings.llm_timeout_s,
         max_retries=0,  # retried by throttled(), with jitter and inside the concurrency limit
     )
@@ -186,6 +189,7 @@ def get_vision_llm() -> BaseChatModel:
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
         temperature=0,
+        reasoning_effort=settings.photo_claims_reasoning_effort or None,
         timeout=settings.llm_timeout_s,
         max_retries=0,  # retried by throttled()
     )
@@ -220,20 +224,36 @@ def use_embeddings(embeddings: Embeddings | None) -> None:
 
 def get_embeddings() -> Embeddings:
     """
-    Return the shared embedding model (same provider and key as the chat model).
+    Return the shared embedding model.
 
-    :return: An embeddings client; ``check_embedding_ctx_length`` is off because the provider isn't OpenAI and
-        its tokenizer is unknown, so inputs are truncated by the caller instead.
+    The local one (:mod:`unfret.text_embeddings`) or, with ``UNFRET_EMBEDDING_PROVIDER=remote``, an
+    OpenAI-compatible endpoint.
+
+    :return: An embeddings client. The remote one's ``check_embedding_ctx_length`` is off because the provider
+        isn't OpenAI and its tokenizer is unknown, so inputs are truncated by the caller instead.
     """
-    return _embeddings_override or _ThrottledEmbeddings(_default_embeddings())
+    if _embeddings_override is not None:
+        return _embeddings_override
+    if settings.embedding_provider == "local":
+        return local_embeddings()
+    return _ThrottledEmbeddings(_remote_embeddings())
+
+
+def embedding_model_name() -> str:
+    """
+    The name of the embedding model in use (part of the evaluation cache's key).
+
+    :return: ``local:<model>`` or the remote model's name.
+    """
+    return f"local:{LOCAL_MODEL_NAME}" if settings.embedding_provider == "local" else settings.embedding_model
 
 
 @cache
-def _default_embeddings() -> Embeddings:
+def _remote_embeddings() -> Embeddings:
     return OpenAIEmbeddings(
         model=settings.embedding_model,
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
+        base_url=settings.embedding_base_url or settings.llm_base_url,
+        api_key=settings.embedding_api_key if settings.embedding_api_key.get_secret_value() else settings.llm_api_key,
         check_embedding_ctx_length=False,
         timeout=settings.llm_timeout_s,
         max_retries=0,  # retried by throttled()

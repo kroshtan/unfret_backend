@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Provider settings: embeddings and reasoning effort
+
+* The review check's embeddings have their own settings: `UNFRET_EMBEDDING_BASE_URL` and `UNFRET_EMBEDDING_API_KEY`
+  (empty: the LLM's, as before), and `UNFRET_EMBEDDING_PROVIDER` (`remote`, the default, or `local`).
+* `local` runs multilingual-e5-small (MIT, int8 ONNX, pinned by SHA-256; `python -m unfret.text_embeddings <path>`
+  downloads it with its tokenizer, about 135 MB) in-process on the CPU, like the image model: no review leaves the
+  server. About 0.03 s of CPU per review (0.35 s for a page of 13), one text per run (the int8 model's activations are quantised per run, so a
+  batch would make a text's vector depend on its neighbours). New dependency: `tokenizers`.
+* The off-topic review threshold and margin are calibrated per embedding model (the same percentile of 1,831 corpus
+  reviews' similarities as bge-multilingual-gemma2's 0.35): `greenpt/green-embeddings` 0.42 / 0.12,
+  `greenpt/qwen3-embedding-8b` 0.43 / 0.12, the local model 0.77 / 0.03. Another model's similarities shift
+  `reviews.title_similarity_mean` and `reviews.off_topic_share`; a scorer trained on one model's values should be
+  retrained after a switch.
+* `UNFRET_LLM_REASONING_EFFORT` and `UNFRET_PHOTO_CLAIMS_REASONING_EFFORT` send `reasoning_effort` with the main and
+  the photo model's calls, as `UNFRET_CLAIM_AUDIT_REASONING_EFFORT` already did for the claim audit (empty: not sent,
+  as before). `none` keeps a model that reasons by default (GLM-5.3 Flash) from thinking before every short answer.
+* Evaluations record and replay only remote embeddings; the local model runs as is.
+
 ### The teacher labeller (evals only)
 
 * `evals.teacher` (`teacher-v1`): two LLMs from different families label a page's overall risk level for the corpus,
@@ -345,7 +363,6 @@
 * **Readiness** drops the x402, credits and fiat fields and says `internal_api` (on or off).
 * **The engine's dev sweep** (`make e2e`) covers what shoppers' clients use; passes, x402, top-ups and OAuth move to
   the B2B service's own sweep.
-
 
 ### The payment workers can be off (the split)
 

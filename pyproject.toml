@@ -36,6 +36,7 @@ dependencies = [
     "segno>=1.6",
     "onnxruntime>=1.31 ; python_full_version < '3.15'",
     "numpy>=2.5",
+    "tokenizers>=0.22,<1",
 ]
 
 [project.urls]

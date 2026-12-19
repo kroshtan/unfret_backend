@@ -613,7 +613,10 @@ Settings are defined and validated in [`src/unfret/config.py`](src/unfret/config
 | `UNFRET_LLM_MODEL` | `mistral-small-3.2-24b-instruct-2506` | Used by every node and skill; must support tool calling |
 | `UNFRET_CLAIM_AUDIT` / `UNFRET_CLAIM_AUDIT_MODEL` | `true` / `glm-5.3` | The claim audit (deep checks): off reports nothing and costs nothing; its model, same provider and key, must support tool calling. `UNFRET_CLAIM_AUDIT_REASONING_EFFORT` (`none`) is sent as `reasoning_effort` (empty: the model's default), `UNFRET_CLAIM_AUDIT_MIN_CONFIDENCE` (`0.85`) drops less sure problems, `UNFRET_CLAIM_AUDIT_ATTEMPT_TIMEOUT_S` (`20`) and `UNFRET_CLAIM_AUDIT_MAX_OUTPUT_TOKENS` (`3000`) bound one attempt; `UNFRET_CLAIM_AUDIT_INPUT_EUR_PER_MTOK` / `_OUTPUT_EUR_PER_MTOK` (`1.80` / `5.50`) only price the cost it logs (`claim_audit_usage`); `UNFRET_CLAIM_AUDIT_SHOP_PAGES` (`true`) has it read a web shop's returns, shipping, about and contact pages too (`false`: the product page only) |
 | `UNFRET_VARIANT_CHECK` / `UNFRET_VARIANT_CHECK_MIN_CONFIDENCE` | `true` / `0.85` | The variant check (deep checks): off reports nothing and costs nothing. It uses the claim audit's model, timeout and prices (it logs `variant_check_usage`); a grouping the model is less sure of is dropped |
-| `UNFRET_EMBEDDING_MODEL` | `bge-multilingual-gemma2` | Review/title similarity, same provider |
+| `UNFRET_LLM_REASONING_EFFORT` / `UNFRET_PHOTO_CLAIMS_REASONING_EFFORT` | — | Sent as `reasoning_effort` with the main model's / the photo model's calls (`none` keeps a model that reasons by default, such as GLM-5.3 Flash, from thinking before every short answer); empty: not sent |
+| `UNFRET_EMBEDDING_PROVIDER` | `remote` | Review/title similarity: `remote` asks an OpenAI-compatible embeddings endpoint (below), `local` runs [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) in-process on the CPU instead |
+| `UNFRET_TEXT_MODEL_PATH` / `UNFRET_TEXT_MODEL_THREADS` | `models/multilingual-e5-small-int8.onnx` / `1` | The local text model and its CPU threads: `python -m unfret.text_embeddings <path>` downloads it and its tokenizer (pinned by SHA-256, about 135 MB; not in the container image); the similarity is skipped while the file is missing |
+| `UNFRET_EMBEDDING_MODEL` / `UNFRET_EMBEDDING_BASE_URL` / `UNFRET_EMBEDDING_API_KEY` | `bge-multilingual-gemma2` / — / — | The remote embedding model and its endpoint and key (empty: the LLM's). The off-topic threshold is calibrated per model (`reviews._CALIBRATION`); a model not listed there gets bge-multilingual-gemma2's |
 | `UNFRET_NETWORK_LOOKUPS` | `true` | RDAP, certificate transparency and EU VIES lookups about the shop, Wikidata and RDAP about the brand |
 | `UNFRET_DOMAIN_HISTORY` | `true` | The deep check's look at an old, doubtful shop's earlier copies in Common Crawl or the Internet Archive (`domain_history`), and the web archives' first copy of a shop's address; also needs network lookups |
 | `UNFRET_COMMONCRAWL_INDEX_URL` / `UNFRET_COMMONCRAWL_DATA_URL` | `https://index.commoncrawl.org` / `https://data.commoncrawl.org` | Common Crawl's index server (`collinfo.json` and each crawl's CDX index) and its WARC files (fetched by byte range) |
@@ -635,7 +638,7 @@ Settings are defined and validated in [`src/unfret/config.py`](src/unfret/config
 | `UNFRET_MAX_PAGE_BYTES` | `2097152` | Larger pages are rejected with 413/422 |
 | `UNFRET_SKILL_TIMEOUT_S` / `UNFRET_ANALYSIS_TIMEOUT_S` | `45` / `90` | A slow skill is skipped; a slow analysis returns 504 |
 | `UNFRET_CONTENT_ATTEMPT_TIMEOUT_S` | `20` | One attempt of the content read (the page text's LLM call); a slower one is abandoned and tried once more (`UNFRET_LLM_MAX_RETRIES`), within the skill timeout |
-| `UNFRET_LLM_ATTEMPT_TIMEOUT_S` | `15` | One attempt of every other LLM call (classification, triage, headline, the LLM judge, review embeddings); a slower one is abandoned and tried once more, within the skill timeout, or within the analysis timeout next to a skill round |
+| `UNFRET_LLM_ATTEMPT_TIMEOUT_S` | `15` | One attempt of every other LLM call (classification, triage, headline, the LLM judge, remote review embeddings); a slower one is abandoned and tried once more, within the skill timeout, or within the analysis timeout next to a skill round |
 | `UNFRET_ANALYZE_FETCH_PER_MINUTE` | `10` | Pages fetched per account per minute for URL-only analyses (the `/check` link checker); unreadable pages are free, so this bounds them |
 | `UNFRET_POSTGRES_URI` | `postgresql://unfret:unfret@localhost:5432/unfret` | Tables are created on startup |
 | `UNFRET_SESSION_SECRET` | — | Signs the free deep checks' proof-of-work challenges, and checks the session tokens older store clients send (the developer service issues them with the same secret); free deep checks are off (503) while empty |
@@ -845,6 +848,7 @@ Nothing announced: what Unfret offers is what the pages describe.
 
 - The image index is seeded with photo fingerprints from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) © Amazon.com, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); only derived fingerprints, ASINs and brands are kept.
 - Photo embeddings come from [DINOv2-small](https://huggingface.co/facebook/dinov2-small) (Apache-2.0), run locally through ONNX Runtime.
+- With `UNFRET_EMBEDDING_PROVIDER=local`, review/title text embeddings come from [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT; int8 ONNX export by Xenova), run locally through ONNX Runtime and [tokenizers](https://github.com/huggingface/tokenizers) (Apache-2.0).
 
 ## License
 

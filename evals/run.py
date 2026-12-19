@@ -12,8 +12,9 @@ re-scoring a recorded run costs nothing. Reports go to ``<corpus>/reports/``.
 
 Network lookups are off: domain age and VIES would look up today's registry data for pages captured years ago,
 which tells the model whether a scam domain has since died rather than anything about the page, and reverse image
-search is paid per search. URLs are withheld for the same reason unless ``--with-url`` is given. Embeddings are
-recorded and replayed like LLM responses. Each page's skill features are written next to the report, for training
+search is paid per search. URLs are withheld for the same reason unless ``--with-url`` is given. Embeddings come
+from the local model (``UNFRET_EMBEDDING_PROVIDER=local``, the default), or are recorded and replayed like LLM
+responses when they are remote. Each page's skill features are written next to the report, for training
 the scorer.
 
 ``--class`` picks the page classes to score (default ``product``: the product pages, exactly as before). The new
@@ -231,11 +232,14 @@ def configure(corpus: Corpus, *, replay: bool) -> None:
         settings.llm_api_key = SecretStr("replay")
         llm.get_llm.cache_clear()
         llm.get_claims_llm.cache_clear()
-    llm.use_embeddings(
-        CachedEmbeddings(
-            llm.get_embeddings(), settings.embedding_model, corpus.root / "llm_cache.sqlite", strict=replay
+    # The local embedding model is free and deterministic, so only a remote one's vectors are recorded.
+    llm.use_embeddings(None)
+    if settings.embedding_provider == "remote":
+        llm.use_embeddings(
+            CachedEmbeddings(
+                llm.get_embeddings(), llm.embedding_model_name(), corpus.root / "llm_cache.sqlite", strict=replay
+            )
         )
-    )
 
 
 def main() -> None:

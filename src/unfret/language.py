@@ -47,6 +47,7 @@ STOPWORDS: dict[str, frozenset[str]] = {
 
 _EN_NL_DE_FR = frozenset({"en", "nl", "de", "fr"})
 _WESTERN = _EN_NL_DE_FR | {"es", "it"}
+_INSTALLMENTS = frozenset({"en", "nl", "de", "cs", "da"})
 # The languages whose wording each feature's patterns know (unfret.facts.extract, unfret.facts.business and the
 # skills' own patterns). Keep in step with them when a pattern learns a language.
 PATTERN_LANGUAGES: dict[str, frozenset[str]] = {
@@ -58,6 +59,9 @@ PATTERN_LANGUAGES: dict[str, frozenset[str]] = {
     "payment_methods.irreversible": _EN_NL_DE_FR,
     "payment_methods.irreversible_only": _EN_NL_DE_FR,
     "payment_methods.protected": _EN_NL_DE_FR,
+    # installment offers and interest rates (unfret.graph.skills.installments)
+    "installments.costs_more": _INSTALLMENTS,
+    "installments.interest_stated": _INSTALLMENTS,
     # _STOCK_LEFT_RE
     "scarcity.claim": _EN_NL_DE_FR,
     # _FEE_RE

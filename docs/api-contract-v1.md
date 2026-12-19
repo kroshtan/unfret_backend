@@ -2112,3 +2112,13 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - `risk.combined` (levels 1, 2 and 3 together counting as 4) counts only findings that support their level and needs a
   strong one among them.
 - No schema change: the same fields, with the same meaning.
+
+## Changes (installments that cost more than the price; backwards-compatible)
+
+- New skill `installments` on storefronts, with features the shipped scorer doesn't use yet (`.costs_more`,
+  `.markup_pct`, `.interest_stated`), and two new finding and shopper reason types, both level 2 ("overpaying"):
+  `installment_markup` (strong: the page's installments, with any down payment or plan fee, add up to more than the
+  cash price, e.g. "10 payments of $12 add up to $120 for a $100 item: 20% more than paying at once.") and
+  `installment_interest` (weak: an interest rate above 0% stated for paying over time, where no offer could be added
+  up). 0% plans whose installments add up to the price are no finding. New next step `pay_at_once`. Clients that map
+  reason keys should fall back to the `title`/`detail` text they already get.

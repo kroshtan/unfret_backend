@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Dev on the Inference Cooperative
+
+* Dev (`config/deploy.dev.yml`) uses the Inference Cooperative's gateway with GreenPT-hosted models: GLM-5.3 Flash
+  for page reads, triage and photos (`reasoning_effort` `none`), GLM-5.3 for the claim audit and the level judge,
+  DeepSeek V4.1 Flash for the reports' second opinion, `greenpt/green-embeddings` for the review check. Its key is
+  the new `DEV_LLM_API_KEY` repo secret; production is unchanged (Scaleway, `LLM_API_KEY`).
+* Measured on 40 of the gold pages against the reference levels, with the same embeddings: exact level 17/40
+  (Scaleway 18/40), within one 26/40 (27/40), "any concern" 26/40 (26/40); 80% of findings the same. About
+  $0.011 a deep check (Scaleway about €0.016); median 7.2 s (4.2 s), p90 11.3 s (6.2 s).
+
 ### Provider settings: embeddings and reasoning effort
 
 * The review check's embeddings have their own settings: `UNFRET_EMBEDDING_BASE_URL` and `UNFRET_EMBEDDING_API_KEY`

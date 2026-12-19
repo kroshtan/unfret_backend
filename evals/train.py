@@ -157,6 +157,9 @@ FEATURE_SIGNS: dict[str, int] = {
             "shop_policies.origin_doubt",
             "payment_methods.irreversible_only",
             "payment_methods.irreversible",  # mentioned next to others: never a sign of a good shop
+            "installments.costs_more",
+            "installments.markup_pct",
+            "installments.interest_stated",
             "claims.origin_contradicted",
             "claims.store_without_address",
             "safety_gate.barcode_match",

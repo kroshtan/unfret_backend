@@ -52,6 +52,8 @@ REASON_SOURCES: dict[str, str] = {
     "countdown": "page",
     "preticked_addon": "page",
     "late_fees": "page",
+    "installment_markup": "page",
+    "installment_interest": "page",
     "big_discount": "page",
     "implausible_discount": "page",
     "reference_anchor": "page",
@@ -228,7 +230,7 @@ AREAS: dict[str, dict[str, tuple[str, ...]]] = {
             "variant_check",
         ),
         "reviews": ("reviews", "review_copies"),
-        "prices": ("pricing", "market_price", "dark_patterns", "shop_policies", "variant_check"),
+        "prices": ("pricing", "market_price", "dark_patterns", "shop_policies", "variant_check", "installments"),
         "tricks": ("html_source_signals", "injection", "dark_patterns"),
     },
     "ad": {
@@ -305,6 +307,8 @@ REASON_AREAS: dict[str, str] = {
             "preticked_addon",
             "drip_pricing",
             "late_fees",
+            "installment_markup",
+            "installment_interest",
             "big_discount",
             "was_price_unseen",
             "was_never_charged",
@@ -505,6 +509,7 @@ STEP_FOR_REASON: dict[str, str] = {
     "photo_result_mismatch": "check_results",
     **dict.fromkeys(("variants_grouped", "variant_bait_price"), "check_variant"),
     "irreversible_payment_only": "buyer_protection",
+    **dict.fromkeys(("installment_markup", "installment_interest"), "pay_at_once"),
     "safety_gate_alert": "safety_alert",
     **dict.fromkeys(
         (

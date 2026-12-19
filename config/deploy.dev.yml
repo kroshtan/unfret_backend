@@ -17,8 +17,25 @@ proxy:
 
 env:
   clear:
-    UNFRET_LLM_BASE_URL: https://api.scaleway.ai/v1
-    UNFRET_LLM_MODEL: mistral-small-3.2-24b-instruct-2506
+    # The LLM provider: the Inference Cooperative's OpenAI-compatible gateway, GreenPT-hosted models (`greenpt/`).
+    # The key is the DEV_LLM_API_KEY repo secret. GLM-5.3 Flash reads pages and photos (it reasons by default:
+    # "none" keeps its short answers short), GLM-5.3 audits claims and judges levels, DeepSeek V4.1 Flash gives the
+    # reports' second opinion (a different model from the main one), GreenPT's embeddings compare reviews with titles.
+    UNFRET_LLM_BASE_URL: https://gateway.inference.coop/v1
+    UNFRET_LLM_MODEL: greenpt/glm-5.3-flash
+    UNFRET_LLM_REASONING_EFFORT: none
+    UNFRET_PHOTO_CLAIMS_MODEL: greenpt/glm-5.3-flash
+    UNFRET_PHOTO_CLAIMS_REASONING_EFFORT: none
+    UNFRET_CLAIM_AUDIT_MODEL: greenpt/glm-5.3
+    UNFRET_REPORT_SECOND_OPINION_MODEL: greenpt/deepseek-v4.1-flash
+    UNFRET_EMBEDDING_MODEL: greenpt/green-embeddings
+    # The gateway's list prices per million tokens (input/output) are in US dollars; taken as euros they overstate
+    # the spend a little, which errs on the safe side for the free pool.
+    UNFRET_LLM_PRICES_EUR_PER_MTOK: "greenpt/glm-5.3-flash=0.12/0.48,greenpt/glm-5.3=1.18/4.71,greenpt/deepseek-v4.1-flash=0.37/1.44"
+    UNFRET_PHOTO_CLAIMS_INPUT_EUR_PER_MTOK: "0.12"
+    UNFRET_PHOTO_CLAIMS_OUTPUT_EUR_PER_MTOK: "0.48"
+    UNFRET_CLAIM_AUDIT_INPUT_EUR_PER_MTOK: "1.18"
+    UNFRET_CLAIM_AUDIT_OUTPUT_EUR_PER_MTOK: "4.71"
     UNFRET_PUBLIC_BASE_URL: https://dev.unfret.net
     # The page classes beyond products (p2p ads, service providers): on in dev and production.
     UNFRET_EXPANSION_CLASSES: "true"

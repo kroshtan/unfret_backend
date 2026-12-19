@@ -151,16 +151,17 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
     # 2 · overpaying: generic goods relabelled, dropship markup, hidden costs, costly returns, poor quality
     # Strong: a product read as generic factory goods, a brand with no presence anywhere, the same photo under other
     # brand names, wholesale-site links or images on the page, a checkout total above the page's price, a costly
-    # restocking fee, a premium-rate number, a near-free call-out fee, a low rating from many reviews. Weak: an
-    # unknown brand, the same (supplier's) photo on other shops, dropshipping tools, shipping from far, long
-    # delivery, a reseller rather than the brand, fees shown at checkout, no prices or a price set on site: each
-    # common among honest resellers and tradespeople.
+    # restocking fee, a premium-rate number, a near-free call-out fee, a low rating from many reviews, installments
+    # that add up to more than the cash price. Weak: an unknown brand, the same (supplier's) photo on other shops,
+    # dropshipping tools, shipping from far, long delivery, a reseller rather than the brand, fees shown at checkout,
+    # no prices or a price set on site (each common among honest resellers and tradespeople), an interest rate stated
+    # for installments that can't be added up (the plan shown may still be 0%).
     **_table(
         2,
         "generic_brand:w generic_product:s brand_no_presence:s rebranded_photo:s photo_reused:w "
         "dropshipping_tools:w supplier_links:s ships_from_far:w long_delivery:w seller_not_brand:w drip_pricing:s "
         "late_fees:w restocking_fee:s premium_number:s bait_callout:s vague_pricing:w quote_on_site:w "
-        "low_platform_rating:s",
+        "low_platform_rating:s installment_markup:s installment_interest:w",
     ),
     # 2: returns that cost a lot or can't be made (the money is the buyer's risk; the payment modifier is separate).
     # Strong: returns that must go abroad. Weak: a return address only on request, no return or withdrawal policy

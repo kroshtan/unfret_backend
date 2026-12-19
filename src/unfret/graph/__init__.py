@@ -36,6 +36,7 @@ from unfret.graph.skills.duplicate_ads import DuplicateAdsSkill
 from unfret.graph.skills.eu_registry import EuRegistrySkill
 from unfret.graph.skills.html_source_signals import HtmlSourceSignalsSkill
 from unfret.graph.skills.injection import InjectionSkill
+from unfret.graph.skills.installments import InstallmentsSkill
 from unfret.graph.skills.listing import ListingSkill
 from unfret.graph.skills.market_price import MarketPriceSkill
 from unfret.graph.skills.off_platform import OffPlatformSkill
@@ -82,6 +83,8 @@ SKILLS: list[Skill] = [
     # Product-page upgrades (2026-11): new features the shipped scorer doesn't use until it is retrained; their
     # signals reach the shopper as reasons and positives (unfret.shopper).
     PaymentMethodsSkill(),
+    # Installment offers that add up to more than the cash price.
+    InstallmentsSkill(),
     ClaimsSkill(),
     # Every checkable claim on the listing, checked by a stronger model (deep checks only).
     ClaimAuditSkill(),

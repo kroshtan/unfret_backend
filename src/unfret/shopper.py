@@ -41,6 +41,8 @@ REASON_SEVERITY: dict[str, Severity] = {
     "preticked_addon": "high",
     "drip_pricing": "high",
     "late_fees": "low",
+    "installment_markup": "medium",
+    "installment_interest": "low",
     "brand_photo_reused": "high",
     "rebranded_photo": "medium",
     "review_velocity": "high",
@@ -548,6 +550,8 @@ SIGN_REASONS: dict[str, str] = {
     "dark_patterns.preticked_addons": "preticked_addon",
     "dark_patterns.fee_mentions": "late_fees",
     "dark_patterns.checkout_markup_pct": "drip_pricing",
+    "installments.costs_more": "installment_markup",
+    "installments.interest_stated": "installment_interest",
     "injection.hidden_chars": "hidden_ai_text",
     "injection.instruction_hidden": "hidden_ai_text",
     "injection.instruction_visible": "ai_text",
@@ -744,6 +748,27 @@ def _pressure(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
     if e.f("listing.discount_pct") >= 0.5:
         fired["big_discount"] = {"pct": _pct(e.f("listing.discount_pct"))}
     _discounts(e, fired)
+    _installments(e, fired)
+
+
+# The installments skill's evidence: "10 payments of $12 add up to $120 for a $100 item: 20% more than …", and
+# "Paying in installments carries 19.99% interest: …".
+_INSTALLMENT_RE = re.compile(
+    r"^(?P<offer>.+?) adds? up to (?P<total>.+?) for an? (?P<price>.+?) item: (?P<pct>[\d.]+%) more"
+)
+_INTEREST_RE = re.compile(r"carries (?P<rate>[\d.]+%) interest")
+
+
+def _installments(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
+    """Installments that add up to more than the cash price, or an interest rate stated for them."""
+    if not e.storefront:
+        return
+    markup = e.first("installment_markup")
+    if e.f("installments.costs_more") >= 1 and markup and (m := _INSTALLMENT_RE.match(markup.evidence)):
+        fired["installment_markup"] = {k: m.group(k)[:80] for k in ("offer", "total", "price", "pct")}
+    interest = e.first("installment_interest")
+    if e.f("installments.interest_stated") >= 1 and interest and (m := _INTEREST_RE.search(interest.evidence)):
+        fired["installment_interest"] = {"rate": m.group("rate")}
 
 
 def _discounts(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:

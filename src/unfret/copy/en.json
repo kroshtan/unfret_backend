@@ -45,6 +45,14 @@
       "title": "Costs revealed later",
       "detail": "Some costs (such as shipping or fees) only appear at checkout."
     },
+    "installment_markup": {
+      "title": "Installments cost more",
+      "detail": "Paying in installments costs {pct} more: {offer} add up to {total} for a {price} item."
+    },
+    "installment_interest": {
+      "title": "Installments with interest",
+      "detail": "Paying in installments carries {rate} interest, so it costs more than paying at once."
+    },
     "review_velocity": {
       "title": "Suspicious number of reviews",
       "detail": "{count} ratings for a product that's only been listed for {age}."
@@ -766,6 +774,9 @@
     "payment_methods.irreversible_only": "Only payments you can't get back",
     "payment_methods.irreversible": "Bank transfer or crypto mentioned",
     "payment_methods.protected": "Payment with buyer protection",
+    "installments.costs_more": "Installments cost more than the price",
+    "installments.markup_pct": "How much more installments cost",
+    "installments.interest_stated": "Interest on installments",
     "claims.origin_contradicted": "Not where it says it is",
     "claims.store_without_address": "Mentions a store, gives no address",
     "domain_age.founded_claim_years": "Years in business claimed",
@@ -994,6 +1005,7 @@
     "take_time": "Ignore the pressure: take your time and compare the offer elsewhere.",
     "check_basket": "Check the basket before you pay: untick anything you didn't choose and look at the total.",
     "read_reviews": "Read the lowest-rated reviews, and look for reviews of the product on other sites.",
+    "pay_at_once": "If you can, pay the price at once: paying in installments here costs more in total.",
     "buyer_protection": "Only pay with a method that lets you get your money back, such as a credit card or PayPal.",
     "safety_alert": "Read the Safety Gate alert before you buy: the product may not be safe.",
     "p2p_pay_safely": "Pay through the platform, or when you collect the item, and keep the conversation on the platform.",

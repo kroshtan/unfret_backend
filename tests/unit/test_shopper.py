@@ -165,6 +165,9 @@ def _params() -> dict[str, str]:
         "padded": " The number only adds up if caps, lids or the box are counted as pieces too.",
         "size": "120 cm",
         "reference": "sofa",
+        "result": "individual bacteria",
+        "kind": "microscope",
+        "specs": " (sold as “200x”)",
     }
 
 

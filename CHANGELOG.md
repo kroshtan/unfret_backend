@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.17.2](https://github.com/kroshtan/unfret_backend/compare/0.17.1...0.17.2) (2026-12-20)
+
 ### Website copy for the consumer protection tool
 
 * The public pages say what Unfret is now: the consumer protection tool, free for shoppers, with one risk level from

@@ -259,3 +259,21 @@ async def test_a_quote_joined_with_an_ellipsis_counts_when_every_part_is_on_the_
     out = await results(SEA_CREATURES, ["environment", "ethics"])
     assert by_addon(out)["ethics"]["level"] == 2
     assert by_addon(out)["environment"]["level"] == 0
+
+
+async def test_shipped_far_counts_only_with_a_distance_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = (
+        "Live Tropical Shrimp Starter Pack. Shipped by mail in a padded envelope. Our shrimp are imported from "
+        "overseas breeders every week."
+    )
+
+    def concern(quote: str) -> PageRead:
+        return PageRead(can_judge=True, concerns=[Concern(kind="live_or_perishable_shipped_far", quote=quote)])
+
+    stub_model(monkeypatch, concern("Shipped by mail in a padded envelope"))
+    near = await results(page, ["environment"])
+    fact_cache.use_store(fact_cache.MemoryStore())
+    stub_model(monkeypatch, concern("imported from overseas breeders"))
+    far = await results(page, ["environment"])
+    assert near["addons"]["results"][0]["findings"] == []
+    assert [f["type"] for f in far["addons"]["results"][0]["findings"]] == ["live_or_perishable_shipped_far"]

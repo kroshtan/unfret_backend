@@ -18,6 +18,7 @@ Consumer protection, judged and explained by level. In short:
   another shop's photos) and fake discounts (price grids).
 * **Misfire fixes** from a blind review of the gold pages: fees, timers and other findings that fired on ordinary
   pages.
+* `/android` offers the Android app's 0.2.1 (was 0.2.0).
 * Evaluation tooling only (no production change): the level classifier trains on a label file and is measured on
   the gold set; production keeps its current scorer.
 

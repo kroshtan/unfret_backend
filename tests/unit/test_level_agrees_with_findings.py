@@ -148,10 +148,11 @@ def test_the_judge_names_its_findings_before_the_level() -> None:
         (4, ["new_domain", "generic_product"], [], None, 2),  # a strong finding below it doesn't back it
         (4, ["timer_resets"], [], None, 1),  # above it, with nothing to lift it
         (4, ["claim_contradicted", "generic_brand", "timer_resets"], ["generic_brand", "timer_resets"], None, 4),
-        (2, ["claim_contradicted"], [], "lowered", 2),  # recourse lowers one step
-        (1, ["claim_contradicted"], [], "lowered", 2),  # never more
+        (2, ["claim_contradicted"], [], "lowered", 3),  # payment protection never lowers a level
+        (1, ["claim_contradicted"], [], "lowered", 3),
         (4, ["generic_product"], [], "raised", 3),  # payment you can't get back raises one step
-        (3, ["safety_gate_alert"], [], "lowered", 4),  # recourse never lowers level 4
+        (3, ["safety_gate_alert"], [], "lowered", 4),  # nor level 4
+        (4, ["safety_gate_alert"], [], "raised", 4),  # level 4 stays 4
         (2, ["data_inconsistency"], [], None, 0),  # a note is never the reason
     ],
 )

@@ -27,6 +27,15 @@
 * US spelling (license, centers, colors, recognize); the API reference's description says "consumer protection
   checks: a risk level 0-4 with sourced findings" (was "Scam, dropshipping and dark-pattern signals").
 
+### Payment never lowers a quick check's level
+
+* The rule-based level (quick checks, and the level judge's fallback) follows the owner's rule of 2026-12-19, as the
+  level judge already does: payment protection (card, PayPal, buyer protection, a real return address) never lowers a
+  level and goes into the advice only; a page with no payment you can dispute raises it by one (level 4 stays 4).
+* No "fake" about a shop in finding text: the clone-shop evidence says "shops on consumer warning lists" (was "known
+  fake shops"; stored results still read), and the far-below-the-usual-price detail says "a product that isn't
+  genuine" (was "a fake").
+
 ## [0.17.1](https://github.com/kroshtan/unfret_backend/compare/0.17.0...0.17.1) (2026-12-20)
 
 ### Android 0.3.0 on /android

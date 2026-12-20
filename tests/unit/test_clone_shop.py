@@ -91,7 +91,10 @@ def test_skill_tells_a_shared_template(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shop_templates, "index", lambda: {logo.key: 974})
     out = asyncio.run(CloneShopSkill().run(_state(TEMPLATE_PAGE, "https://plumtide.shop/")))  # type: ignore[arg-type]
     finding = next(f for f in out["findings"] if f.type == "shared_template")
-    assert finding.evidence == "The page is built on the same template as 974 known fake shops (the same logo path)."
+    assert (
+        finding.evidence
+        == "The page is built on the same template as 974 shops on consumer warning lists (the same logo path)."
+    )
     assert out["features"]["clone_shop.shared_template"] == 1.0
 
 

@@ -21,9 +21,10 @@ levels themselves:
 - **Combining.** Smaller problems add up: a page with problems at levels 1, 2 and 3 together counts as level 4
   (it doesn't work, costs too much and pushes you to buy anyway). Only findings that bear out their level count,
   and at least one of them must be strong.
-- **Protection** is a modifier: recourse (card or platform payment with buyer protection, a real return address)
-  lowers the level by one, payment you can't get back (bank transfer, crypto, gift cards, cash up front) raises it
-  by one.
+- **Payment** is a modifier that only raises (Floris, 2026-12-19): a page offering no payment you can dispute (only
+  bank transfer, crypto, gift cards, cash up front) raises the level by one; card or PayPal alongside bank transfer
+  is not raised, and level 4 stays 4. Payment protection (card, PayPal, buyer protection, chargeback, a real return
+  address) never lowers a level: it goes into the advice only.
 
 **Who sets the level.** Checks only emit findings; a model sets the answer: the level judge
 (:mod:`unfret.level_judge`) when it is on, a level classifier once one is trained on level labels. Until then the
@@ -64,7 +65,7 @@ class FindingLevel:
     """What one finding (a card reason's type) is evidence for, and how strongly."""
 
     level: int | None  # 1–4, or None: not a level of its own (a modifier, or a note)
-    modifier: Direction | None = None  # "raised": takes recourse away; "lowered": gives recourse
+    modifier: Direction | None = None  # "raised": no payment you can dispute (nothing lowers a level)
     # strong: the finding alone makes its kind of problem likely; weak: common among honest shops and sellers too, so
     # it bears its level out only next to a strong finding or a scorer sure the page is bad (:func:`backed`). None
     # for what has no level of its own.
@@ -202,7 +203,8 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
     # The scorer's small signs standing in as one reason: no level of its own
     "overall": FindingLevel(None),
 }
-# Positives that give recourse: they lower the level.
+# Positives that give recourse (card or platform payment, buyer protection, pickup): shown and used in the advice,
+# but they never lower the level (Floris, 2026-12-19).
 RECOURSE_POSITIVES: frozenset[str] = frozenset({"protected_payment", "p2p_protection", "p2p_pickup"})
 # Things missing from the page (= unfret.shopper.ABSENCE_REASONS): evidence the scorer weighs, not something seen, so
 # they never lift a "Looks fine" page off no concern by themselves.
@@ -342,6 +344,7 @@ class LevelReason(BaseModel):
 class LevelModifier(BaseModel):
     """Protection moved the level."""
 
+    # "lowered" is no longer set (payment protection never lowers a level); kept so the pinned schemas stay the same.
     direction: Direction = Field(description="raised (payment you can't get back) or lowered (recourse).")
     type: str = Field(description="The reason (or positive) type behind it: irreversible_payment_only, …")
     text: str = Field(description='In words: "Raised: only payments you can\'t get back."')
@@ -451,7 +454,8 @@ def supported(
     that bear out their level (:func:`backed`: strong findings, and weak ones next to a strong finding of that level
     or higher, or with the scorer ``sure`` the page is bad; notes and modifiers carry none), one step more for each
     lower-level problem combining upward (:func:`combine` reaches 4 from levels 1, 2 and 3, with a strong finding
-    among them) and for payment you can't get back, one step less for recourse (never from level 4 or to 0). A level
+    among them) and for payment you can't get back. Payment protection never lowers it (a "lowered" modifier is
+    ignored: the floor is the level the findings bear out). A level
     outside that range would say "may not work as described" because of a brand-new web shop, or "may not arrive"
     because of a brand-new web shop alone, so it is moved to the nearest level the findings support. Without any such
     finding there is no concern.
@@ -459,7 +463,7 @@ def supported(
     :param level: The level as answered (0-4).
     :param used: The finding types it rests on.
     :param combined: The finding types that combined upward, if any.
-    :param modifier: The protection step, if any.
+    :param modifier: The payment step, if any (only "raised" moves the level).
     :param sure: The scorer is sure the page is bad (:func:`scorer_sure`).
     :return: The level, 0-4.
     """
@@ -476,8 +480,7 @@ def supported(
             return NONE
     if modifier == "raised":
         high += 1
-    low = base - 1 if modifier == "lowered" and 1 < base < 4 else base
-    return min(max(level, low), high, 4)
+    return min(max(level, base), high, 4)
 
 
 def _supported_strength(used: list[str], combined: list[str], *, sure: bool) -> tuple[list[int], int, int]:
@@ -577,9 +580,10 @@ def from_band(
 
     The most serious level the findings that bear out their level point at (:func:`backed`: strong findings, and weak
     ones next to a strong finding of that level or higher, or with the scorer ``sure`` the page is bad), level 4 at
-    "Serious concerns" (which the scorer reserves for pages it is sure about), combined upward and moved by protection
-    (:func:`combine`, which needs a strong finding to reach 4; one step either way). Recourse never lowers level 4 (a
-    chargeback doesn't undo stolen card details or an unsafe product). The band never caps the level below the
+    "Serious concerns" (which the scorer reserves for pages it is sure about), combined upward (:func:`combine`, which
+    needs a strong finding to reach 4) and raised one step when the page offers no payment you can dispute. Payment
+    protection (card, PayPal, buyer protection, a real return address) never lowers the level: a chargeback doesn't
+    undo a bad product or stolen card details, so it goes into the advice only. The band never caps the level below the
     findings it names: "Level 3 because: Safety Gate alert" would contradict itself, so a "Worth a look" page with a
     strong level-4 finding is level 4, and the level judge (when on) decides whether that finding matters. A weak
     finding nothing backs (a brand-new web shop, and nothing else that says the shop may not be real) is shown, but
@@ -593,7 +597,7 @@ def from_band(
 
     :param band: reliable, concerns, careful or junk_or_scam.
     :param reason_types: Every reason that fired (not only the three shown), strongest first.
-    :param positive_types: The positives shown.
+    :param positive_types: The positives shown (payment protection among them never lowers the level).
     :param titles: Reason titles as the card shows them (by type); the catalogue's otherwise.
     :param told_only: Reasons the verdict shows but doesn't weigh (a claim that only contradicts the page).
     :param degraded: A key step didn't finish (:attr:`unfret.scoring.Assessment.degraded`).
@@ -629,17 +633,12 @@ def from_band(
     if band == "junk_or_scam":
         level = 4
     modifier: LevelModifier | None = None
+    del positive_types  # payment protection never lowers the level (Floris, 2026-12-19): advice only
     raising = next((t for t in types if (e := FINDING_LEVELS.get(t)) and e.modifier == "raised"), None)
-    lowering = next((t for t in positive_types if t in RECOURSE_POSITIVES), None)
     if raising and level < 4:
         level += 1
         modifier = LevelModifier(
             direction="raised", type=raising, text=str(copy["raised"]).format(reason=title_of(raising, titles))
-        )
-    elif lowering and not raising and 1 < level < 4:
-        level -= 1
-        modifier = LevelModifier(
-            direction="lowered", type=lowering, text=str(copy["lowered"]).format(reason=title_of(lowering, titles))
         )
     because = sorted(
         (

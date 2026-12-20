@@ -513,7 +513,8 @@ def test_clone_shop_reasons() -> None:
         Finding(
             skill="clone_shop",
             type="shared_template",
-            evidence="The page is built on the same template as 974 known fake shops (the same logo path).",
+            evidence="The page is built on the same template as 974 shops on consumer warning lists "
+            "(the same logo path).",
         ),
         Finding(
             skill="clone_shop",
@@ -539,6 +540,13 @@ def test_clone_shop_reasons() -> None:
     template = next(r for r in verdict.reasons if r.type == "shared_template")
     assert template.detail.startswith("This shop is built on the same template as 974 shops on consumer warning lists")
     assert template.level == 4
+    # Evidence stored before the neutral wording still reads.
+    old = [
+        findings[0].model_copy(update={"evidence": "… same template as 974 known fake shops (the same logo path)."})
+    ]
+    assert "974 shops on consumer warning lists" in next(
+        r.detail for r in build(20, features, findings=old, facts=PageFacts()).reasons if r.type == "shared_template"
+    )
     # On a marketplace listing the shop's own template and address say nothing.
     assert not shopper.fired_reasons(
         features=features, findings=findings, facts=PageFacts(), page_type="aggregate_listing"

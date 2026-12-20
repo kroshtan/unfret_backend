@@ -303,7 +303,7 @@
     },
     "far_below_market": {
       "title": "Far below the usual price",
-      "detail": "This product (same barcode) costs {pct} less here than the typical price at {count} other {shops} we've seen in the last three months. Prices that low often mean a fake, or an order that never arrives."
+      "detail": "This product (same barcode) costs {pct} less here than the typical price at {count} other {shops} we've seen in the last three months. Prices that low often mean a product that isn't genuine, or an order that never arrives."
     },
     "origin_contradicted": {
       "title": "Not where it says it is",

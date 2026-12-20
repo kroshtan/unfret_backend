@@ -50,15 +50,20 @@ def test_the_explanation_names_what_the_level_rests_on_or_says_nothing() -> None
     )
 
 
-def test_payment_you_cant_get_back_raises_and_recourse_lowers() -> None:
+def test_payment_you_cant_get_back_raises_and_protection_never_lowers() -> None:
     raised = levels.from_band("careful", ["generic_product", "irreversible_payment_only"])
     assert raised.level == 3 and raised.modifier and raised.modifier.direction == "raised"
     assert raised.explanation.endswith("Raised: Only payments you can't get back.")
-    lowered = levels.from_band("careful", ["claim_contradicted"], positive_types=["protected_payment"])
-    assert lowered.level == 2 and lowered.modifier and lowered.modifier.direction == "lowered"
-    # A chargeback doesn't undo stolen card details or an unsafe product.
-    kept = levels.from_band("careful", ["safety_gate_alert"], positive_types=["protected_payment"])
-    assert kept.level == 4 and kept.modifier is None
+    # Level 4 stays 4.
+    top = levels.from_band("careful", ["safety_gate_alert", "irreversible_payment_only"])
+    assert top.level == 4 and top.modifier is None
+    # Payment protection goes into the advice only (Floris, 2026-12-19): never a lower level.
+    for positive in sorted(levels.RECOURSE_POSITIVES):
+        for reasons, level in ((["claim_contradicted"], 3), (["generic_product"], 2), (["safety_gate_alert"], 4)):
+            kept = levels.from_band("careful", reasons, positive_types=[positive])
+            assert (kept.level, kept.modifier) == (level, None)
+    # Installments that cost more than the cash price are level 2.
+    assert levels.from_band("careful", ["installment_markup"]).level == 2
 
 
 def test_the_translation_follows_the_findings_it_names() -> None:

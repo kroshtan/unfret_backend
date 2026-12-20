@@ -199,7 +199,7 @@ async def test_free_text_clears_only_irreversible_but_is_no_recourse() -> None:
 
 
 @pytest.mark.parametrize("html", [PAYMENT_ICONS, STRUCTURED], ids=["payment icons", "structured data"])
-async def test_offered_methods_are_recourse(html: str) -> None:
+async def test_offered_methods_are_recourse_but_never_lower_the_level(html: str) -> None:
     facts, features, findings = await payments(html)
     assert features["payment_methods.protected"] == 1.0
     assert [f.type for f in findings] == ["protected_payment"]
@@ -207,7 +207,7 @@ async def test_offered_methods_are_recourse(html: str) -> None:
     positive = next(p for p in v.positives if p.type == "protected_payment")
     assert "Payment methods" not in positive.detail
     risk = levels.from_band("careful", ["claim_contradicted"], positive_types=[p.type for p in v.positives])
-    assert risk.modifier is not None and risk.modifier.direction == "lowered"
+    assert (risk.level, risk.modifier) == (3, None)  # payment protection goes into the advice only
 
 
 def test_the_scorer_never_reads_a_bank_transfer_as_lower_risk() -> None:

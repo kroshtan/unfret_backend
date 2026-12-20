@@ -2156,6 +2156,15 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   payment never lowers a judged level (`modifier.direction` is only `raised`, by payment you can't get back on the
   card); an installment or financing offer that costs more in total than the cash price is level 2.
 
+## Changes (payment never lowers a level on quick checks either; neutral clone-shop evidence; backwards-compatible)
+
+- The rule-based level (`risk.source` `band`: quick checks, and the fallback when the level judge fails) follows the
+  judge's payment rule: payment protection (card, PayPal, buyer protection, a real return address) never lowers the
+  level; it goes into the advice only. A page offering no payment you can dispute still raises the level by one
+  (never above 4). `modifier.direction` is now only ever `raised`; `lowered` stays in the schema (and its description) unchanged.
+- The `clone_shop` finding's evidence says "… the same template as N shops on consumer warning lists (…)" (was
+  "N known fake shops").
+
 ## Changes (optional add-ons: Environment, Ethics, Data; backwards-compatible)
 
 - New optional request field `addons` on `POST /v1/analyze` and `/v1/analyze/stream` (and the internal `/v1/check`):

@@ -1035,9 +1035,12 @@ def _network(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
         }
 
 
-# The clone_shop skill's evidence: "The page is built on the same template as 974 known fake shops (…).", 'The address
+# The clone_shop skill's evidence: "The page is built on the same template as 974 shops on consumer warning lists
+# (…)." (earlier "… as 974 known fake shops (…).", still in stored results), 'The address
 # "example.shop" looks like "Example", …', "17 of the page's photos are loaded from another shop on Shopify, …".
-_TEMPLATE_RE = re.compile(r"as (?P<count>[\d,]+) known fake shops \((?P<what>[^)]+)\)")
+_TEMPLATE_RE = re.compile(
+    r"as (?P<count>[\d,]+) (?:shops on consumer warning lists|known fake shops) \((?P<what>[^)]+)\)"
+)
 _LOOKALIKE_RE = re.compile(r'^The address "(?P<domain>[^"]+)" looks like "(?P<brand>[^"]+)"')
 _HOTLINKED_RE = re.compile(r"^(?P<count>\d+) of the page's photos")
 

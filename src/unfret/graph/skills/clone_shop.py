@@ -176,7 +176,10 @@ class CloneShopSkill(Skill):
     """A fake-shop template, a lookalike domain, and another shop's photos on a shop's own site."""
 
     name = "clone_shop"
-    description = "Checks for a fake-shop template, a domain that imitates a brand, and another shop's photos."
+    description = (
+        "Checks for a template shared by shops on warning lists, a domain that imitates a brand, and another shop's "
+        "photos."
+    )
     page_types = STOREFRONTS
     features = ("shared_template", "template_shops", "domain_lookalike", "hotlinked_photos")
 
@@ -200,8 +203,8 @@ class CloneShopSkill(Skill):
             observations.append(
                 Observation(
                     type="shared_template",
-                    evidence=f"The page is built on the same template as {template.shops:,} known fake shops "
-                    f"({_kinds(template.kinds)}).",
+                    evidence=f"The page is built on the same template as {template.shops:,} shops on consumer "
+                    f"warning lists ({_kinds(template.kinds)}).",
                 )
             )
         like = domain_lookalike(host, text)

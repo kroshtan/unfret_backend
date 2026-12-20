@@ -26,8 +26,9 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str = ""
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 1
-    # The judge's LLM writes the shopper headline; off (evaluation runs) → a template per verdict band.
-    llm_explanations: bool = True
+    # The judge's LLM writes a headline from the band's reasons. Off by default: the card's headline is the risk
+    # level's own sentence (unfret.card.follow_level), which replaces it on every result, so the call only cost money.
+    llm_explanations: bool = False
     # Embeddings for review/title similarity. "remote": embedding_model at an OpenAI-compatible endpoint,
     # embedding_base_url and embedding_api_key (empty: llm_base_url and llm_api_key). "local": a small multilingual
     # model run in-process on the CPU (unfret.text_embeddings; nothing leaves the server), from text_model_path

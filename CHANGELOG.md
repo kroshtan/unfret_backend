@@ -19,6 +19,8 @@
   stored before levels keep their band.
 * Copy without the score: the small signs' detail says they "raised a concern" (was "lowered the score"), and the
   `overall` reason is "Several small things together" (was "Scored lower than most pages").
+* `UNFRET_LLM_EXPLANATIONS` is off by default: the LLM-written headline it paid for is replaced by the level's
+  sentence on every result, so the call only cost money (one fewer LLM call per scored check).
 * API (backwards-compatible: no field removed): `score` and `assessment.risk_score` (and `/v1/check`'s `risk_score`)
   stay as the scorer's raw model scores for developers, documented as a hint the level weighs, not the verdict.
   `verdict.band` stays, deprecated.

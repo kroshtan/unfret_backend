@@ -166,6 +166,9 @@ jobs:
           UNFRET_ADMIN_TOKEN: ${{ secrets.PROD_ADMIN_TOKEN }}
           # The internal API for the developer service (the same value as its PROD_INTERNAL_TOKEN).
           UNFRET_INTERNAL_TOKEN: ${{ secrets.PROD_INTERNAL_TOKEN }}
+          # Production's box (config/deploy.production.yml), where scripts/private-model.sh installs the scorer and the
+          # shop-template index. Without it the script's default (the forge's box) got them since the move.
+          MODEL_HOST: kamal@89.58.58.13
         run: |
           set -euo pipefail
           missing=()

@@ -40,6 +40,7 @@ import {
   reportableFindings,
   resultNodes,
 } from "./check-render.js";
+import { addonsSummary, wireAddonSwitches } from "./addon-switches.js";
 import { solve } from "./new-pass.js";
 import { takeHandedLink } from "./start-check.js";
 
@@ -80,6 +81,8 @@ const checkButton = $("check");
 let running = null; // the AbortController of the check in progress
 let last = null; // { body, result } of the check on screen, for a report or a share
 let preview = null; // what sharing the check on screen would make public
+// The add-ons turned on (Environment, Ethics, Data): kept in this browser only, sent with a deep check (addon-switches.js).
+const addonsOn = wireAddonSwitches($("addon-switches"));
 
 // ── Storage (try/catch: private modes and blocked storage must still work) ─────────────────────────────────
 
@@ -207,6 +210,8 @@ function renderResult(result, because = null) {
   const hint = deepHintOf(result);
   if (result.tier === "quick") {
     nodes.push(el("p", "small", "Quick check: Unfret read only this page, by its rules, without looking the shop up elsewhere."));
+    const on = addonsOn();
+    if (on.length) nodes.push(el("p", "small", `${addonsSummary(on)}. They run with deep checks only, so this result doesn't include them.`));
   }
   // What the check cost, as a sentence: "This check used one of your free checks; 4 are left.", "Quick checks are free."
   const charge = chargeNoteOf(result);
@@ -368,6 +373,9 @@ async function unreadableFirst(link, abort) {
 async function run(link, tier, abort, because = null, work = null) {
   const body = tier === "quick" ? { url: link, tier } : { url: link };
   if (work) body.proof_of_work = { challenge: work.challenge, solution: work.solution };
+  // The add-ons run with deep checks only; a quick check is sent without them.
+  const addons = tier === "quick" ? [] : addonsOn();
+  if (addons.length) body.addons = addons;
   $("progress-status").textContent = "Opening the shop's page…";
   const steps = [];
   try {

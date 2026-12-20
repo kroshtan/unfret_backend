@@ -287,7 +287,7 @@ async def test_privacy_statement_covers_storage_logs_bases_and_rights(client: ht
     assert "sets <strong>no cookies</strong>" in text
     # unfret-developer-sign-in (unfret-account before), unfret-new-key, unfret-invite-claims, unfret-free-pass,
     # unfret-developer-pass
-    for key in ("Your sign-in", "A new pass", "Claim tokens", "A note", "A date", "A contributor key"):
+    for key in ("Your sign-in", "A new pass", "Claim tokens", "A note", "A date", "A contributor key", "Your add-ons"):
         assert f"<strong>{key}</strong>" in text
     assert "no request log" in text and "proxy log" not in text  # kamal-proxy runs with Docker's `none` log driver
     assert "salted one-way hash, in memory only" in text
@@ -316,6 +316,7 @@ def test_the_privacy_statement_names_every_key_the_site_keeps_in_the_browser() -
         "unfret-start-check",
         "unfret-developer-pass",
         "unfret-contributor-key",
+        "unfret-addons",
     }
 
 

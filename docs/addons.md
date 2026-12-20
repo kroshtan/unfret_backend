@@ -1,7 +1,8 @@
 # Add-ons: Environment, Ethics, Data
 
 The **consumer protection scan** is Unfret's base check: its level 0–4 is what Unfret answers. On top of it, a shopper
-(in the extension's or app's settings, kept on the device) or a developer (the API option
+(under "Add-ons" on the link checker `/check`, or in the extension's or app's settings; kept on the device only:
+`addon-switches.js`) or a developer (the API option
 `addons: ["environment", "ethics", "data"]`) can turn on any of three **add-ons**. They are off by default, sent with a
 check as plain on/off flags and never stored. Code: `src/unfret/addons/`.
 

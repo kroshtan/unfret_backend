@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 
-from unfret import card, crowd, observations, page_fetch, reports, result_cache, shares, spend
+from unfret import addons, card, crowd, observations, page_fetch, reports, result_cache, shares, spend
 from unfret.auth import optional_account
 from unfret.config import settings
 from unfret.deep_pow import DeepChallenges
@@ -384,6 +384,24 @@ def _kept(result: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
+async def _with_addons(result: dict[str, Any], body: AnalyzeRequest) -> dict[str, Any]:
+    """
+    A result with the request's turned-on add-ons applied (:func:`unfret.addons.for_request`), for this response only.
+
+    The result cache and the label token keep the result without them; the share token vouches for the response as
+    shown, so a shopper who makes it public shares what they saw (naming no one). Quick checks collect no add-on facts
+    and ignore the option.
+
+    :param result: The result as cached.
+    :param body: The request (its ``addons`` and the page's address).
+    :return: The result for this response.
+    """
+    verdict = result.get("verdict")
+    if not body.addons or body.tier != "deep" or not isinstance(verdict, dict):
+        return result
+    return {**result, "verdict": await addons.for_request(verdict, body.addons, body.url)}
+
+
 def _response(
     result: dict[str, Any],
     balance: int | None,
@@ -411,6 +429,8 @@ def _response(
     secret = settings.session_secret.get_secret_value()
     verdict = result.get("verdict") or {}
     risk = verdict.get("risk") or {}
+    # The label token keeps the consumer protection level: never which add-ons were on, nor their raise.
+    level = ((verdict.get("addons") or {}).get("protection") or risk).get("level")
     if shared_from is not None and settings.crowd_labels and 0 <= int(result["score"]) <= 100:
         # Lets whoever sees this result report it (POST /v1/labels); nothing is stored now, and it names no one.
         response.label_token = crowd.issue_token(
@@ -418,7 +438,7 @@ def _response(
             reports.input_hash(shared_from),
             tier=tier,
             score=int(result["score"]),
-            level=int(risk["level"]) if "level" in risk else None,
+            level=int(level) if level is not None else None,
             types=[b["type"] for b in risk.get("because", [])] + [r["type"] for r in verdict.get("reasons", [])],
             ttl_s=settings.crowd_label_token_ttl_s,
         )
@@ -512,6 +532,7 @@ async def _cached(
     balance = None
     token = _report_token(sent or body, account, cached)
     shopper = account is None and body.tier == "deep" and cached["score"] != -1
+    cached = await _with_addons(cached, body)
     response = _response(
         cached, balance, charged=False, tier=body.tier, free_check=shopper, report_token=token, shared_from=body
     )
@@ -544,7 +565,7 @@ async def _finished(
         spend.count_free_check()  # a shopper's free deep check: for the average cost of one (the pool in checks)
     balance = None
     response = _response(
-        result,
+        await _with_addons(result, body),
         balance,
         charged=charge.charged,
         tier=body.tier,

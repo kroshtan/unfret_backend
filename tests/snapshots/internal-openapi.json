@@ -1,6 +1,221 @@
 {
  "components": {
   "schemas": {
+   "AddOnFinding": {
+    "description": "One sourced, dated fact for an add-on.",
+    "properties": {
+     "addon": {
+      "description": "environment, ethics or data.",
+      "enum": [
+       "environment",
+       "ethics",
+       "data"
+      ],
+      "title": "Addon",
+      "type": "string"
+     },
+     "area": {
+      "description": "The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, origin, production_energy, packaging, shipping, recyclability, forced_labor, sanctions, signup, consent, cookies, trackers, privacy_policy, forms.",
+      "title": "Area",
+      "type": "string"
+     },
+     "date": {
+      "default": "",
+      "description": "ISO date of the record, of the list copy it was matched in, or of the check (for what the page states).",
+      "maxLength": 10,
+      "title": "Date",
+      "type": "string"
+     },
+     "effect": {
+      "description": "concern (counts toward the add-on's level), positive (shown, never lowers anything) or note (shown, changes nothing).",
+      "enum": [
+       "concern",
+       "positive",
+       "note"
+      ],
+      "title": "Effect",
+      "type": "string"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A concern's level on the add-on's own scale; null otherwise.",
+      "title": "Level"
+     },
+     "source": {
+      "description": "Where it comes from: \"EU energy label database (EPREL)\".",
+      "maxLength": 160,
+      "title": "Source",
+      "type": "string"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A public page with the record.",
+      "title": "Source Url"
+     },
+     "text": {
+      "description": "The fact in words: \"The EU energy label for this model is G.\"",
+      "maxLength": 400,
+      "title": "Text",
+      "type": "string"
+     },
+     "type": {
+      "description": "The finding's stable key, e.g. \"energy_label_bottom\", \"uflpa_entity\".",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addon",
+     "area",
+     "type",
+     "effect",
+     "text",
+     "source"
+    ],
+    "title": "AddOnFinding",
+    "type": "object"
+   },
+   "AddOnResult": {
+    "description": "One turned-on add-on's answer: its own level, or not enough data.",
+    "properties": {
+     "addon": {
+      "enum": [
+       "environment",
+       "ethics",
+       "data"
+      ],
+      "title": "Addon",
+      "type": "string"
+     },
+     "because": {
+      "description": "The finding types its level rests on.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Because",
+      "type": "array"
+     },
+     "explanation": {
+      "description": "One sentence: what the level rests on, or why there is no level.",
+      "title": "Explanation",
+      "type": "string"
+     },
+     "findings": {
+      "description": "Its facts, worst first.",
+      "items": {
+       "$ref": "#/components/schemas/AddOnFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "label": {
+      "description": "Its level in words (\"Green claims you can't check\"), or \"Not enough data\".",
+      "title": "Label",
+      "type": "string"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The add-on's own level (0 looked and found nothing \u2026 4); null: not enough data.",
+      "title": "Level"
+     },
+     "name": {
+      "description": "The add-on in words: \"Environment\".",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addon",
+     "name",
+     "level",
+     "label",
+     "explanation"
+    ],
+    "title": "AddOnResult",
+    "type": "object"
+   },
+   "AddOns": {
+    "description": "The turned-on add-ons of a check: each one's level and facts, and whether one raised the overall level.",
+    "properties": {
+     "protection": {
+      "$ref": "#/components/schemas/Protection",
+      "description": "The consumer protection level, unadjusted."
+     },
+     "raised_by": {
+      "description": "The add-ons whose level is the overall level, when it is above the consumer protection level.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "title": "Raised By",
+      "type": "array"
+     },
+     "raised_text": {
+      "default": "",
+      "description": "\"Raised to 4 because Ethics is on: \u2026\"; empty when not raised.",
+      "title": "Raised Text",
+      "type": "string"
+     },
+     "requested": {
+      "description": "The add-ons turned on for this check.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "title": "Requested",
+      "type": "array"
+     },
+     "results": {
+      "description": "One per turned-on add-on, in the order environment, ethics, data.",
+      "items": {
+       "$ref": "#/components/schemas/AddOnResult"
+      },
+      "title": "Results",
+      "type": "array"
+     }
+    },
+    "required": [
+     "requested",
+     "protection",
+     "results"
+    ],
+    "title": "AddOns",
+    "type": "object"
+   },
    "DeepCheck": {
     "description": "On a quick result only: whether a deep check of the same page is worth suggesting, and what it would add.\n\nWorked out from the quick result alone; it never changes the quick verdict.",
     "properties": {
@@ -263,6 +478,20 @@
    "InternalCheckRequest": {
     "description": "A check for the B2B service: the page, the tier and policy, and who pays.",
     "properties": {
+     "addons": {
+      "description": "Add-ons the caller asked for (environment, ethics, data): applied to this answer only, never stored.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Addons",
+      "type": "array"
+     },
      "caller": {
       "anyOf": [
        {
@@ -481,6 +710,27 @@
     "title": "Meter",
     "type": "object"
    },
+   "Protection": {
+    "description": "The consumer protection scan's own level, before any add-on: always shown underneath.",
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "level": {
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "Level",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "level",
+     "label"
+    ],
+    "title": "Protection",
+    "type": "object"
+   },
    "Risk": {
     "description": "The overall risk level and why.",
     "properties": {
@@ -588,6 +838,26 @@
       ],
       "description": "Set when protection raised or lowered it."
      },
+     "raised_by": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "environment",
+          "ethics",
+          "data"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The turned-on add-ons (the request's addons) whose level is the overall level, above the consumer protection level: then label is \"Level 4 \u00b7 Raised for Ethics\" instead of the level's usual name, and verdict.addons.protection keeps the consumer protection level. Null when none did.",
+      "title": "Raised By"
+     },
      "source": {
       "description": "Who set it: band (translated from the scorer's band, until a level model is on), judge (the level judge), classifier (a level classifier).",
       "enum": [
@@ -661,6 +931,17 @@
       ],
       "title": "Action",
       "type": "string"
+     },
+     "addons": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AddOns"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Deep checks with add-ons requested (addons: environment, ethics, data): each one's own level 0-4 (or not enough data) and sourced facts, and the consumer protection level before them; risk.level is the worst of all. It never changes risk_score or action. Absent when no add-on is requested."
      },
      "assessed": {
       "default": true,

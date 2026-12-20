@@ -249,7 +249,65 @@ export function riskOf(result) {
     explanation: typeof risk.explanation === "string" ? risk.explanation : "",
     because,
     modifier: typeof risk.modifier?.text === "string" && risk.modifier.text ? risk.modifier.text : null,
+    // Raised by a turned-on add-on: the label says so ("Level 4 · Raised for Ethics").
+    raised: Array.isArray(risk.raised_by) && risk.raised_by.length > 0,
   };
+}
+
+/**
+ * The turned-on add-ons (Environment, Ethics, Data), shown under the level: the consumer protection level before
+ * them, then each add-on's own level (or "Not enough data") and its facts with their sources and dates. Null when
+ * no add-on was on.
+ */
+export function addonsOf(result) {
+  const shown = result?.verdict?.addons;
+  if (!shown || !Array.isArray(shown.results) || !shown.results.length) return null;
+  const protection = shown.protection ?? {};
+  return {
+    protection: Number.isInteger(protection.level) ? { level: protection.level, label: String(protection.label ?? "") } : null,
+    results: shown.results.map((r) => ({
+      name: String(r.name ?? r.addon ?? ""),
+      level: Number.isInteger(r.level) ? r.level : null,
+      label: String(r.label ?? ""),
+      explanation: String(r.explanation ?? ""),
+      findings: (Array.isArray(r.findings) ? r.findings : [])
+        .filter((f) => f && typeof f.text === "string" && f.text)
+        .map((f) => ({
+          text: f.text,
+          kind: f.effect === "concern" ? "medium" : f.effect === "positive" ? "good" : "low",
+          source: [f.source, f.date ? `found on ${f.date}` : ""].filter(Boolean).join(", "),
+        })),
+    })),
+  };
+}
+
+/** The add-ons' section as nodes. */
+export function addonsNodes(addons) {
+  const section = el("section", "addons");
+  section.append(el("h2", undefined, "Add-ons"));
+  const levels = el("ul", "because");
+  const line = (name, level, label) => {
+    const li = el("li", level === null ? undefined : `level-${level}`);
+    const num = el("span", "level-num", level === null ? "–" : String(level));
+    num.setAttribute("aria-hidden", "true");
+    li.append(num, el("span", undefined, `${name}: ${label}`));
+    if (level !== null) li.append(el("span", "visually-hidden", ` (level ${level})`));
+    return li;
+  };
+  if (addons.protection) levels.append(line("Consumer protection", addons.protection.level, addons.protection.label));
+  for (const r of addons.results) levels.append(line(r.name, r.level, r.label));
+  section.append(levels);
+  for (const r of addons.results) {
+    if (!r.findings.length) {
+      if (r.explanation) section.append(el("p", "detail", `${r.name}: ${r.explanation}`));
+      continue;
+    }
+    const more = el("details", "addon");
+    more.append(el("summary", undefined, `${r.name}: what we found`));
+    more.append(listOf(r.findings.map((f) => card(f.kind, f.text, "", [], f.source))));
+    section.append(more);
+  }
+  return [section];
 }
 
 function becauseList(items) {
@@ -272,7 +330,9 @@ export function riskNodes(risk) {
   const num = el("span", "level-num", String(risk.level));
   num.setAttribute("aria-hidden", "true");
   const words = el("div");
-  words.append(el("p", "scale", `Risk level ${risk.level} of 4`), el("p", "label", risk.label));
+  // A raised level's own label already names the level.
+  if (!risk.raised) words.append(el("p", "scale", `Risk level ${risk.level} of 4`));
+  words.append(el("p", "label", risk.label));
   if (risk.modifier) words.append(el("p", "modifier", risk.modifier));
   head.append(num, words);
   const nodes = [head];
@@ -300,6 +360,8 @@ export function resultNodes(result, { band, label, symbol }) {
   let nodes;
   if (risk) {
     nodes = riskNodes(risk);
+    const addons = addonsOf(result);
+    if (addons) nodes.push(...addonsNodes(addons));
   } else {
     const head = el("div", `verdict ${band ?? "none"}`);
     const sign = el("span", "symbol", symbol);

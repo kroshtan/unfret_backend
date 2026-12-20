@@ -12,7 +12,7 @@
   {{header}}
   <main>
     <h1>Privacy</h1>
-    <p><em>Last updated: November 29, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
+    <p><em>Last updated: December 20, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
       9723 BB Groningen, the Netherlands), who is responsible for the personal data described here (the controller, in
       the words of the GDPR). Questions and requests: <a href="mailto:hello@unfret.net">hello@unfret.net</a>.</p>
 
@@ -20,7 +20,8 @@
     <p>Nothing leaves your browser until you click <strong>Check this page</strong> in the extension (or an agent calls
       <code>/v1/check</code>). Then the page address, the product facts (title, brand, seller, price, ratings, reviews,
       shop policies) and the page's visible text go to our server in the EU. Account menus, addresses, forms and
-      anything you typed are removed in your browser first, and so is what the address carries about you: the part
+      anything you typed are removed in your browser first (of a shop's own sign-up forms, only what they ask for: see
+      Add-ons below), and so is what the address carries about you: the part
       after <code>#</code>, tracking and referral parameters (such as <code>utm_…</code>, <code>gclid</code> or
       <code>fbclid</code>), sessions, tokens and e-mail addresses. What picks the product or its size or color
       stays.</p>
@@ -39,6 +40,18 @@
     <p>The <a href="/check">link checker</a> sends only the link, when you tap <strong>Check</strong>. Our server then
       fetches the page itself, so the shop sees our server, not you. A link shared to Unfret from another app stays in
       your browser until you tap Check. The page keeps no history.</p>
+    <h2>Add-ons: Environment, Ethics, Data</h2>
+    <p>The add-ons are off unless you turn them on (in the extension's or app's settings, which stay on your device, or
+      as an option a developer sends). A check then also sends which of them are on: three on/off switches, nothing
+      else. They are used for that one answer and never stored, neither with the result nor anywhere else.</p>
+    <p>A check collects what the add-ons need from the same page in every case, so turning one on sends nothing more
+      about you: for <strong>Environment</strong>, what the page states about the product (materials, labels, where it
+      ships from); for <strong>Ethics</strong>, the company names the page gives in its imprint and copyright lines; for
+      <strong>Data</strong>, the addresses of the scripts the page loads and what the shop's own sign-up forms (a
+      newsletter, a "free gift" or discount pop-up, outside checkout, account and login areas) and cookie banner ask
+      for: the kinds of details each form asks for, its checkboxes as the shop ticked them, its links and the visible
+      text the shop wrote around it, and the cookie banner's text and buttons. <strong>Never what you typed or
+      ticked.</strong></p>
 
     <h2>Free checks</h2>
     <p>Quick and deep checks are free for shoppers, in the extension, the Android app and the link checker. There is
@@ -206,7 +219,14 @@
         earlier copies of the shop's home page, and the Internet Archive (United States) only when Common Crawl has
         none: they see the shop's domain, not you. The same goes for asking them since when the shop's address has
         been online. The EU's Safety Gate alerts (dangerous products) are a copy on our server: checking a product
-        against them asks no one.</li>
+        against them asks no one. The same goes for the add-ons' lists: the EU Ecolabel catalogue, the US forced-labor
+        (UFLPA) and sanctions (OFAC) lists and California's data broker registry are copies on our server. When a page
+        shows a product's EU energy label number and the check is a deep one, the EU's energy label database (EPREL) is
+        asked for that model's record: it sees the number, not you.</li>
+      <li>With the <strong>Data</strong> add-on turned on, our server fetches the shop's own privacy policy page (the
+        shop sees our server, not you) and a language model hosted in the EU reads its visible text, at most once a
+        week per policy. What is kept, for a week and about the shop only: whether the policy says your data goes to
+        others for marketing (with the sentence that says so) and the company it names, never who asked.</li>
       <li>Your country: Cloudflare, which runs in front of this site, sees your IP address like it does for any site it
         serves. Cloudflare, Inc. is based in the United States and stores data mainly in the United States and the EU
         (EU-US Data Privacy Framework, with standard contractual clauses as a fallback); see its privacy policy. Our

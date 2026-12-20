@@ -5,7 +5,8 @@ Local copies first (the EU Ecolabel catalogue, the UFLPA and OFAC lists, the Cal
 page's own statements and code; the one lookup is the EU energy label of a registration number the page shows
 (:mod:`unfret.addons.eprel`), and a link next to a green claim (:mod:`unfret.addons.green`). No LLM call: the privacy
 policy is read only for a request that turns Data on (:func:`unfret.addons.for_request`). Any failure means no
-finding, never a failed check.
+finding, never a failed check. The product text is kept for the page read (:mod:`unfret.addons.read`), which runs
+only for a request that turns Environment or Ethics on.
 """
 
 import asyncio
@@ -16,7 +17,21 @@ from urllib.parse import urlsplit
 
 import structlog
 
-from unfret.addons import AddOn, AddOnFinding, Collected, Effect, data, ecolabel, entities, eprel, green, page, policy
+from unfret.addons import (
+    AddOn,
+    AddOnFinding,
+    Collected,
+    Effect,
+    data,
+    ecolabel,
+    entities,
+    eprel,
+    green,
+    page,
+    policy,
+    read,
+)
+from unfret.config import settings
 from unfret.facts import PageFacts
 
 logger = structlog.get_logger("unfret")
@@ -277,4 +292,14 @@ async def collect(state: Mapping[str, Any]) -> Collected:
     counts = {a: sum(1 for f in found if f.addon == a) for a in ("environment", "ethics", "data")}
     logger.info("addons_collected", **counts)
     path = _policy_path(facts, str(state.get("url") or facts.url))
-    return Collected(findings=found, looked=looked, policy_path=path)
+    product = green.product_zone(facts, str(state.get("cleaned_content") or ""))
+    read_text = " ".join(product.split())[: settings.addons_page_read_chars]
+    if len(read_text) < read.MIN_TEXT_CHARS:
+        read_text = ""
+    return Collected(
+        findings=found,
+        looked=looked,
+        policy_path=path,
+        read_text=read_text,
+        read_key=read.key(read_text) if read_text else "",
+    )

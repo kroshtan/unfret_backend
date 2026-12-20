@@ -231,7 +231,9 @@ async def remember(url: str, result: dict[str, Any], verdict: Verdict, *, fetche
         page = await shop_store.page_links(result)
         day = shop_store.today()
         # The add-ons' facts too (never sent): a later request that turns one on gets them (unfret.addons).
-        answer = verdict.model_dump(mode="json") | {"addons_collected": verdict.addons_collected}
+        # Without the page's product text: its read is found by its key (unfret.addons.read).
+        collected = {k: v for k, v in (verdict.addons_collected or {}).items() if k != "read_text"}
+        answer = verdict.model_dump(mode="json") | {"addons_collected": collected or verdict.addons_collected}
         stored = Stored(day, shop_store.fingerprint_digest(page) if page else None, answer)
         await _store.put(key, verdict.tier, stored)
         if _purged_on != day:

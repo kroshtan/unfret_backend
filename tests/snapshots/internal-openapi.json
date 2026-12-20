@@ -15,7 +15,7 @@
       "type": "string"
      },
      "area": {
-      "description": "The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, origin, production_energy, packaging, shipping, recyclability, forced_labor, sanctions, signup, consent, cookies, trackers, privacy_policy, forms.",
+      "description": "The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, origin, production_energy, packaging, shipping, recyclability, single_use, invasive_species, wildlife, forced_labor, sanctions, animal_welfare, human_rights, marketing_to_children, signup, consent, cookies, trackers, privacy_policy, forms.",
       "title": "Area",
       "type": "string"
      },
@@ -126,7 +126,7 @@
       "type": "array"
      },
      "label": {
-      "description": "Its level in words (\"Green claims you can't check\"), or \"Not enough data\".",
+      "description": "Its level in words (\"Some environmental concerns\"), or \"Not enough data\".",
       "title": "Label",
       "type": "string"
      },

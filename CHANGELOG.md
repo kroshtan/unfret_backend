@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Add-ons: Environment and Ethics read what is sold
+
+* Environment and Ethics no longer answer "Not enough data" for a page whose product is the concern (a live brine
+  shrimp kit sent by mail had neither add-on with anything to judge). For a request that turns either on (deep checks
+  only), one call to the cheap model reads the page's product text and names which concerns of a fixed list the page
+  itself shows, with its own words quoted: Environment 1 for single-use or short-lived novelty goods, excess packaging,
+  live or perishable goods shipped far, or materials and origin left out; 2 for live organisms that could become
+  invasive, or wildlife products. Ethics 1 for animal-derived goods, animal testing, problematic goods marketed to
+  children; 2 for live animals sent by mail, or a source the page names with known forced-labor or conflict risks.
+  Never 3 or 4 from the read; a quote not on the page is dropped. Cached once per page text a week (prompt
+  `addon-read-v1`; `UNFRET_ADDONS_PAGE_READ`, `UNFRET_ADDONS_PAGE_READ_CHARS`).
+* New labels (drafts): Environment 1 "Some environmental concerns", 2 "Serious environmental concerns"; Ethics 0 "No
+  ethical concerns found", 1 "Some ethical concerns about what's sold", 2 "Serious ethical concerns about what's
+  sold", 3 "Fined, ordered or ruled against by an authority" (docs/addons.md).
+* Privacy page: with Environment or Ethics on, the page's product text is read by the same language model as the deep
+  check.
+
 ## [0.17.2](https://github.com/kroshtan/unfret_backend/compare/0.17.1...0.17.2) (2026-12-20)
 
 ### Website copy for the consumer protection tool

@@ -20,9 +20,10 @@ not (it is "not enough data").
 
 **No add-on changes the consumer protection scan**: its prompts, features, findings and level are the same whatever is
 turned on. Every deep check collects every add-on's facts (:func:`unfret.addons.collect.collect`, no LLM), so the
-cached result is the same whoever asked; :func:`apply` uses the turned-on ones for one response only. The one paid
-step, reading the shop's privacy policy for Data, runs only for a request that turned Data on
-(:func:`unfret.addons.policy.findings`), cached per policy for a week.
+cached result is the same whoever asked; :func:`apply` uses the turned-on ones for one response only. The paid steps
+run only for a request that turned their add-on on: reading the shop's privacy policy for Data
+(:func:`unfret.addons.policy.findings`, cached per policy for a week), and reading what the page sells for Environment
+and Ethics (:func:`unfret.addons.read.findings`, cached per page text for a week; levels 1-2 only).
 """
 
 from typing import Any, Literal
@@ -51,7 +52,22 @@ FINDING_LEVELS: dict[str, int] = {
     # 3: a registry contradicts what the page states.
     "energy_class_contradicted": 3,
     "ecolabel_expired": 3,
-    # Ethics. 4: on an official list (exact legal name only).
+    # From the page read (unfret.addons.read): 1 or 2 only, never 3-4 from a language model's read.
+    "single_use": 1,
+    "short_lived_novelty": 1,
+    "excess_packaging": 1,
+    "key_facts_missing": 1,
+    "live_or_perishable_shipped_far": 1,  # the model's own reading of "far": weaker than the rule's distance
+    "invasive_risk": 2,
+    "wildlife_product": 2,
+    # Ethics, from the page read (unfret.addons.read). 1: ethical questions about what is sold.
+    "animal_derived": 1,
+    "animal_testing": 1,
+    "child_targeted": 1,
+    # 2: serious concerns the page itself shows.
+    "live_animals_by_mail": 2,
+    "human_rights_risk": 2,
+    # 4: on an official list (exact legal name only).
     "uflpa_entity": 4,
     "ofac_sdn_entity": 4,
     # Data. 1: asks for more of your data than the purchase needs.
@@ -78,8 +94,9 @@ class AddOnFinding(BaseModel):
     addon: AddOn = Field(description="environment, ethics or data.")
     area: str = Field(
         description="The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, "
-        "origin, production_energy, packaging, shipping, recyclability, forced_labor, sanctions, signup, consent, "
-        "cookies, trackers, privacy_policy, forms."
+        "origin, production_energy, packaging, shipping, recyclability, single_use, invasive_species, wildlife, "
+        "forced_labor, sanctions, animal_welfare, human_rights, marketing_to_children, signup, consent, cookies, "
+        "trackers, privacy_policy, forms."
     )
     type: str = Field(description='The finding\'s stable key, e.g. "energy_label_bottom", "uflpa_entity".')
     effect: Effect = Field(
@@ -110,6 +127,12 @@ class Collected(BaseModel):
     policy_path: str = Field(
         default="", max_length=300, description="The shop's privacy policy's path on its own site (Data reads it)."
     )
+    read_text: str = Field(
+        default="",
+        description="The product text the page read gets (Environment and Ethics, on request; unfret.addons.read). "
+        "Never sent, and left out of a stored answer (read_key finds a read already made).",
+    )
+    read_key: str = Field(default="", max_length=100, description="The page read's cache key: a hash, never the URL.")
 
 
 class AddOnResult(BaseModel):
@@ -120,7 +143,7 @@ class AddOnResult(BaseModel):
     level: int | None = Field(
         ge=0, le=4, description="The add-on's own level (0 looked and found nothing … 4); null: not enough data."
     )
-    label: str = Field(description='Its level in words ("Green claims you can\'t check"), or "Not enough data".')
+    label: str = Field(description='Its level in words ("Some environmental concerns"), or "Not enough data".')
     explanation: str = Field(description="One sentence: what the level rests on, or why there is no level.")
     because: list[str] = Field(default_factory=list, description="The finding types its level rests on.")
     findings: list[AddOnFinding] = Field(default_factory=list, description="Its facts, worst first.")
@@ -246,7 +269,12 @@ def raised_label(level: int, addons: list[AddOn]) -> str:
     return str(copy["raised_for"]).format(level=level, addons=str(copy["and"]).join(names))
 
 
-def apply(verdict: dict[str, Any], addons: list[AddOn], extra: list[AddOnFinding] | None = None) -> dict[str, Any]:
+def apply(
+    verdict: dict[str, Any],
+    addons: list[AddOn],
+    extra: list[AddOnFinding] | None = None,
+    looked: list[AddOn] | None = None,
+) -> dict[str, Any]:
     """
     A shopper or B2B verdict with the turned-on add-ons applied: each one's level and facts, the overall the worst.
 
@@ -254,7 +282,8 @@ def apply(verdict: dict[str, Any], addons: list[AddOn], extra: list[AddOnFinding
 
     :param verdict: The verdict as a dict (``risk`` and ``addons_collected`` read; neither needs to be there).
     :param addons: The turned-on add-ons (:func:`parse_addons`).
-    :param extra: Findings made for this request only (the privacy policy's, when Data is on).
+    :param extra: Findings made for this request only (the privacy policy's, the page read's).
+    :param looked: Add-ons that had enough data for this request only (the page read's).
     :return: A new verdict dict; the one given is not changed.
     """
     from unfret import levels  # noqa: PLC0415 - levels reads the shopper catalogue, which imports a lot
@@ -267,6 +296,7 @@ def apply(verdict: dict[str, Any], addons: list[AddOn], extra: list[AddOnFinding
         return out
     collected = Collected.model_validate(raw or {})
     collected.findings = [leveled(f) for f in [*collected.findings, *(extra or [])]]
+    collected.looked = list(dict.fromkeys([*collected.looked, *(looked or [])]))
     results = [result_for(a, collected) for a in addons]
     before = int(risk["level"])
     copy = levels.level_copy()
@@ -329,7 +359,10 @@ def without_addons(verdict: dict[str, Any]) -> dict[str, Any]:
 
 async def for_request(verdict: dict[str, Any], addons: list[AddOn], page_url: str) -> dict[str, Any]:
     """
-    :func:`apply` with what only a request that turned an add-on on may cost: the privacy policy read for Data.
+    :func:`apply` with what only a request that turned an add-on on may cost.
+
+    The privacy policy read for Data (:mod:`unfret.addons.policy`), and the page read for Environment and Ethics
+    (:mod:`unfret.addons.read`): one language model call each, cached.
 
     :param verdict: The verdict as the result keeps it (with ``addons_collected``).
     :param addons: The turned-on add-ons.
@@ -337,9 +370,15 @@ async def for_request(verdict: dict[str, Any], addons: list[AddOn], page_url: st
     :return: The verdict for this response.
     """
     extra: list[AddOnFinding] = []
+    looked: list[AddOn] = []
     raw = verdict.get("addons_collected")
     if "data" in addons and isinstance(raw, dict) and raw.get("policy_path"):
         from unfret.addons import policy  # noqa: PLC0415 - it imports the LLM client
 
         extra = await policy.findings(page_url, str(raw["policy_path"]))
-    return apply(verdict, addons, extra)
+    if {"environment", "ethics"} & set(addons) and isinstance(raw, dict):
+        from unfret.addons import read  # noqa: PLC0415 - it imports the LLM client
+
+        found, looked = await read.findings(raw, addons)
+        extra += found
+    return apply(verdict, addons, extra, looked)

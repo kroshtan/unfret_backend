@@ -47,7 +47,7 @@ def shop_timers(timers: list[str], page_type: str) -> list[str]:
     The countdowns that are the shop's own.
 
     None on marketplace listings (sellers can't add timers there, so they are the platform's real deal countdowns),
-    and never platform deal widgets or unrendered template text.
+    and never platform deal widgets, unrendered template text or a countdown library the page merely loads.
 
     :param timers: ``PageFacts.timers``.
     :param page_type: The classified page type.
@@ -55,7 +55,11 @@ def shop_timers(timers: list[str], page_type: str) -> list[str]:
     """
     if page_type == "aggregate_listing":
         return []
-    return [t for t in timers if not _PLATFORM_TIMER_RE.search(t) and not _TEMPLATE_RE.search(t)]
+    return [
+        t
+        for t in timers
+        if not t.startswith("script src:") and not _PLATFORM_TIMER_RE.search(t) and not _TEMPLATE_RE.search(t)
+    ]
 
 
 _TOTAL_RE = re.compile(

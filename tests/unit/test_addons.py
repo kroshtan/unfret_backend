@@ -83,7 +83,7 @@ def test_an_add_on_level_above_the_protection_level_sets_the_overall_level() -> 
     shown = out["addons"]
     assert shown["protection"] == {"level": 1, "label": "Pressure and tricks"}
     [env] = shown["results"]
-    assert env["level"] == 2 and env["label"] == "Costs the planet more than it lets on"
+    assert env["level"] == 2 and env["label"] == "Serious environmental concerns"
     assert env["because"] == ["energy_label_bottom"]
     assert shown["raised_text"] == (
         "Raised to 2 because Environment is on: The EU energy label for this model (Lumo Widgets LW-100) is G on a "
@@ -126,7 +126,7 @@ def test_zero_means_looked_and_found_nothing() -> None:
     out = apply(_verdict(1, looked=("ethics",)), ["environment", "ethics"])
     env, ethics = out["addons"]["results"]
     assert env["level"] is None and env["label"] == "Not enough data"
-    assert ethics["level"] == 0 and ethics["label"] == "Not on the official lists checked"
+    assert ethics["level"] == 0 and ethics["label"] == "No ethical concerns found"
     assert out["risk"] == _risk(1)
 
 

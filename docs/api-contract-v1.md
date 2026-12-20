@@ -2185,6 +2185,11 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   page ticks them; `text`, the visible text around the form, at most 600 characters; `links`: `privacy`, `terms`,
   `unsubscribe`; `popup`) and `cookie_banner` (`text`, `buttons`). Older clients send neither: the Data add-on then has
   the page's scripts only. The consumer protection scan doesn't read them.
+- Environment and Ethics also read what the page sells (`area` `single_use`, `invasive_species`, `wildlife`,
+  `packaging`, `shipping`, `materials`, `animal_welfare`, `human_rights`, `marketing_to_children`; `source` "The page
+  itself, read by a language model"; levels 1-2 only). Their labels changed: Environment 1 "Some environmental
+  concerns", 2 "Serious environmental concerns"; Ethics 0 "No ethical concerns found", 1 "Some ethical concerns about
+  what's sold", 2 "Serious ethical concerns about what's sold", 3 "Fined, ordered or ruled against by an authority".
 
 ## Changes (the card follows the risk level; no score for shoppers; backwards-compatible)
 

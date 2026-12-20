@@ -417,6 +417,11 @@ class Settings(BaseSettings):
     addons_privacy_policy: bool = True
     addons_privacy_policy_model: Literal["claims", "llm"] = "llm"
     addons_privacy_policy_chars: int = Field(default=6_000, ge=1_000)
+    # Environment and Ethics: a request that turns either on has llm_model read the page's product text for what is
+    # sold (live animals by mail, invasive species, single-use goods, ...; unfret.addons.read), once per page text,
+    # cached a week, at most addons_page_read_chars characters. Off: the page facts and official lists only.
+    addons_page_read: bool = True
+    addons_page_read_chars: int = Field(default=6_000, ge=1_000)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

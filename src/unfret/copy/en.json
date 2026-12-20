@@ -1161,16 +1161,16 @@
       "labels": {
         "environment": {
           "0": "No environmental concerns found",
-          "1": "Green claims you can't check",
-          "2": "Costs the planet more than it lets on",
+          "1": "Some environmental concerns",
+          "2": "Serious environmental concerns",
           "3": "A public register contradicts the page",
           "4": "Found by an authority to break environmental law"
         },
         "ethics": {
-          "0": "Not on the official lists checked",
-          "1": "Reported concerns about the company",
-          "2": "Fined or ordered by an authority",
-          "3": "Ruled against by a court on workers or human rights",
+          "0": "No ethical concerns found",
+          "1": "Some ethical concerns about what's sold",
+          "2": "Serious ethical concerns about what's sold",
+          "3": "Fined, ordered or ruled against by an authority",
           "4": "On an official forced-labor or sanctions list"
         },
         "data": {
@@ -1182,14 +1182,14 @@
         }
       },
       "none_explanation": {
-        "environment": "The page states facts about the product's environmental side; none of them is a concern.",
-        "ethics": "The company the page names isn't on the US forced-labor (UFLPA) or sanctions (OFAC) lists.",
+        "environment": "Nothing the page says about the product or its environmental side is a concern.",
+        "ethics": "Nothing the page says about what is sold raises an ethical concern, and no company it names is on the US forced-labor (UFLPA) or sanctions (OFAC) lists.",
         "data": "The page's forms, cookie banner and the code it loads show nothing of concern."
       },
       "not_enough_data": "Not enough data",
       "not_enough_data_text": {
-        "environment": "The page states nothing about the product's environmental side that could be checked.",
-        "ethics": "The page names no company by its legal name, so there was nothing to look up.",
+        "environment": "The page gives nothing about what is sold or its environmental side that could be judged.",
+        "ethics": "The page gives nothing about what is sold that could be judged, and names no company by its legal name to look up.",
         "data": "Unfret didn't see the page's code (its scripts, forms and cookie banner)."
       },
       "raised_for": "Level {level} · Raised for {addons}",

@@ -27,7 +27,8 @@ check as plain on/off flags and never stored. Code: `src/unfret/addons/`.
   is turned on. `risk_score` and `action` of `POST /v1/check` stay the consumer protection answer.
 
 Every deep check collects every add-on's facts (no LLM), so the cached result is the same whoever asked; a request's
-turned-on add-ons are applied to its response only. The result cache, the label token and a "Wrong result?" report
+turned-on add-ons are applied to its response only, with the two paid reads (the page read for Environment and
+Ethics, the privacy policy for Data), each cached on its own. The result cache, the label token and a "Wrong result?" report
 keep the verdict without them. A shopper who makes a result public shares what they were shown, add-ons included (a
 share names no one). Quick checks collect none and ignore the option.
 
@@ -39,26 +40,28 @@ Written like the consumer protection levels: what the level means for the buyer.
 
 | Level | Label | Means for the buyer | What sets it today |
 | --- | --- | --- | --- |
-| 0 | No environmental concerns found | The page states facts about the product's environmental side; none is a concern. | Any stated fact (materials, a backed claim, a verified label) and no concern |
-| 1 | Green claims you can't check | A green claim with nothing behind it, or a fact an honest seller states left out: you can't tell what you're buying. | `generic_green_claim` ("eco-friendly" with no materials, specifics, evidence link or recognized scheme; Directive 2024/825), `unrecognised_badge` (an "eco certified" badge from no recognized scheme), `materials_missing` (clothing for a European shop without its fiber composition, which EU law requires: Regulation (EU) No 1007/2011), `origin_missing` (delivery of 10 days or more, and the page says neither where it ships from nor where it's made) |
-| 2 | Costs the planet more than it lets on | The product itself is among the worst of its kind, or the page's claim doesn't hold for what it lists. | `energy_label_bottom` (the two worst classes on its EU energy label, from EPREL), `eu_repairability_bottom` (EU repairability class D or E), `french_repairability_index` / `french_durability_index` under 4/10, `material_contradicts_claim` ("recycled" on 100% polyester), `ships_from_other_continent` (with the straight-line distance between the two countries) |
+| 0 | No environmental concerns found | What the page sells and what it states about it raise no environmental concern. | The page read says what is sold, or any stated fact (materials, a backed claim, a verified label), and no concern |
+| 1 | Some environmental concerns | A green claim with nothing behind it, a fact an honest seller states left out, or a product made to be thrown away soon. | `generic_green_claim` ("eco-friendly" with no materials, specifics, evidence link or recognized scheme; Directive 2024/825), `unrecognised_badge` (an "eco certified" badge from no recognized scheme), `materials_missing` (clothing for a European shop without its fiber composition, which EU law requires: Regulation (EU) No 1007/2011), `origin_missing` (delivery of 10 days or more, and the page says neither where it ships from nor where it's made); from the page read: `single_use` (disposable), `short_lived_novelty` (a gag gift or toy made to amuse briefly), `excess_packaging` (the page boasts of it), `live_or_perishable_shipped_far` (the page says live or perishable goods ship from another continent; the model's reading, weaker than the distance rule at 2), `key_facts_missing` (clothing, textiles, cookware, toys, furniture or cosmetics with neither materials nor origin; left out when a rule above already says so) |
+| 2 | Serious environmental concerns | The product itself is among the worst of its kind, the page's claim doesn't hold for what it lists, or what is sold can harm nature directly. | `energy_label_bottom` (the two worst classes on its EU energy label, from EPREL), `eu_repairability_bottom` (EU repairability class D or E), `french_repairability_index` / `french_durability_index` under 4/10, `material_contradicts_claim` ("recycled" on 100% polyester), `ships_from_other_continent` (with the straight-line distance between the two countries); from the page read: `invasive_risk` (live animals, plants, seeds or eggs that could become invasive if released: aquarium and pond species, brine shrimp kits, live bait), `wildlife_product` (wild-caught or wild-harvested: coral, shells, exotic skins) |
 | 3 | A public register contradicts the page | An official register says something else than the page. | `energy_class_contradicted` (the page states a better energy class than the model's EPREL record), `ecolabel_expired` (the page shows an EU Ecolabel license the catalogue lists as expired) |
 | 4 | Found by an authority to break environmental law | A regulator or court decided against this product or its maker on an environmental matter. | Nothing yet: no source with such decisions by name (see "Left out") |
 
-Not enough data: the page states nothing environmental that could be checked.
+Not enough data: the page gives nothing to judge (the page read can't tell what is sold) and states nothing
+environmental that could be checked. Levels 3 and 4 never come from the page read.
 
 ### Ethics
 
 | Level | Label | Means for the buyer | What sets it today |
 | --- | --- | --- | --- |
-| 0 | Not on the official lists checked | The company the page names by its legal name is on neither list. | A legal name on the page, not listed |
-| 1 | Reported concerns about the company | (draft) Sourced reports of harm to workers or communities. | Nothing yet: the sources aren't decided |
-| 2 | Fined or ordered by an authority | (draft) A regulator fined or ordered the company over workers, consumers or the environment. | Nothing yet |
-| 3 | Ruled against by a court on workers or human rights | (draft) A final court ruling against the company. | Nothing yet |
+| 0 | No ethical concerns found | Nothing the page shows about what is sold raises an ethical concern, and the company it names by its legal name, if any, is on neither list. | The page read says what is sold and finds no concern; a legal name on the page, not listed |
+| 1 | Some ethical concerns about what's sold | (draft) The page itself shows something many buyers weigh before buying. | From the page read: `animal_derived` (fur, leather, down, exotic skins, silk, shells, bone; not food), `animal_testing` (the page says it's tested on animals), `child_targeted` (marketed to children although not suited to them: vapes, energy drinks, alcohol, gambling, diet products) |
+| 2 | Serious ethical concerns about what's sold | (draft) The page itself shows harm to animals or a known risk to people's rights. | From the page read: `live_animals_by_mail` (live animals or their eggs sent by mail or courier), `human_rights_risk` (the page itself names a source tied to forced or child labor or conflict: Xinjiang cotton, conflict minerals; never a guess from the product type) |
+| 3 | Fined, ordered or ruled against by an authority | (draft) A regulator fined or ordered the company, or a court ruled against it, over workers, consumers or human rights. | Nothing yet: the sources aren't decided |
 | 4 | On an official forced-labor or sanctions list | The company behind the offer is on the US UFLPA Entity List (forced labor) or the US OFAC sanctions list. | `uflpa_entity`, `ofac_sdn_entity` (exact legal name only) |
 
-Not enough data: the page names no company by its legal name, so there is nothing to look up. Only the UFLPA and OFAC
-lists are in the first version; the other ethics sources (ownership chains, lobbying, fines, reports) are not decided
+Not enough data: the page gives nothing to judge (the page read can't tell what is sold) and names no company by its
+legal name to look up. Levels 3 and 4 never come from the page read. Only the UFLPA and OFAC lists are in the first
+version; the other ethics sources (ownership chains, lobbying, fines, reports) are not decided
 and not built.
 
 ### Data
@@ -77,7 +80,7 @@ advertising, analytics and session-recording companies whose code the page loads
 
 ## What each add-on checks
 
-**Environment** (`addons/page.py`, `green.py`, `eprel.py`, `ecolabel.py`): what the page itself states about this
+**Environment** (`addons/page.py`, `green.py`, `eprel.py`, `ecolabel.py`, and the page read): what the page itself states about this
 product, as facts with the page as the source and the check's date: green claims and what backs them, named
 certifications ("claimed, not verified"), materials, the French repairability or durability index, spare parts,
 "not recyclable", take-back programs, EPD or footprint citations, packaging claims ("claimed, not verified"), where it
@@ -85,7 +88,18 @@ ships from against the shop's market (with the straight-line distance between th
 the shopper's location); and the registers: the EU energy label and repairability class (EPREL, by the registration
 number on the page) and the EU Ecolabel catalogue (barcode or license number).
 
-**Ethics** (`addons/entities.py`): the legal names the page gives for the company behind the offer (its Organization
+**The page read** (`addons/read.py`, Environment and Ethics): the page facts and lists only see what a page states
+in a fixed form; this read says what is being **sold**. For a request that turns Environment or Ethics on (deep checks
+only), one call to `UNFRET_LLM_MODEL` reads the product text the deep check already has (title, structured and meta
+description and the product section, without reviews; at most `UNFRET_ADDONS_PAGE_READ_CHARS`, 6,000 characters),
+wrapped as untrusted data, and answers what is sold and which kinds of concern (above) the page itself shows, each with
+a few of the page's own words. Both topics are asked at once, so the answer is the same whoever asked; it is cached
+**once per page text a week** (keyed by the prompt version, `addon-read-v1`, and a hash of the text; only the answer
+is kept). A quote that isn't in the text is dropped. The model picks a kind; the kind sets the level (1 or 2, never 3
+or 4), and the finding is a fixed sentence for its kind with the quote, e.g. `Sells live animals (or their eggs) sent
+by mail. The page says: "…"`. A stored answer (the `/v1/check` fast path) keeps the read's key, not the text.
+
+**Ethics** (`addons/entities.py`, and the page read): the legal names the page gives for the company behind the offer (its Organization
 data's legal name, its business name with a legal form, "<name> <legal form>" in its imprint and copyright lines),
 matched exactly against the UFLPA Entity List and the OFAC SDN list. A wrong match is defamatory, so: legal names
 only, the whole name (never a part of a longer one), exact after folding case, accents, punctuation and legal-form
@@ -104,7 +118,7 @@ only seen in a page the extension read after it ran.
 
 | Source | Add-on | How it is used | License / terms |
 | --- | --- | --- | --- |
-| The page itself | all | Its text, markup, forms, scripts | — |
+| The page itself | all | Its text, markup, forms, scripts; its product text read by `UNFRET_LLM_MODEL` for Environment and Ethics | — |
 | EU energy label database (EPREL), `eprel.ec.europa.eu/api/product/{id}` | Environment | One GET per check, only with a registration number on the page; cached 7 days per process; only the number is sent | Commission reuse policy (Decision 2011/833/EU, reuse with the source acknowledged); EPREL's own terms page not found |
 | EU Ecolabel catalogue (ECAT) export, data.europa.eu `eu-ecolabel-products` | Environment | Local copy (`ecolabel_index.json.gz`) | CC BY 4.0 (attribution: European Commission) |
 | UFLPA Entity List, `dhs.gov/uflpa-entity-list` | Ethics | Local copy (`entities_index.json.gz`), with effective dates | US government work, public domain (17 U.S.C. 105) |
@@ -120,7 +134,8 @@ a copy is over 35 days old.
 
 ## Cost
 
-- **Environment and Ethics: no LLM call**, EUR 0.000 per check. CPU: 1–10 ms per page on the test shop's pages
+- **Environment and Ethics: the page read**, one call to `UNFRET_LLM_MODEL` only for a request that turns either on,
+  once per page text a week (see "The page read"; cost per read below). **The rules and lists: no LLM call**. CPU: 1–10 ms per page on the test shop's pages
   (earlier, 4.2–4.7 ms on average over 4,103 corpus pages for the Environment and Ethics rules). One network call at
   most: EPREL, only with a registration number on the page (0.05–0.12 s, bounded by `UNFRET_ADDONS_EPREL_TIMEOUT_S`,
   in parallel with the level judge); and a link next to a green claim, one cached request
@@ -136,7 +151,8 @@ a copy is over 35 days old.
 
 `UNFRET_ADDONS` (on: every deep check collects the facts), `UNFRET_ADDONS_EPREL_LOOKUP`,
 `UNFRET_ADDONS_EPREL_TIMEOUT_S`, `UNFRET_ADDONS_EVIDENCE_LOOKUP`, `UNFRET_ADDONS_PRIVACY_POLICY`,
-`UNFRET_ADDONS_PRIVACY_POLICY_MODEL` (`llm` or `claims`), `UNFRET_ADDONS_PRIVACY_POLICY_CHARS`.
+`UNFRET_ADDONS_PRIVACY_POLICY_MODEL` (`llm` or `claims`), `UNFRET_ADDONS_PRIVACY_POLICY_CHARS`,
+`UNFRET_ADDONS_PAGE_READ` (off: the page facts and lists only), `UNFRET_ADDONS_PAGE_READ_CHARS`.
 
 ## Left out, and why
 

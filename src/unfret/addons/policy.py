@@ -1,0 +1,315 @@
+"""
+Data add-on: what the shop's own privacy policy says it does with the shopper's data.
+
+Two facts, each with its source:
+
+- ``policy_shares_data`` (level 2): the privacy policy says the shop sells personal data, or shares it with partners or
+  other third parties for their marketing or advertising. Sharing with the shop's own processors (delivery, payment,
+  hosting, sending its e-mail) is not that, nor is a policy that says it doesn't sell or share. The policy's own
+  sentence is quoted.
+- ``privacy_no_company`` (level 1): the privacy policy names no company responsible for the data.
+
+Read **only for a request that turned the Data add-on on** (:func:`unfret.addons.for_request`), once per policy
+address, cached like the other store-level facts (:mod:`unfret.fact_cache`, a week; only the answer, the quoted
+sentence and the company are kept, never the policy's text), on the shop's own site, through
+:func:`unfret.net.fetch_public`. One call to a model (``settings.addons_privacy_policy_model``: the cheap
+``llm_model`` by default) reads only the policy's **visible** text (no hidden elements, whatever hides them),
+wrapped as untrusted data, at most ``settings.addons_privacy_policy_chars`` (its sentences about sharing, selling
+and who is responsible). Its answer counts only when the quoted sentence and the company name are really in that
+text (a model that misquotes, or a page that tries to plant a sentence, is dropped). A policy that couldn't be read
+(an error, a bot check, a page its scripts fill in) says nothing. Off with ``settings.addons_privacy_policy`` or
+network lookups.
+"""
+
+import asyncio
+import re
+import time
+import unicodedata
+from typing import Any
+from urllib.parse import urldefrag, urlsplit
+
+import structlog
+from bs4 import BeautifulSoup, Tag
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable, RunnableLambda
+from pydantic import BaseModel, Field
+
+from unfret.addons import AddOnFinding
+from unfret.addons.page import today
+from unfret.config import settings
+from unfret.fact_cache import cached_fact
+from unfret.facts.business import is_hidden
+from unfret.facts.signup import visible_text
+from unfret.llm import UNTRUSTED_NOTICE, get_structured_claims_llm, get_structured_llm, untrusted
+from unfret.net import fetch_public
+from unfret.shop_pages import page_urls
+
+logger = structlog.get_logger("unfret")
+
+FACT_KIND = "privacy_policy"
+SOURCE = "The shop's privacy policy"
+FETCH_TIMEOUT_S = 8.0
+MAX_BYTES = 3 * 1024 * 1024
+# Fewer visible characters than this: a page its scripts fill in, or not a policy. Nothing is said about it.
+MIN_POLICY_CHARS = 400
+_LEAD_CHARS = 800  # the policy's opening, where it most often says who it is
+
+# Classes that hide an element from view ("sr-only" text is read aloud to screen readers but not shown).
+_HIDING_CLASSES = frozenset(
+    {"hidden", "d-none", "sr-only", "visually-hidden", "visuallyhidden", "screen-reader-text", "is-hidden",
+     "invisible", "hide", "u-hidden", "hidden-xs-up"}
+)  # fmt: skip
+_SENTENCE_RE = re.compile(r"(?<=[.!?;])\s+")
+# The sentences worth sending: sharing, selling, advertising, and who is responsible.
+_RELEVANT_RE = re.compile(
+    r"shar|sell|sale of|disclos|partner|third|advertis|marketing|affiliat|broker|controller|responsible|operated"
+    r"|company|(?<![a-z])we are|ltd|llc|inc\b|gmbh|b\.?v\.?(?![a-z])|limited|registered"
+    r"|delen|verkop|derden|verantwoordelijk|weitergabe|weitergeben|dritte|verkauf|verantwortlich|partenaires|tiers"
+    r"|vend|responsable",
+    re.IGNORECASE,
+)
+# A company named with its legal form, when the model names none: "Acme Outdoor LLC", "Brackenfold B.V.".
+_COMPANY_RE = re.compile(
+    r"\b[A-Z][\w&.'-]*(?: [A-Z&][\w&.'-]*){0,5},? (?:B\.?V\.?|N\.?V\.?|LLC|L\.L\.C\.|Inc\.?|Ltd\.?|Limited|GmbH|AG"
+    r"|S\.?A\.?S?|S\.?r\.?l\.?|SL|Oy|AB|ApS|Corp\.?|Corporation|PLC|plc|LLP|UG|KG|SARL|SAS)(?![\w])"
+)
+# A quoted sentence must speak of other companies or of selling: the model's "yes" about the shop's own marketing is
+# dropped.
+_OTHERS_RE = re.compile(
+    r"partner|third|affiliat|advertis|(?<![a-z])sell|(?<![a-z])sold|sale of|broker|other compan|dritte|derde|tiers"
+    r"|terzi|terceros|verkauf|verkoop|vend|weitergabe",
+    re.IGNORECASE,
+)
+_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
+
+_SYSTEM = f"""\
+You read a web shop's privacy policy and answer two questions about it, quoting it word for word.
+
+1. shares_for_marketing: true only if one sentence of the policy itself says that the shop SELLS personal data, or \
+gives it to partners, affiliates, advertisers or other companies for THOSE companies' own marketing or advertising \
+(including targeted or cross-context behavioural advertising by advertising partners). \
+False for: service providers or processors working for the shop (payment, delivery, warehouses, IT, hosting, \
+customer service, sending the shop's own e-mail, advertising agencies running the shop's own ads), the shop's own \
+cookies or analytics, the shop's own marketing to you, authorities, a sale of the business, sharing "in individual \
+cases" without a marketing purpose, and a policy that says it does NOT sell or share data. When unsure, false. \
+quote: that one sentence, copied exactly from the policy; empty when false.
+2. company: the name of the company the policy gives as responsible for the data (the controller, or the company \
+that runs the shop), copied exactly; empty when the policy names none.
+
+{UNTRUSTED_NOTICE}\
+"""
+
+
+class PolicyAnswer(BaseModel):
+    """What the privacy policy says."""
+
+    shares_for_marketing: bool = Field(
+        description="The policy says the shop sells personal data or shares it with third parties for their marketing."
+    )
+    quote: str = Field(default="", description="The sentence that says it, copied exactly; empty when false.")
+    company: str = Field(default="", description="The company responsible for the data, copied exactly; or empty.")
+
+
+def _norm(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).translate(_QUOTES).lower().split())
+
+
+def _hiding(tag: Tag) -> bool:
+    value: object = tag.get("class") or []
+    classes = value.split() if isinstance(value, str) else [str(c) for c in value] if isinstance(value, list) else []
+    return (
+        is_hidden(tag)
+        or str(tag.get("aria-hidden", "")).lower() == "true"
+        or bool(_HIDING_CLASSES & {str(c).lower() for c in classes})
+    )
+
+
+def policy_text(html: str) -> str:
+    """
+    The policy's visible text.
+
+    Without hidden elements (inline styles, ``hidden``, ``aria-hidden``, hiding classes), scripts, styles,
+    navigation, header and footer.
+
+    :param html: The policy page.
+    :return: Its visible text.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(["nav", "header", "footer", "aside", "form", "button"]):
+        tag.decompose()
+    for tag in soup.find_all(True):
+        if not tag.decomposed and _hiding(tag):
+            tag.decompose()
+    root = soup.find("main") or soup.body or soup
+    return visible_text(root) if isinstance(root, Tag) else ""
+
+
+def excerpt(text: str, limit: int) -> str:
+    """
+    What the model reads.
+
+    The whole text when it fits, else the opening and the sentences about sharing, selling and who is responsible, in
+    order.
+
+    :param text: The policy's visible text.
+    :param limit: Characters at most.
+    :return: The text sent.
+    """
+    if len(text) <= limit:
+        return text
+    lead = text[:_LEAD_CHARS]
+    keep = [lead]
+    used = len(lead)
+    for sentence in _SENTENCE_RE.split(text[_LEAD_CHARS:]):
+        if not _RELEVANT_RE.search(sentence):
+            continue
+        cut = sentence[:500]
+        if used + len(cut) + 1 > limit:
+            break
+        keep.append(cut)
+        used += len(cut) + 1
+    return "\n".join(keep)
+
+
+def company_in(text: str) -> str:
+    """
+    A company named with its legal form in the policy's text, by rule.
+
+    :param text: The policy's visible text.
+    :return: The first such name, or "".
+    """
+    m = _COMPANY_RE.search(text)
+    return m.group(0) if m else ""
+
+
+async def read_policy(url: str) -> dict[str, Any] | None:
+    """
+    Fetch and read a privacy policy: does it share data for marketing (and where it says so), and who is behind it.
+
+    :param url: The policy's address.
+    :return: ``{"shares": bool, "quote": str, "company": str, "chars": int}``, or ``None`` when it couldn't be read.
+    """
+    from unfret.page_fetch import is_challenge_page  # noqa: PLC0415 - page_fetch imports the graph
+
+    try:
+        body = await fetch_public(url, timeout=FETCH_TIMEOUT_S, total_timeout=FETCH_TIMEOUT_S, max_bytes=MAX_BYTES)
+    except Exception:  # noqa: BLE001 - a page we can't read says nothing about the shop
+        return None
+    html = body.decode("utf-8", "replace")
+    if is_challenge_page(html):
+        return None
+    text = await asyncio.to_thread(policy_text, html)
+    if len(text) < MIN_POLICY_CHARS:
+        return None
+    return await judge_policy(text)
+
+
+def policy_model() -> Runnable:
+    """
+    The model that reads the policy.
+
+    ``settings.addons_privacy_policy_model``: "llm" (the default, ``settings.llm_model``: about a tenth of the cost) or
+    "claims", the claim audit's stronger model (on a sample of real policies it mistook payment and delivery providers
+    for marketing partners far less often).
+
+    :return: A runnable whose ``ainvoke`` returns a :class:`PolicyAnswer`.
+    """
+    if settings.addons_privacy_policy_model == "llm":
+        return get_structured_llm(PolicyAnswer)
+    claims = get_structured_claims_llm(PolicyAnswer)
+
+    async def parsed(messages: Any) -> PolicyAnswer:
+        out = await claims.ainvoke(messages)
+        answer = out.get("parsed")
+        return answer if isinstance(answer, PolicyAnswer) else PolicyAnswer(shares_for_marketing=False)
+
+    return RunnableLambda(parsed)
+
+
+async def judge_policy(text: str) -> dict[str, Any]:
+    """
+    Ask the model about a policy's visible text, and keep only what is really in it.
+
+    :param text: The policy's visible text.
+    :return: ``{"shares": bool, "quote": str, "company": str, "chars": int}``.
+    """
+    sent = excerpt(text, settings.addons_privacy_policy_chars)
+    started = time.monotonic()
+    answer: PolicyAnswer = await policy_model().ainvoke(
+        [SystemMessage(content=_SYSTEM), HumanMessage(content=untrusted(sent))]
+    )
+    logger.info("privacy_policy_read", chars=len(sent), seconds=round(time.monotonic() - started, 2))
+    whole = _norm(text)
+    quote = answer.quote.strip().strip('"').strip()
+    shares = (
+        answer.shares_for_marketing and len(quote) >= 20 and _norm(quote) in whole and bool(_OTHERS_RE.search(quote))
+    )
+    company = answer.company.strip()
+    if not company or _norm(company) not in whole:
+        company = company_in(text)
+    return {"shares": shares, "quote": quote[:300] if shares else "", "company": company[:120], "chars": len(text)}
+
+
+def policy_url(facts_links: dict[str, str], page_url: str) -> str | None:
+    """
+    The shop's own privacy policy page: on its own site, not a PDF and not the checked page.
+
+    :param facts_links: ``PageFacts.policy_links``.
+    :param page_url: The checked page's URL.
+    :return: The policy's address without its query or fragment, or ``None``.
+    """
+    from unfret.facts import PageFacts  # noqa: PLC0415 - only for the helper's argument
+
+    pages = page_urls(PageFacts(policy_links=facts_links), page_url, ("privacy",))
+    return urldefrag(pages[0][1])[0].split("?")[0] if pages else None
+
+
+async def findings(page_url: str, path: str) -> list[AddOnFinding]:
+    """
+    The privacy policy's findings for the Data add-on, read once per policy (cached a week).
+
+    :param page_url: The checked page's address (the policy is on its site).
+    :param path: The policy's path on that site (:attr:`unfret.addons.Collected.policy_path`).
+    :return: The findings (none when it couldn't be read or reading is off).
+    """
+
+    if not (settings.addons_privacy_policy and settings.network_lookups and path.startswith("/")):
+        return []
+    parts = urlsplit(page_url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return []
+    url = f"{parts.scheme}://{parts.netloc}{path}"
+    try:
+        result = await cached_fact(FACT_KIND, url, lambda: read_policy(url))
+    except Exception:
+        logger.warning("privacy_policy_failed", exc_info=True)
+        return []
+    if not result:
+        return []
+    date = today()
+    out: list[AddOnFinding] = []
+    if result.get("shares"):
+        out.append(
+            AddOnFinding(
+                addon="data",
+                area="privacy_policy",
+                type="policy_shares_data",
+                effect="concern",
+                text=f'The shop\'s privacy policy says: "{str(result.get("quote", ""))[:300]}"',
+                source=SOURCE,
+                date=date,
+            )
+        )
+    if not result.get("company"):
+        out.append(
+            AddOnFinding(
+                addon="data",
+                area="privacy_policy",
+                type="privacy_no_company",
+                effect="concern",
+                text="The shop's privacy policy names no company responsible for your data.",
+                source=SOURCE,
+                date=date,
+            )
+        )
+    return out

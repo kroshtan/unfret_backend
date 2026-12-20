@@ -1,9 +1,238 @@
 {
  "components": {
   "schemas": {
+   "AddOnFinding": {
+    "description": "One sourced, dated fact for an add-on.",
+    "properties": {
+     "addon": {
+      "description": "environment, ethics or data.",
+      "enum": [
+       "environment",
+       "ethics",
+       "data"
+      ],
+      "title": "Addon",
+      "type": "string"
+     },
+     "area": {
+      "description": "The sub-topic: energy_label, repairability, ecolabel, certification, green_claim, materials, origin, production_energy, packaging, shipping, recyclability, forced_labor, sanctions, signup, consent, cookies, trackers, privacy_policy, forms.",
+      "title": "Area",
+      "type": "string"
+     },
+     "date": {
+      "default": "",
+      "description": "ISO date of the record, of the list copy it was matched in, or of the check (for what the page states).",
+      "maxLength": 10,
+      "title": "Date",
+      "type": "string"
+     },
+     "effect": {
+      "description": "concern (counts toward the add-on's level), positive (shown, never lowers anything) or note (shown, changes nothing).",
+      "enum": [
+       "concern",
+       "positive",
+       "note"
+      ],
+      "title": "Effect",
+      "type": "string"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A concern's level on the add-on's own scale; null otherwise.",
+      "title": "Level"
+     },
+     "source": {
+      "description": "Where it comes from: \"EU energy label database (EPREL)\".",
+      "maxLength": 160,
+      "title": "Source",
+      "type": "string"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A public page with the record.",
+      "title": "Source Url"
+     },
+     "text": {
+      "description": "The fact in words: \"The EU energy label for this model is G.\"",
+      "maxLength": 400,
+      "title": "Text",
+      "type": "string"
+     },
+     "type": {
+      "description": "The finding's stable key, e.g. \"energy_label_bottom\", \"uflpa_entity\".",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addon",
+     "area",
+     "type",
+     "effect",
+     "text",
+     "source"
+    ],
+    "title": "AddOnFinding",
+    "type": "object"
+   },
+   "AddOnResult": {
+    "description": "One turned-on add-on's answer: its own level, or not enough data.",
+    "properties": {
+     "addon": {
+      "enum": [
+       "environment",
+       "ethics",
+       "data"
+      ],
+      "title": "Addon",
+      "type": "string"
+     },
+     "because": {
+      "description": "The finding types its level rests on.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Because",
+      "type": "array"
+     },
+     "explanation": {
+      "description": "One sentence: what the level rests on, or why there is no level.",
+      "title": "Explanation",
+      "type": "string"
+     },
+     "findings": {
+      "description": "Its facts, worst first.",
+      "items": {
+       "$ref": "#/components/schemas/AddOnFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "label": {
+      "description": "Its level in words (\"Green claims you can't check\"), or \"Not enough data\".",
+      "title": "Label",
+      "type": "string"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The add-on's own level (0 looked and found nothing \u2026 4); null: not enough data.",
+      "title": "Level"
+     },
+     "name": {
+      "description": "The add-on in words: \"Environment\".",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addon",
+     "name",
+     "level",
+     "label",
+     "explanation"
+    ],
+    "title": "AddOnResult",
+    "type": "object"
+   },
+   "AddOns": {
+    "description": "The turned-on add-ons of a check: each one's level and facts, and whether one raised the overall level.",
+    "properties": {
+     "protection": {
+      "$ref": "#/components/schemas/Protection",
+      "description": "The consumer protection level, unadjusted."
+     },
+     "raised_by": {
+      "description": "The add-ons whose level is the overall level, when it is above the consumer protection level.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "title": "Raised By",
+      "type": "array"
+     },
+     "raised_text": {
+      "default": "",
+      "description": "\"Raised to 4 because Ethics is on: \u2026\"; empty when not raised.",
+      "title": "Raised Text",
+      "type": "string"
+     },
+     "requested": {
+      "description": "The add-ons turned on for this check.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "title": "Requested",
+      "type": "array"
+     },
+     "results": {
+      "description": "One per turned-on add-on, in the order environment, ethics, data.",
+      "items": {
+       "$ref": "#/components/schemas/AddOnResult"
+      },
+      "title": "Results",
+      "type": "array"
+     }
+    },
+    "required": [
+     "requested",
+     "protection",
+     "results"
+    ],
+    "title": "AddOns",
+    "type": "object"
+   },
    "AnalyzeRequest": {
     "description": "Request body for the analyze endpoint.\n\nUsually the page itself (``page_content`` and/or ``page_facts``). A request with only a ``url`` has the server\nfetch the page: one it can't read (an error, a bot check, a page that needs a browser) is refused before any\ncharge.",
     "properties": {
+     "addons": {
+      "description": "Optional add-ons on top of the consumer protection scan (deep checks): environment, ethics, data. Off by default; plain on/off flags, never stored. Each turned-on add-on gets its own level 0-4 (or not enough data) in verdict.addons, and risk.level becomes the worst of the consumer protection level and theirs; an add-on not turned on changes nothing.",
+      "items": {
+       "enum": [
+        "environment",
+        "ethics",
+        "data"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Addons",
+      "type": "array"
+     },
      "checkout_content": {
       "anyOf": [
        {
@@ -544,6 +773,29 @@
      "contributor_key"
     ],
     "title": "ContributorRequest",
+    "type": "object"
+   },
+   "CookieBanner": {
+    "description": "The page's visible cookie banner: its text and the choices it offers.",
+    "properties": {
+     "buttons": {
+      "description": "Its buttons and links, as labelled.",
+      "items": {
+       "maxLength": 60,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Buttons",
+      "type": "array"
+     },
+     "text": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "CookieBanner",
     "type": "object"
    },
    "CreatedShare": {
@@ -1435,6 +1687,16 @@
       "title": "Cities Served",
       "type": "array"
      },
+     "cookie_banner": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CookieBanner"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "copyright_lines": {
       "description": "Copyright lines ('\u00a9 2026 Acme Outdoor LLC. All rights reserved.'): the keyword and what follows.",
       "items": {
@@ -1798,6 +2060,14 @@
       "title": "Ships From",
       "type": "string"
      },
+     "signup_forms": {
+      "items": {
+       "$ref": "#/components/schemas/SignupForm"
+      },
+      "maxItems": 10,
+      "title": "Signup Forms",
+      "type": "array"
+     },
      "stock_left": {
       "anyOf": [
        {
@@ -1966,6 +2236,27 @@
      "solution"
     ],
     "title": "ProofOfWork",
+    "type": "object"
+   },
+   "Protection": {
+    "description": "The consumer protection scan's own level, before any add-on: always shown underneath.",
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "level": {
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "Level",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "level",
+     "label"
+    ],
+    "title": "Protection",
     "type": "object"
    },
    "Reason": {
@@ -2300,6 +2591,26 @@
        }
       ],
       "description": "Set when protection raised or lowered it."
+     },
+     "raised_by": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "environment",
+          "ethics",
+          "data"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The turned-on add-ons (the request's addons) whose level is the overall level, above the consumer protection level: then label is \"Level 4 \u00b7 Raised for Ethics\" instead of the level's usual name, and verdict.addons.protection keeps the consumer protection level. Null when none did.",
+      "title": "Raised By"
      },
      "source": {
       "description": "Who set it: band (translated from the scorer's band, until a level model is on), judge (the level judge), classifier (a level classifier).",
@@ -2815,6 +3126,91 @@
     "title": "SharedResult",
     "type": "object"
    },
+   "SignupForm": {
+    "description": "A visible form on the page that asks for contact, card or ID details: what it asks and what it says.\n\nNever what the visitor typed: fields are told by kind only, and the text is the visible text the shop wrote\naround the form (headings, small print, button labels), without any field's value. Forms in checkout, billing,\ndelivery, account and login areas are left out.",
+    "properties": {
+     "checkboxes": {
+      "description": "Its visible checkboxes, as the page ticks them.",
+      "items": {
+       "$ref": "#/components/schemas/Checkbox"
+      },
+      "maxItems": 10,
+      "title": "Checkboxes",
+      "type": "array"
+     },
+     "fields": {
+      "description": "Kinds asked for, in order.",
+      "items": {
+       "enum": [
+        "email",
+        "phone",
+        "name",
+        "birthdate",
+        "address",
+        "card",
+        "id",
+        "password",
+        "message",
+        "other"
+       ],
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Fields",
+      "type": "array"
+     },
+     "links": {
+      "description": "Links in or next to the form.",
+      "items": {
+       "enum": [
+        "privacy",
+        "terms",
+        "unsubscribe"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Links",
+      "type": "array"
+     },
+     "popup": {
+      "default": false,
+      "description": "The form is in a pop-up or modal window.",
+      "title": "Popup",
+      "type": "boolean"
+     },
+     "required": {
+      "description": "Kinds the form marks as required.",
+      "items": {
+       "enum": [
+        "email",
+        "phone",
+        "name",
+        "birthdate",
+        "address",
+        "card",
+        "id",
+        "password",
+        "message",
+        "other"
+       ],
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Required",
+      "type": "array"
+     },
+     "text": {
+      "default": "",
+      "description": "The visible text of the form and what frames it.",
+      "maxLength": 600,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "SignupForm",
+    "type": "object"
+   },
    "Testimonial": {
     "description": "A testimonial a service company publishes on its own site: its own content, read as it is shown.\n\nThe name is only what the site prints next to it (\"Jan, Utrecht\"); used during the check only.",
     "properties": {
@@ -3061,6 +3457,17 @@
    "Verdict": {
     "description": "The shopper-facing result of an analysis.",
     "properties": {
+     "addons": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AddOns"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Deep checks with add-ons turned on (the request's addons): each add-on's own level 0-4 (or not enough data) and its sourced facts, the consumer protection level before them, and which add-ons raised risk.level (the worst of all). Absent when no add-on is turned on."
+     },
      "band": {
       "description": "Deprecated in favour of risk.level (kept until every client reads the level): reliable, concerns, careful or junk_or_scam.",
       "enum": [

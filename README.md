@@ -318,6 +318,20 @@ so does a shop's own stored identifier when its links are looked up, so a forged
 page Unfret fetched changes a shop's platform, apps, template and digest. The identifiers on the page being checked
 count as before.
 
+### Add-ons: Environment, Ethics, Data
+
+The consumer protection scan above is the base check. A request can also turn on optional add-ons (`"addons":
+["environment", "ethics", "data"]`, deep checks; off by default, never stored): each gets its own level 0–4 or "Not
+enough data", and the overall level is the worst of the consumer protection level and theirs, labelled "Level 4 ·
+Raised for Ethics" when an add-on set it; the unadjusted level and each add-on's are in `verdict.addons`. Every deep
+check collects the add-ons' facts alongside the level judge, without an LLM (`src/unfret/addons/`); no add-on changes
+the scan's own prompts, features or level. Environment reads what the page states (green claims, materials, labels,
+ship-from) and the EU energy label (EPREL) and Ecolabel registers; Ethics matches the exact legal name behind the offer
+against the US UFLPA and OFAC lists; Data reads the page's sign-up forms, cookie banner and the code it loads (against
+the California Data Broker Registry and Unfret's own list of tracking hosts) and, only for a request with Data on, the
+shop's privacy policy (once a week per policy). The level definitions, sources, licenses and costs:
+[`docs/addons.md`](docs/addons.md).
+
 ### Adding a skill
 
 ```python
@@ -617,6 +631,7 @@ Settings are defined and validated in [`src/unfret/config.py`](src/unfret/config
 | `UNFRET_EMBEDDING_PROVIDER` | `remote` | Review/title similarity: `remote` asks an OpenAI-compatible embeddings endpoint (below), `local` runs [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) in-process on the CPU instead |
 | `UNFRET_TEXT_MODEL_PATH` / `UNFRET_TEXT_MODEL_THREADS` | `models/multilingual-e5-small-int8.onnx` / `1` | The local text model and its CPU threads: `python -m unfret.text_embeddings <path>` downloads it and its tokenizer (pinned by SHA-256, about 135 MB; not in the container image); the similarity is skipped while the file is missing |
 | `UNFRET_EMBEDDING_MODEL` / `UNFRET_EMBEDDING_BASE_URL` / `UNFRET_EMBEDDING_API_KEY` | `bge-multilingual-gemma2` / — / — | The remote embedding model and its endpoint and key (empty: the LLM's). The off-topic threshold is calibrated per model (`reviews._CALIBRATION`); a model not listed there gets bge-multilingual-gemma2's |
+| `UNFRET_ADDONS` | `true` | Deep checks collect the add-ons' facts (`docs/addons.md`); `UNFRET_ADDONS_EPREL_LOOKUP` / `_EPREL_TIMEOUT_S` (`true` / `5`), `UNFRET_ADDONS_EVIDENCE_LOOKUP` (`true`), and for Data `UNFRET_ADDONS_PRIVACY_POLICY` (`true`), `_PRIVACY_POLICY_MODEL` (`llm`, or `claims` for the claim audit's model) and `_PRIVACY_POLICY_CHARS` (`6000`) |
 | `UNFRET_NETWORK_LOOKUPS` | `true` | RDAP, certificate transparency and EU VIES lookups about the shop, Wikidata and RDAP about the brand |
 | `UNFRET_DOMAIN_HISTORY` | `true` | The deep check's look at an old, doubtful shop's earlier copies in Common Crawl or the Internet Archive (`domain_history`), and the web archives' first copy of a shop's address; also needs network lookups |
 | `UNFRET_COMMONCRAWL_INDEX_URL` / `UNFRET_COMMONCRAWL_DATA_URL` | `https://index.commoncrawl.org` / `https://data.commoncrawl.org` | Common Crawl's index server (`collinfo.json` and each crawl's CDX index) and its WARC files (fetched by byte range) |

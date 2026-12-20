@@ -663,7 +663,24 @@ label { color: var(--ink-2); }
 .start-check .field-row button { flex: none; }
 .start-hint { margin: 0; color: var(--muted); font-size: 0.95rem; }
 .start-hint button.link { font-size: inherit; }
-.get-buttons { margin-top: 1.5rem; }
+.get-buttons { margin-top: 0; }
+/* The hero's eyebrow in two lines (a break after the comma), sized with the page so each line fills the text column:
+   one column under 56rem, two above it. Never wider than the column, down to a 320px phone. */
+.hero .eyebrow.split {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: clamp(1.05rem, 6.9vw - 0.15rem, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 56rem) { .hero .eyebrow.split { font-size: clamp(1.6rem, 3.66vw - 0.18rem, 2.375rem); } }
+/* Checking a link on the site: the fallback under the extension and the app, quieter than both. */
+.fallback { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); max-width: 34rem; }
+.fallback-head { margin: 0 0 0.6rem; font-size: 1.05rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
+.fallback .start-check .field-row input { min-height: 2.75rem; }
 .sample {
   margin: 0;
   padding: 1.25rem 1.25rem 1.1rem;

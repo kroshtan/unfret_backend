@@ -1,12 +1,14 @@
-// The install button for the visitor's device and browser ([data-get="main"], with [data-get="also"] for the other
-// ways and [data-get="link"] for the link checker), on the home page and wherever a page offers Unfret.
-
-// One main button rather than a row of stores. On a computer: Chrome's store for Chrome and its relatives (Edge,
-// Brave, Opera and Vivaldi install from it too), Firefox Add-ons for Firefox; in a narrow window the link checker
-// comes first instead (a filled button, "Check a link") and the store button follows. On Android: the app on Google
-// Play, with the APK from /android one line below for phones without Play (and the add-on in Firefox, which runs it
-// on Android). On an iPhone, an iPad or another phone, where there is no app and no add-on: the link checker alone.
-// Without JavaScript the page shows every way: Chrome first, then Firefox, Google Play and the APK.
+// The install buttons for the visitor's device and browser ([data-get="main"] and [data-get="second"], with
+// [data-get="also"] for the other ways and [data-get="fallback"] over the paste-a-link field), on the home page and
+// wherever a page offers Unfret.
+//
+// The extension and the app come first; checking a link on the site is the fallback, below them. On a computer: the
+// extension from Chrome's store for Chrome and its relatives (Edge, Brave, Opera and Vivaldi install from it too) or
+// Firefox Add-ons for Firefox, and the Android app on Google Play as the second button. On Android: the app on Google
+// Play, with the APK from /android as the second button for phones without Play (and the add-on in Firefox, which runs
+// it on Android). On an iPhone, an iPad or another phone, where there is no app and no add-on: no buttons, and the
+// paste-a-link field is the way. Without JavaScript the page shows every way: Chrome and Google Play as buttons, then
+// Firefox, the other browsers and the APK.
 //
 // Only what the browser already knows: navigator.userAgentData's low-entropy platform and mobile flag where the
 // browser has them (Chromium), the User-Agent string otherwise. Nothing is asked for or sent anywhere.
@@ -34,40 +36,26 @@ export function browserChoice(
   return "chrome";
 }
 
-// A narrow screen, or one used by touch: the link checker first on a computer. The same width as the site's phone
-// layout.
-const SMALL_QUERIES = ["(max-width: 40rem)", "(pointer: coarse)"];
-
-function smallScreen() {
-  return SMALL_QUERIES.some((query) => window.matchMedia?.(query).matches);
-}
-
 /**
- * The buttons for a device, browser and screen: which comes first, where the main button goes and its words.
+ * The buttons for a device and browser: the main one, the second one, the line under them and the fallback's heading.
  *
  * @param {string} choice - From browserChoice().
- * @param {boolean} small - A narrow or touch screen.
- * @returns {{linkFirst: boolean, store: "chrome" | "firefox" | "play" | null, mainText: string, linkText: string,
- *   also: "chrome" | "firefox" | "computer" | "android" | "android-firefox"}}
- *   store null: no main button (the link checker is the only one).
+ * @returns {{store: "chrome" | "firefox" | "play" | null, mainText: string, second: "play" | "apk" | null,
+ *   secondText: string, also: "chrome" | "firefox" | "computer" | "android" | "android-firefox", fallback: string}}
+ *   store null: no buttons (the paste-a-link field is the only way on this device).
  */
-export function buttonPlan(choice, small) {
+export function buttonPlan(choice) {
   if (choice === "android" || choice === "android-firefox") {
-    const mainText = "Get it on Google Play";
-    return { linkFirst: false, store: "play", mainText, linkText: "Check a link instead", also: choice };
+    return { store: "play", mainText: "Get it on Google Play", second: "apk", secondText: "Download the app (APK)",
+      also: choice, fallback: "No app? Paste a link" };
   }
   if (choice === "ios" || choice === "phone") {
-    return { linkFirst: true, store: null, mainText: "", linkText: "Check a link", also: "computer" };
+    return { store: null, mainText: "", second: null, secondText: "", also: "computer", fallback: "Paste a link to check it" };
   }
   const store = choice === "firefox" ? "firefox" : "chrome";
   const mainText = { firefox: "Add to Firefox", edge: "Add to Edge", opera: "Add to Opera" }[choice] ?? "Add to Chrome";
-  return {
-    linkFirst: small,
-    store,
-    mainText,
-    linkText: small ? "Check a link" : "Check a link instead",
-    also: store === "firefox" ? "chrome" : "firefox",
-  };
+  return { store, mainText, second: "play", secondText: "Get the Android app",
+    also: store === "firefox" ? "chrome" : "firefox", fallback: "No extension? Paste a link" };
 }
 
 function anchor(href, text, outside = true) {
@@ -80,44 +68,45 @@ function anchor(href, text, outside = true) {
 
 function alsoLine(also, stores) {
   if (also === "computer") {
-    return ["On a computer: add Unfret to ", anchor("/extension", "Chrome, Firefox and other browsers", false), "."];
+    return ["On a computer: add Unfret to ", anchor("/extension", "Chrome, Firefox and other browsers", false),
+      ". On Android: ", anchor(stores.play, "the Unfret app"), "."];
   }
-  if (also === "android" || also === "android-firefox") {
-    const apk = ["No Google Play? ", anchor("/android#download", "Download the app", false), " from Unfret."];
-    if (also === "android") return apk;
-    return ["Or add the ", anchor(stores.firefox, "Firefox add-on"), ". ", ...apk];
+  if (also === "android") return ["Or add the ", anchor("/extension", "browser extension", false), " on a computer."];
+  if (also === "android-firefox") {
+    return ["Or add the ", anchor(stores.firefox, "Firefox add-on"), ", on this phone or on a computer."];
   }
-  const store = anchor(stores[also], also === "chrome" ? "Chrome, Edge and Brave" : "Firefox");
-  return ["Also for ", store, " and ", anchor("/extension#phone", "your phone", false), "."];
+  const store = anchor(stores[also], also === "chrome" ? "Chrome, Edge, Brave" : "Firefox");
+  return ["Also for ", store, " and ", anchor("/extension", "other browsers", false), ". No Google Play? ",
+    anchor("/android#download", "Download the app", false), " from Unfret."];
 }
 
 function apply(choice, stores) {
-  const plan = buttonPlan(choice, smallScreen());
+  const plan = buttonPlan(choice);
+  const seconds = { play: stores.play, apk: "/android#download" };
   for (const main of document.querySelectorAll('[data-get="main"]')) {
     main.hidden = !plan.store;
     if (plan.store) {
       main.href = stores[plan.store];
       main.textContent = plan.mainText;
     }
-    main.classList.toggle("primary", !plan.linkFirst);
-    main.classList.toggle("quiet", plan.linkFirst);
-    const link = main.parentElement?.querySelector('[data-get="link"]');
-    if (!link) continue;
-    link.textContent = plan.linkText;
-    link.classList.toggle("primary", plan.linkFirst);
-    link.classList.toggle("quiet", !plan.linkFirst);
-    if (plan.linkFirst) main.before(link);
-    else link.before(main);
   }
+  for (const second of document.querySelectorAll('[data-get="second"]')) {
+    second.hidden = !plan.second;
+    if (plan.second) {
+      second.href = seconds[plan.second];
+      second.textContent = plan.secondText;
+      if (plan.second === "apk") second.removeAttribute("rel");
+    }
+  }
+  for (const buttons of document.querySelectorAll(".get-buttons")) buttons.hidden = !plan.store;
   for (const also of document.querySelectorAll('[data-get="also"]')) also.replaceChildren(...alsoLine(plan.also, stores));
+  for (const head of document.querySelectorAll('[data-get="fallback"]')) head.textContent = plan.fallback;
+  // On a phone without an app or an add-on the paste-a-link field is the way: its button becomes the main one.
+  for (const check of document.querySelectorAll('[data-get="check"]')) check.classList.toggle("primary", !plan.store);
 }
 
 export function chooseButtons() {
-  const choice = browserChoice();
   // The store addresses, as the page has them before any change (with JavaScript off it offers them all).
   const href = (store) => document.querySelector(`[data-store="${store}"]`)?.href ?? "";
-  const stores = { chrome: href("chrome"), firefox: href("firefox"), play: href("play") };
-  apply(choice, stores);
-  // A window made narrower or wider (or a tablet turned) gets the other order.
-  for (const query of SMALL_QUERIES) window.matchMedia?.(query).addEventListener?.("change", () => apply(choice, stores));
+  apply(browserChoice(), { chrome: href("chrome"), firefox: href("firefox"), play: href("play") });
 }

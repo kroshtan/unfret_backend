@@ -174,8 +174,10 @@ async def test_the_proof_strip_says_what_unfret_stands_for(client: httpx.AsyncCl
 
 async def test_the_home_page_keeps_what_it_had(client: httpx.AsyncClient) -> None:
     page = (await client.get("/")).text
-    # The main button for the visitor's browser, and the link checker (first on a phone: install-button.js).
-    assert page.count('data-get="main"') == 1 and page.count('data-get="link"') == 1
+    # The extension and the app first: the main button for the visitor's browser and the second for the app (or its
+    # APK), then the other ways; checking a link is the fallback below them (install-button.js).
+    assert page.count('data-get="main"') == 1 and page.count('data-get="second"') == 1
+    assert 'data-get="link"' not in page
     assert f'href="{settings.chrome_store_url}"' in page and f'href="{settings.firefox_store_url}"' in page
     # Without JavaScript every way is there: Chrome, Firefox, the app on Google Play and its APK for phones without.
     get = page[page.index('class="buttons get-buttons"') : page.index("</p>", page.index('data-get="also"'))]
@@ -183,7 +185,12 @@ async def test_the_home_page_keeps_what_it_had(client: httpx.AsyncClient) -> Non
         assert f'data-store="{store}"' in get, store
     assert settings.play_store_url == "https://play.google.com/store/apps/details?id=net.unfret.android"
     assert f'href="{settings.play_store_url}"' in get and 'href="/android#download"' in get
+    assert 'href="/extension"' in get
     assert "donat" not in get.lower()
+    hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
+    assert hero.index('data-get="main"') < hero.index('data-get="second"') < hero.index('class="fallback"')
+    assert hero.index('class="fallback"') < hero.index('id="start-check"')
+    assert "No extension? Paste a link" in hero
     home = (STATIC_DIR / "home.js").read_text()
     assert "chooseButtons()" in home
     # The honest note about the big shops that only the extension and the app can read.
@@ -307,6 +314,31 @@ async def test_the_dutch_page_is_dutch_and_sends_the_rest_to_the_english_pages(c
     for path in ("/nl/terms", "/nl/privacy", "/nl/check"):
         assert (await client.get(path)).status_code == 404
     assert 'id="start-check"' in main and 'data-empty="Plak eerst een link."' in main
+
+
+async def test_both_landings_put_the_extension_and_the_app_first_and_the_link_field_last(
+    client: httpx.AsyncClient,
+) -> None:
+    for path, eyebrow, fallback in (
+        ("/", "The consumer protection tool,<br> free for every shopper", "No extension? Paste a link"),
+        ("/nl", "Consumentenbescherming,<br> gratis voor iedereen", "Geen extensie? Plak een link"),
+    ):
+        page = (await client.get(path)).text
+        hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
+        # The headline's first line breaks after the comma; site.css sizes it with the page.
+        assert f'<p class="eyebrow split">{eyebrow}</p>' in hero, path
+        # The stores, filled in, before the paste-a-link field, which comes last as the fallback.
+        for url in (settings.chrome_store_url, settings.firefox_store_url, settings.play_store_url):
+            assert f'href="{url}"' in hero, (path, url)
+        assert "{{" not in hero
+        assert 'href="/android#download"' in hero and 'href="/extension"' in hero
+        assert hero.index(f'href="{settings.chrome_store_url}"') < hero.index('id="start-check"')
+        assert hero.index(f'href="{settings.play_store_url}"') < hero.index('id="start-check"')
+        assert fallback in hero, path
+        form = hero.split('id="start-check"', 1)[1].split("</form>", 1)[0]
+        assert 'class="primary' not in form  # a plain button: the store buttons are the main ones
+    css = (STATIC_DIR / "site.css").read_text()
+    assert ".hero .eyebrow.split" in css and "vw" in css.split(".hero .eyebrow.split", 1)[1].split("}", 1)[0]
 
 
 # ── start-check.js: the hand-off to /check ───────────────────────────────────────────────────────────────────────

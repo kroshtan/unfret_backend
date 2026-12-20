@@ -20,37 +20,47 @@
     <section class="hero hero-start">
       <div class="wrap">
         <div>
-          <p class="eyebrow">The consumer protection tool, free for every shopper</p>
+          <p class="eyebrow split">The consumer protection tool,<br> free for every shopper</p>
           <h1>Know what you're buying <span class="soft">before you pay.</span></h1>
-          <p class="lead">Paste a link to a product, a web shop or an ad. Unfret reads the page for four risks: an
-            order that may not arrive, a product that may not work as described, a price above what it's worth, and
-            pressure to buy now. You get one risk level from 0 to 4, with the reasons and where each one comes
-            from.</p>
           <!-- play:off -->
-          <form class="start-check" id="start-check" novalidate data-empty="Paste or type a link first."
-            data-invalid="That doesn't look like a link. Copy the whole address from the shop's page.">
-            <label class="visually-hidden" for="start-link">Link to a product, an ad or a shop</label>
-            <div class="field-row">
-              <input id="start-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off"
-                spellcheck="false" placeholder="Paste a product link" aria-describedby="start-hint">
-              <button class="primary large" type="submit">Check</button>
-            </div>
-            <p class="error-text" data-error role="alert" hidden></p>
-            <p class="start-hint" id="start-hint">Free, quick and deep. No account, no pass, nothing to install to
-              try it.
-              <button type="button" class="link" data-example="/test-shop">Try the test shop</button></p>
-          </form>
+          <p class="lead">Add Unfret to your browser or your Android phone, and check a product, a web shop or an ad
+            before you pay. Unfret reads the page for four risks: an order that may not arrive, a product that may not
+            work as described, a price above what it's worth, and pressure to buy now. You get one risk level from 0
+            to 4, with the reasons and where each one comes from.</p>
+          <!-- /play:off -->
+          <!-- play:on <p class="lead">Paste a link to a product, a web shop or an ad. Unfret reads the page for four
+            risks: an order that may not arrive, a product that may not work as described, a price above what it's
+            worth, and pressure to buy now. You get one risk level from 0 to 4, with the reasons and where each one
+            comes from.</p> -->
+          <!-- play:off -->
           <div class="buttons get-buttons">
-            <a class="button primary" data-get="main" data-store="chrome" href="{{store_url}}" rel="noopener">Add to
-              Chrome</a>
-            <a class="button quiet" data-get="link" href="/check">Check a link instead</a>
+            <a class="button primary large" data-get="main" data-store="chrome" href="{{store_url}}" rel="noopener">Add
+              to Chrome</a>
+            <a class="button large" data-get="second" data-store="play" href="{{play_url}}" rel="noopener">Get the
+              Android app</a>
           </div>
           <p class="also" data-get="also">Also for <a data-store="firefox" href="{{firefox_url}}"
-              rel="noopener">Firefox</a> and Android: <a data-store="play" href="{{play_url}}" rel="noopener">get it on
-              Google Play</a>, or <a href="/android#download">download the app</a> without Play.</p>
-          <p class="also">Some big shops, bol.com and eBay among them, turn automatic checks away, so
-            <a href="/check">checking a link</a> from them on this site doesn't work: the browser extension and the
-            Android app still read them, in your own browser.</p>
+              rel="noopener">Firefox</a>, Edge and <a href="/extension">other browsers</a>. No Google Play?
+            <a href="/android#download">Download the app</a> from Unfret.</p>
+          <div class="fallback">
+            <h2 class="fallback-head" data-get="fallback">No extension? Paste a link</h2>
+            <form class="start-check" id="start-check" novalidate data-empty="Paste or type a link first."
+              data-invalid="That doesn't look like a link. Copy the whole address from the shop's page.">
+              <label class="visually-hidden" for="start-link">Link to a product, an ad or a shop</label>
+              <div class="field-row">
+                <input id="start-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off"
+                  spellcheck="false" placeholder="Paste a product link" aria-describedby="start-hint">
+                <button data-get="check" type="submit">Check</button>
+              </div>
+              <p class="error-text" data-error role="alert" hidden></p>
+              <p class="start-hint" id="start-hint">Free, quick and deep. No account, no pass, nothing to
+                install to try it.
+                <button type="button" class="link" data-example="/test-shop">Try the test shop</button></p>
+            </form>
+            <p class="also">Some big shops, bol.com and eBay among them, turn automatic checks away, so
+              <a href="/check">checking a link</a> from them on this site doesn't work: the browser extension and the
+              Android app still read them, in your own browser.</p>
+          </div>
           <!-- /play:off -->
           <!-- play:on <p class="lead">Share a link to the Unfret app, or paste it there, to check it on your phone.</p> -->
         </div>

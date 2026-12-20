@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Production's scorer files go to the app box
+
+* The production deploy installed the private scorer and the shop-template index on the forge's box (the script's
+  default `MODEL_HOST`), not on the app box production has run on since 0.16.3, so production kept the scorer files
+  of 2026-11-30 and had no template index (`clone_shop`'s `shared_template` reported nothing). `cd.yaml` sets
+  `MODEL_HOST` for production as for dev, and `scripts/private-model.sh` defaults to the app box.
+
 ## [0.17.0](https://github.com/kroshtan/unfret_backend/compare/0.16.3...0.17.0) (2026-12-20)
 
 Consumer protection, judged and explained by level. In short:

@@ -15,13 +15,13 @@
 #
 # Settings (environment): MODEL_READ_TOKEN (a read-only token for the store; never printed), MODEL_STORE
 # (owner/repo, default kroshtan/unfret-corpus), MODEL_STORE_REF (default main), FORGEJO_URL (default
-# https://git.kroshtan.com), MODEL_HOST (default kamal@git.kroshtan.com).
+# https://git.kroshtan.com), MODEL_HOST (default kamal@89.58.58.13, the app box).
 set -euo pipefail
 
 STORE="${MODEL_STORE:-kroshtan/unfret-corpus}"
 REF="${MODEL_STORE_REF:-main}"
 FORGE="${FORGEJO_URL:-https://git.kroshtan.com}"
-HOST="${MODEL_HOST:-kamal@git.kroshtan.com}"
+HOST="${MODEL_HOST:-kamal@89.58.58.13}"
 MOUNT=/app/private-model
 SCORING="$(cd "$(dirname "$0")/.." && pwd)/src/unfret/scoring"
 SSH_OPTIONS=(-o BatchMode=yes -o UpdateHostKeys=no -o CheckHostIP=no)

@@ -84,7 +84,7 @@ def test_the_card_marks_a_weak_findings_area_as_before() -> None:
 
 
 def test_the_judge_gets_the_prompt_from_before_strengths() -> None:
-    assert level_judge.prompt_version() == "level-judge-v3"
+    assert level_judge.prompt_version() == "level-judge-v5-no-strength"
     system = level_judge.PROMPTS[level_judge.prompt_version()]
     assert system == level_judge.SYSTEM_NO_STRENGTH and "strength" not in system.lower()
     assert "kind of problem, not a degree of worry" in system
@@ -99,7 +99,7 @@ def test_the_judge_gets_the_prompt_from_before_strengths() -> None:
 def test_the_prompt_version_follows_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     assert level_judge.prompt_version() == level_judge.PROMPT_VERSION_NO_STRENGTH
     monkeypatch.setattr(settings, "finding_strength", True)
-    assert level_judge.prompt_version() == level_judge.PROMPT_VERSION == "level-judge-v4"
+    assert level_judge.prompt_version() == level_judge.PROMPT_VERSION == "level-judge-v5"
     assert level_judge.PROMPTS[level_judge.prompt_version()] == level_judge.SYSTEM
 
 
@@ -127,8 +127,9 @@ async def test_the_judged_level_on_a_brand_new_shop_is_as_before(monkeypatch: py
     assert risk["explanation"] == "Level 4 because: brand-new web shop."
 
 
-async def test_production_judge_has_no_type_list_and_no_retry(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Strength off (production): the level-judge-v3 prompt and schema, one call, as before.
+async def test_production_judge_gets_the_type_list_and_one_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Strength off (production): the no-strength prompt, but the card's type list, its schema and one retry, as with
+    # strengths (GLM-5.3 on the co-op gateway named types off the card on 13 of 30 gold-cal pages without them).
     calls: list[tuple[type, str]] = []
 
     class Fake:
@@ -141,7 +142,7 @@ async def test_production_judge_has_no_type_list_and_no_retry(monkeypatch: pytes
 
     monkeypatch.setattr(level_judge, "get_structured_claims_llm", Fake)
     reasons = [{"type": "seller_lookalike", "title": "Looks like another shop", "level": 4}]
-    with pytest.raises(ValueError, match="rests on no listed finding"):
+    with pytest.raises(ValueError, match="names types that aren't listed"):
         await level_judge.judge(page_text="", reasons=reasons, positives=[], findings=[], classifier=None, examples=[])
-    assert len(calls) == 1 and calls[0][0] is level_judge.JudgeAnswer
-    assert "The only reason types" not in calls[0][1]
+    assert len(calls) == 2 and calls[0][0] is not level_judge.JudgeAnswer
+    assert "The only reason types" in calls[0][1] and "Your previous answer could not be used" in calls[1][1]

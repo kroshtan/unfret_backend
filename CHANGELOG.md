@@ -10,6 +10,27 @@
   add-on checks; the privacy statement names the new browser key, the link checker as a place to turn them on, and
   the evidence link a green claim points to.
 
+### Production on the Inference Cooperative; the level judge on every deep check
+
+* Production (`config/deploy.production.yml`) uses dev's provider settings: the Inference Cooperative's gateway with
+  GreenPT-hosted models (GLM-5.3 Flash, GLM-5.3, DeepSeek V4.1 Flash, `greenpt/green-embeddings`), its key the new
+  `PROD_LLM_API_KEY` repo secret. `LLM_API_KEY` (Scaleway) is read only by releases from before the switch.
+* The website says where the language model runs: GreenPT's EU data centres, through the Inference Cooperative's
+  gateway in Switzerland (index, about, press, the Dutch page, privacy). The privacy statement also says what each
+  keeps (GreenPT: nothing of the content, usage logs 90 days; the gateway: a usage record per request, no text) and
+  that a deep check sends the model some product photos and reviews too.
+* `UNFRET_LEVEL_JUDGE_MODE` (`gated`, the default, or `always`): `always` runs the level judge on every complete deep
+  check (`risk.judged` `always` when the old gate wouldn't have); dev and production set it. The classifier's risk is
+  a hint in the judge's prompt; its level stands only when the judge fails or times out.
+* The judge's level rules follow the owner's decisions of 2026-12-19 (as `evals.teacher`'s teacher-v1), prompts
+  `level-judge-v5` and `level-judge-v5-no-strength`: payment never lowers a level (a "lowered" step is dropped),
+  no payment you can dispute raises it by one, an installment offer costing more than the cash price is level 2.
+* The judge's answers name fewer types that aren't on the card: the prompt no longer lists every recourse positive
+  (GLM-5.3 named `protected_payment` as a modifier on pages that didn't offer it), a modifier that isn't a listed
+  raising reason is dropped instead of asked again, and both prompt versions get the card's type list, the schema
+  and one retry. On 30 gold-cal pages before: 13/30 answers (no-strength prompt) named unlisted types, and 7 retries
+  and 2 failures in 29 (strength prompt); after, on all 80: one retry per prompt and no failures.
+
 ### Add-ons: Environment, Ethics, Data on top of the consumer protection scan
 
 * New request option `addons` (`/v1/analyze`, `/v1/analyze/stream`, internal `/v1/check`): `environment`, `ethics`,

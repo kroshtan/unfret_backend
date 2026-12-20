@@ -27,6 +27,7 @@ from unfret.graph.skills import Skill, SkillOutput
 from unfret.graph.skills.brand_presence import BrandPresenceSkill
 from unfret.graph.skills.claim_audit import ClaimAuditSkill
 from unfret.graph.skills.claims import ClaimsSkill
+from unfret.graph.skills.clone_shop import CloneShopSkill
 from unfret.graph.skills.content import ContentSkill
 from unfret.graph.skills.dark_patterns import DarkPatternsSkill
 from unfret.graph.skills.domain_age import DomainAgeSkill
@@ -43,6 +44,7 @@ from unfret.graph.skills.off_platform import OffPlatformSkill
 from unfret.graph.skills.payment_methods import PaymentMethodsSkill
 from unfret.graph.skills.photo_claims import PhotoClaimsSkill
 from unfret.graph.skills.platform_profile import PlatformProfileSkill
+from unfret.graph.skills.price_grid import PriceGridSkill
 from unfret.graph.skills.price_outlier import PriceOutlierSkill
 from unfret.graph.skills.pricing import PricingSkill
 from unfret.graph.skills.reverse_image import ReverseImageSkill
@@ -85,6 +87,10 @@ SKILLS: list[Skill] = [
     PaymentMethodsSkill(),
     # Installment offers that add up to more than the cash price.
     InstallmentsSkill(),
+    # Clone shops: a known fake-shop template, an address that imitates a brand, another shop's photos.
+    CloneShopSkill(),
+    # The reductions on a shop page's items: all the same, implausibly deep, or worked out by a formula.
+    PriceGridSkill(),
     ClaimsSkill(),
     # Every checkable claim on the listing, checked by a stronger model (deep checks only).
     ClaimAuditSkill(),

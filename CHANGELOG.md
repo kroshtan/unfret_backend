@@ -25,6 +25,36 @@
   stay as the scorer's raw model scores for developers, documented as a hint the level weighs, not the verdict.
   `verdict.band` stays, deprecated.
 
+### Clone shops and fake discounts
+
+* **New check** `clone_shop` (storefronts), for the fake shops a blind review of gold pages found the checks missed:
+  - `shared_template` (level 4, strong): the page carries traces of a template known fake shops share: the same
+    build's script and style files, a logo path with only the domain swapped in (`/media/site_logos/<domain>_logo.png`),
+    the same footer sentences. Matched against an index built by `make shop-templates` from the private corpus's train split and shipped
+    privately like a retrained scorer (model store `models/shop_templates.json.gz`, fetched by
+    `scripts/private-model.sh`, mounted at `/app/private-model`, new setting `UNFRET_SHOP_TEMPLATES_PATH`; empty: the
+    template part reports nothing; never in this repository, a pre-commit hook refuses it): hashes only (no domains, shop names or text) of traces seen on
+    at least 15 known fake shops' domains and on no trust-list shop; stock themes', plugins' and shop systems' folders,
+    other sites' files and copyright lines are left out. Evidence: "The page is built on the same template as 974 known
+    fake shops (the same logo path and the same footer text)."
+  - `domain_lookalike` (level 4, strong): the shop's address is a slip away from a brand name the page uses again and
+    again (letters changed, swapped, added or dropped, lookalike characters, a word such as "-shop" added), and the
+    address's own name isn't on the page.
+  - `hotlinked_photos` (level 4, strong): three or more photos loaded from a Shopify store's files on a page that
+    doesn't run on Shopify: another shop's catalogue.
+* **New check** `price_grid` (storefronts): the reductions on a shop page's items, read as price pairs the page
+  confirms with a matching percentage: `uniform_discount` (level 1, weak: 80% of at least 4 items cut by the same
+  percentage), `inflated_reference` (level 1, strong: 3 or more items cut by 80% or more, 'was' prices five times the
+  price), `computed_prices` (level 1, weak: both prices end in odd cents on most items, as when worked out by formula).
+* The pricing check's reference-price labels include "Retail price" ("RETAIL PRICE $29.99" on a $1.75 item).
+* Measured on the corpus's train split (fake-shop list pages labelled scam / trust-list shops): `shared_template`
+  41.6% / 0.0% held out (index built from half of the trust-list shops by domain, the other half measured, each fake
+  shop counted only by traces other fake shops' domains share), `hotlinked_photos` 21.1% / 0.16%, `domain_lookalike`
+  1.1% / 0.07%, `inflated_reference` 0.7% / 0%, `computed_prices` 1.0% / 0%, `uniform_discount` 2.7% / 0.75%.
+* Findings only: the level judge has the six types in its vocabulary and the learned model gets the features at its
+  next retrain, except the template features, which `evals.train` leaves out (the index is built from the training
+  pages). New card reasons with copy; next steps `shop_reviews`, `real_brand` and `compare_price`.
+
 ### Findings that fired on ordinary pages
 
 From a blind review of the gold pages, each misfire turned into a general rule (tests:

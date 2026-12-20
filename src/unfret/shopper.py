@@ -70,6 +70,12 @@ REASON_SEVERITY: dict[str, Severity] = {
     "disclosed_reference": "low",
     "discount_always_on": "medium",
     "permanent_sale": "medium",
+    "inflated_reference": "medium",
+    "uniform_discount": "low",
+    "computed_prices": "low",
+    "shared_template": "high",
+    "domain_lookalike": "high",
+    "hotlinked_photos": "medium",
     "seller_lookalike": "medium",
     "seller_not_brand": "low",
     "ships_from_far": "low",
@@ -207,7 +213,7 @@ _GROUPS = (
     ("brand_photo_reused", "rebranded_photo", "photo_reused"),
     ABSENCE_REASONS,
     ("hidden_ai_text", "ai_text"),
-    ("was_price_unseen", "was_never_charged", "implausible_discount", "big_discount"),
+    ("was_price_unseen", "was_never_charged", "implausible_discount", "inflated_reference", "big_discount"),
     ("discount_always_on", "permanent_sale"),
     ("returns_abroad", "return_address_withheld"),
     # The claim audit's quoted contradiction says what the content read's impression of "hard to believe" says, better.
@@ -567,6 +573,12 @@ SIGN_REASONS: dict[str, str] = {
     "dark_patterns.checkout_markup_pct": "drip_pricing",
     "installments.costs_more": "installment_markup",
     "installments.interest_stated": "installment_interest",
+    "clone_shop.shared_template": "shared_template",
+    "clone_shop.domain_lookalike": "domain_lookalike",
+    "clone_shop.hotlinked_photos": "hotlinked_photos",
+    "price_grid.uniform_discount": "uniform_discount",
+    "price_grid.inflated_reference": "inflated_reference",
+    "price_grid.computed_prices": "computed_prices",
     "injection.hidden_chars": "hidden_ai_text",
     "injection.instruction_hidden": "hidden_ai_text",
     "injection.instruction_visible": "ai_text",
@@ -809,6 +821,34 @@ def _discounts(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
         fired["disclosed_reference"] = {"anchor": _quoted(disclosed) or "…", "low": e.money(low)}
     if e.storefront and e.f("pricing.permanent_sale") >= 1:
         fired["permanent_sale"] = {"phrase": _quoted(e.first("permanent_sale")) or "…"}
+    _price_grid(e, fired)
+
+
+# The price_grid skill's evidence: "9 of the 10 reduced items on the page are reduced by exactly 50%.", "4 items are
+# reduced by 80% or more, such as 28.00 instead of 140.00 (80% off): …", "On 5 of the 6 reduced items both prices end
+# in odd cents, such as 185.55 instead of 234.31: …".
+_UNIFORM_RE = re.compile(r"^(?P<count>\d+) of the (?P<items>\d+) reduced items .* exactly (?P<pct>\d+%)")
+_INFLATED_RE = re.compile(
+    r"^(?P<count>\d+) items are reduced by .*?such as (?P<price>[\d.]+) instead of (?P<was>[\d.]+)"
+)
+_COMPUTED_RE = re.compile(
+    r"^On (?P<count>\d+) of the (?P<items>\d+) .*?such as (?P<price>[\d.]+) instead of (?P<was>[\d.]+)"
+)
+
+
+def _price_grid(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
+    """A shop page's items: the same cut on nearly all, cuts of 80% or more, prices that look computed."""
+    if not e.storefront:
+        return
+    uniform = e.first("uniform_discount")
+    if e.f("price_grid.uniform_discount") >= 1 and uniform and (m := _UNIFORM_RE.match(uniform.evidence)):
+        fired["uniform_discount"] = {"count": m["count"], "items": m["items"], "pct": m["pct"]}
+    inflated = e.first("inflated_reference")
+    if e.f("price_grid.inflated_reference") >= 1 and inflated and (m := _INFLATED_RE.match(inflated.evidence)):
+        fired["inflated_reference"] = {"count": m["count"], "price": e.money(m["price"]), "was": e.money(m["was"])}
+    computed = e.first("computed_prices")
+    if e.f("price_grid.computed_prices") >= 1 and computed and (m := _COMPUTED_RE.match(computed.evidence)):
+        fired["computed_prices"] = {"price": e.money(m["price"]), "was": e.money(m["was"])}
 
 
 def _history_discounts(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
@@ -993,6 +1033,28 @@ def _network(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
             "shops": e.phrase("shop_one" if count == 1 else "shop_many"),
             "names": _listed(young.evidence),
         }
+
+
+# The clone_shop skill's evidence: "The page is built on the same template as 974 known fake shops (…).", 'The address
+# "example.shop" looks like "Example", …', "17 of the page's photos are loaded from another shop on Shopify, …".
+_TEMPLATE_RE = re.compile(r"as (?P<count>[\d,]+) known fake shops \((?P<what>[^)]+)\)")
+_LOOKALIKE_RE = re.compile(r'^The address "(?P<domain>[^"]+)" looks like "(?P<brand>[^"]+)"')
+_HOTLINKED_RE = re.compile(r"^(?P<count>\d+) of the page's photos")
+
+
+def _clones(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
+    """A known fake-shop template, an address that imitates a brand, another shop's photos (storefronts only)."""
+    if not e.storefront:
+        return
+    template = e.first("shared_template")
+    if e.f("clone_shop.shared_template") >= 1 and template and (m := _TEMPLATE_RE.search(template.evidence)):
+        fired["shared_template"] = {"count": m["count"], "what": m["what"]}
+    like = e.first("domain_lookalike")
+    if e.f("clone_shop.domain_lookalike") >= 1 and like and (m := _LOOKALIKE_RE.match(like.evidence)):
+        fired["domain_lookalike"] = {"domain": m["domain"], "brand": _quote(m["brand"])}
+    photos = e.first("hotlinked_photos")
+    if e.f("clone_shop.hotlinked_photos") >= 1 and photos and (m := _HOTLINKED_RE.match(photos.evidence)):
+        fired["hotlinked_photos"] = {"count": m["count"]}
 
 
 def _shop(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
@@ -1441,6 +1503,7 @@ def _fired(evidence: _Evidence) -> dict[str, dict[str, str]]:
         _supply,
         _photo_brands,
         _network,
+        _clones,
         _shop,
         _claims,
         _payment_and_market,

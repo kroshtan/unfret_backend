@@ -215,6 +215,10 @@ class Settings(BaseSettings):
     # doesn't hold a valid artifact stops the service at start-up rather than score with something else.
     model_path: str = ""
     model_quick_path: str = ""
+    # The shop-template index (unfret.shop_templates): built from the private corpus (`make shop-templates`), so it
+    # ships like a retrained scorer, mounted next to it (/app/private-model/shop_templates.json.gz), never in this
+    # repository. Empty or missing: the clone-shop check's template part reports nothing.
+    shop_templates_path: str = ""
     image_threads: int = Field(default=1, ge=1, le=8)
     # The photo check against the listing's own claims (unfret.graph.skills.photo_claims), deep checks only: when the
     # title or product data states a piece count ("52 pcs") or a size ("30 x 40 cm"), a vision-capable model from the

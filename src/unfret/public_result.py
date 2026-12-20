@@ -1,9 +1,11 @@
 """
 A result as the public sees it: on a shared result's page (:mod:`unfret.shares`), never a shopper's own screen.
 
-Facts, not accusations. The band keeps its symbol but is worded as what Unfret would tell a shopper about this
-listing (:data:`PUBLIC_BANDS`); the score number is not shown, and neither "scam" nor "fraud" appears anywhere: a
-sentence or a quote that contains one is left out (the band's neutral headline replaces such a headline).
+Facts, not accusations. A result with a risk level is shown by its level: the level's words, its number and its
+one sentence (the card follows the level, :func:`unfret.card.follow_level`). A result from before levels keeps its
+band, worded as what Unfret would tell a shopper about this listing (:data:`PUBLIC_BANDS`). The score number is never
+shown, and neither "scam" nor "fraud" appears anywhere: a sentence or a quote that contains one is left out (the
+level's, or the band's, neutral headline replaces such a headline).
 """
 
 import re
@@ -181,7 +183,9 @@ def public_result(response: dict[str, Any], left_out: list[str] | None = None) -
     """
     The analysis response in public wording: shaped like a /check result, worded about the listing.
 
-    The band's label and symbol come from :data:`PUBLIC_BANDS`; reasons, the things that look good and the details
+    With a risk level, the label is the level's words, the symbol its number and the headline its sentence; ``band``
+    stays (deprecated). Without one (a result from before levels), the band's label and symbol come from
+    :data:`PUBLIC_BANDS`. Reasons, the things that look good and the details
     are kept as the user saw them, except any text containing a forbidden word (a reason or flag whose title does is
     left out; a detail or quote that does is dropped, keeping the title). No score, explanation, feature names or
     weights.
@@ -195,10 +199,17 @@ def public_result(response: dict[str, Any], left_out: list[str] | None = None) -
     verdict = response.get("verdict") or {}
     internal: shopper.Band = verdict.get("band") or shopper.band_for(int(response.get("score", 0)))
     band, symbol, label = PUBLIC_BANDS[internal]
-    headline = _clean(verdict.get("headline"))
-    if not headline:
-        notes.append("headline")
-        headline = _clean(shopper.catalogue()["headlines"][internal]) or label + "."
+    level = _risk(verdict, notes)
+    if level:
+        risk = level["risk"]
+        kind = result_card.kind_of(str(response.get("page_type") or "storefront"))
+        symbol, label = str(risk["level"]), str(risk["label"])
+        headline: str | None = result_card.level_headline(kind, str(risk["key"]))
+    else:
+        headline = _clean(verdict.get("headline"))
+        if not headline:
+            notes.append("headline")
+            headline = _clean(shopper.catalogue()["headlines"][internal]) or label + "."
     assessment = response.get("assessment") or {}
     flags = _flags(assessment.get("flags") or [], notes)
     shown: dict[str, Any] = {
@@ -211,7 +222,7 @@ def public_result(response: dict[str, Any], left_out: list[str] | None = None) -
             "reasons": _items("reason", verdict.get("reasons") or [], notes),
             "positives": _items("positive", verdict.get("positives") or [], notes),
             **_card(verdict, notes),
-            **_risk(verdict, notes),
+            **level,
         },
     }
     if flags:

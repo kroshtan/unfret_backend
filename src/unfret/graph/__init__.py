@@ -370,10 +370,12 @@ def _carded(
             update["verdict"] = card.complete(update["verdict"], judged, available=available, applicable=SKILLS)
             if settings.level_judge and deep:
                 update["verdict"] = await _level_judged(judged, update["verdict"])
-                # The judge may count fewer findings than the checklist marked: the marks follow its level.
-                update["verdict"] = card.concerns_as_counted(
-                    update["verdict"], str(judged.get("page_type") or "storefront")
-                )
+                # The judge may set another level, or count fewer findings than the checklist marked: the card's
+                # words, next step and marks follow its level.
+                update["verdict"] = card.follow_level(update["verdict"], str(judged.get("page_type") or "storefront"))
+            # The one-line explanation is the level's headline too, never a sentence about the scorer's band.
+            if headline := update["verdict"].get("headline"):
+                update["explanation"] = headline
         return update
 
     return node

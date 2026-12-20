@@ -70,7 +70,13 @@ async def test_listing_runs_skills_and_judge(fake_llm: FakeLLM) -> None:
         {"page_content": PAGE, "url": "https://shop.test", "flags": ["b"]}
     )
 
-    assert (result["score"], result["explanation"]) == (73, "Looks fine.")
+    assert result["score"] == 73
+    # The one-line explanation is the level's headline, not the judge's sentence about its score.
+    assert (
+        result["explanation"]
+        == result["verdict"]["headline"]
+        == "This page uses pressure or tricks to get you to buy."
+    )
     assert (always.calls, optional.calls, disabled.calls) == (1, 1, 0)
     assert result["skill_results"][0].startswith("[classify]\nPage type: aggregate_listing (Amazon)")
     assert sorted(r.split("\n")[0] for r in result["skill_results"][1:]) == ["[a]", "[b]"]

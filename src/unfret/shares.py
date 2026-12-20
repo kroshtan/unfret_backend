@@ -223,7 +223,7 @@ def public_share_result(response: dict[str, Any]) -> dict[str, Any]:
     """
     shown = public_result(response)
     verdict = shown["verdict"]
-    if _QUOTE_RE.search(verdict["headline"]):
+    if "risk" not in verdict and _QUOTE_RE.search(verdict["headline"]):  # a level's headline is the catalogue's
         catalogue = str(shopper.catalogue()["headlines"][_INTERNAL_BAND[verdict["band"]]])
         verdict["headline"] = verdict["label"] + "." if FORBIDDEN_RE.search(catalogue) else catalogue
     for item in [*verdict["reasons"], *verdict["positives"]]:
@@ -277,7 +277,11 @@ def _view(title: str, host: str, product_url: str, checked_on: date, result: dic
     stored = result["verdict"]
     band = _INTERNAL_BAND.get(stored["band"])
     verdict = dict(stored)
-    if band is not None:
+    if risk := stored.get("risk"):
+        # The level's words and number, also on a share stored while the label was still the band's.
+        verdict |= {"label": str(risk["label"]), "symbol": str(risk["level"])}
+        result = result | {"verdict": verdict}
+    elif band is not None:
         # The verdict's name as the link checker and the extension say it (a stored share keeps its own wording).
         verdict["label"] = str(shopper.catalogue()["labels"][band])
         if band in _FORMER_LABELS:

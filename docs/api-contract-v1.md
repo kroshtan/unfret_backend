@@ -2134,3 +2134,29 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   band by itself. Clients that map reason keys should fall back to `title`/`detail`, as before.
 - Skill `photo_claims`: new features `photo_claims.result_photos` and `.result_mismatch` (not in the scorer); it now
   also counts in "What we checked" when the product is such a kind and a photo could be read.
+
+## Changes (the card follows the risk level; no score for shoppers; backwards-compatible)
+
+- **The level is the answer.** Clients show `verdict.risk.level` and its words; the scorer's 0–100 `score`, its
+  `assessment.risk_score` and the band are model output, not the verdict. Nothing a shopper sees depends on them.
+- `verdict.label` is now the level's words (the same as `risk.label`: "No concerns found", "Pressure and tricks",
+  "May cost more than it's worth", "May not work as described", "May not arrive, or may not be safe"); it was the
+  band's ("Looks fine" … "Serious concerns"). `verdict.headline` and the top-level `explanation` are the level's one
+  sentence for the kind of page (shop, ad, service): e.g. level 2 on a shop "You may pay more than this is worth.".
+  With the level judge on, they follow its level.
+- `verdict.next_step.type`: the step for the worst finding behind the level (`compare_price`, `safety_alert`, …), or
+  the level's own: `level_0` … `level_4` (shops and marketplaces), `ad_level_0` … `ad_level_4`,
+  `service_level_0` … `service_level_4`. These replace the band types (`reliable`, `ad_careful`, `service_concerns`,
+  …), which no longer occur. Level 0 always gets the level's step (or `same_product`); level 4 the level's, unless a
+  finding is about safety (`safety_alert`) or a known brand's photo (`real_brand`).
+- `verdict.deep_check` (quick results): not suggested at level 4 (`reason` still `serious_concerns`), quietly at
+  level 0 (`unknown_seller`, or `known_seller` without a suggestion), suggested at levels 1–3 (`on_the_fence`).
+- The `overall` reason's fallback title is "Several small things together" (was "Scored lower than most pages"); the
+  small signs' detail says they "raised a concern" (was "lowered the score").
+- Shares (`POST /v1/shares/preview`, `GET /v1/shares/{id}`): for a result with a level, `label` is the level's words,
+  `symbol` its number ("2") and `headline` its sentence; `band` stays (deprecated). A share without a level keeps
+  its band, as before.
+- **Kept for developers, unchanged in value:** `score` (100 × (1 − `assessment.risk_score`), -1 = not analysed),
+  `assessment` (`risk_score`, `confidence`, flags, `model_version`), `/v1/check`'s `risk_score` and `action`, and
+  `verdict.band` / `/v1/check`'s `band` (deprecated). Their descriptions now say they are raw model scores, a hint
+  the level weighs, not the verdict.

@@ -105,7 +105,12 @@ class Verdict(BaseModel):
     assessed: bool = Field(
         default=True, description="False when the page couldn't be assessed (not a product page): risk_score is null."
     )
-    risk_score: float | None = Field(ge=0, le=1, description="0 = no concerns, 1 = clear risk; null if not assessed.")
+    risk_score: float | None = Field(
+        ge=0,
+        le=1,
+        description="The scorer's raw model score: 0 = no concerns, 1 = clear risk; null if not assessed. A hint the "
+        "risk level weighs, not the verdict (risk.level is the answer a shopper sees).",
+    )
     confidence: float = Field(ge=0, le=1)
     flags: list[Flag]
     policy_applied: Policy
@@ -120,8 +125,8 @@ class Verdict(BaseModel):
     model_version: str | None = Field(default=None, description="The scorer model that set risk_score, if any.")
     band: str | None = Field(
         default=None,
-        description='reliable, concerns, careful or junk_or_scam: the same verdict a shopper sees, in words "Looks '
-        'fine", "Worth a look", "Think twice" or "Serious concerns".',
+        description="Deprecated: reliable, concerns, careful or junk_or_scam, the scorer's band. Shoppers no longer "
+        "see it: they see risk.level and its words. Kept for the action policies (never_warns_on_bands).",
     )
     risk: Risk | None = Field(
         default=None,

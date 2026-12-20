@@ -377,6 +377,12 @@ class Risk(BaseModel):
         le=4,
         description="The classifier's level, when the level judge set a different one; null when it kept it.",
     )
+    raised_by: list[Literal["environment", "ethics", "data"]] | None = Field(
+        default=None,
+        description="The turned-on add-ons (the request's addons) whose level is the overall level, above the "
+        'consumer protection level: then label is "Level 4 · Raised for Ethics" instead of the level\'s usual name, '
+        "and verdict.addons.protection keeps the consumer protection level. Null when none did.",
+    )
 
 
 @cache

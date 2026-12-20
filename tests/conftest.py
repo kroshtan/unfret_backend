@@ -82,6 +82,17 @@ def no_archive_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_privacy_policy_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test fetches a shop's privacy policy unless it patches one in (unfret.addons.policy.fetch_public)."""
+    from unfret.addons import policy  # noqa: PLC0415 - keep the LLM client out of import time
+
+    async def offline(url: str, **_: object) -> bytes:
+        raise ConnectionError("No privacy policy fetches in tests: patch unfret.addons.policy.fetch_public.")
+
+    monkeypatch.setattr(policy, "fetch_public", offline)
+
+
+@pytest.fixture(autouse=True)
 def restore_app_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Whatever a test sets on the app (pool, graphs) is put back afterwards, so none leaks."""
     from unfret.main import app  # noqa: PLC0415 - keep the app out of import time for unrelated tests

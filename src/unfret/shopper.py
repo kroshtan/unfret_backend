@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from unfret.addons import AddOns
 from unfret.config import settings
 from unfret.facts.schema import PageFacts
 from unfret.graph.state import Finding
@@ -404,6 +405,12 @@ class Verdict(BaseModel):
         default=None,
         description="Part of the check didn't finish, so the verdict may be milder than it should be (the result's "
         "assessment is degraded).",
+    )
+    addons: AddOns | None = Field(
+        default=None,
+        description="Deep checks with add-ons turned on (the request's addons): each add-on's own level 0-4 (or not "
+        "enough data) and its sourced facts, the consumer protection level before them, and which add-ons raised "
+        "risk.level (the worst of all). Absent when no add-on is turned on.",
     )
 
 

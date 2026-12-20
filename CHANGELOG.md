@@ -23,6 +23,39 @@
   and one retry. On 30 gold-cal pages before: 13/30 answers (no-strength prompt) named unlisted types, and 7 retries
   and 2 failures in 29 (strength prompt); after, on all 80: one retry per prompt and no failures.
 
+### Add-ons: Environment, Ethics, Data on top of the consumer protection scan
+
+* New request option `addons` (`/v1/analyze`, `/v1/analyze/stream`, internal `/v1/check`): `environment`, `ethics`,
+  `data`. Off by default, plain flags, never stored; deep checks only. Each turned-on add-on gets its own level 0–4
+  with its own definitions, or "Not enough data" (0 always means "looked, found nothing"), in `verdict.addons`
+  (`requested`, `protection`: the unadjusted consumer protection level, `results`, `raised_by`, `raised_text`).
+* The overall `risk.level` is the worst of the consumer protection level and every turned-on add-on's level. When an
+  add-on set it, `risk.label` is "Level 4 · Raised for Ethics", `risk.raised_by` names the add-ons and the explanation
+  ends with "Raised to 4 because Ethics is on: …". Positives never lower anything; a level 4 needs an official list or
+  an authority's decision. `risk_score` and `action` don't change. No add-on changes the consumer protection scan's
+  prompts, features, findings or level.
+* Environment: page-stated facts (generic green claims under Directive 2024/825 and what backs them, certifications,
+  materials, repairability, take-back, packaging claims, ship-from against the shop's market with the straight-line
+  distance), omissions where they matter (clothing without its fiber composition for a European shop; a long delivery
+  with no ship-from or origin), the EU energy label and repairability class (EPREL; a page that states a better class
+  than the record is level 3) and the EU Ecolabel catalogue.
+* Ethics (first version): exact legal-name matches on the US UFLPA Entity List and the OFAC SDN list (level 4).
+* Data ("Are you the product?"): the page's sign-up forms and cookie banner (gift sign-ups, pre-ticked boxes,
+  phone-number sign-ups, marketing tied to the order, partners' marketing, no way to refuse cookies), forms asking for
+  card or ID details outside the checkout or on a page without HTTPS, code loaded from a company on the California
+  Data Broker Registry, the other tracking companies as a note, and, only for a request with Data on, the shop's
+  privacy policy (one cheap model read per policy a week; `UNFRET_ADDONS_PRIVACY_POLICY_MODEL=llm`).
+* New page facts `PageFacts.signup_forms` and `PageFacts.cookie_banner` (`facts/signup.py`): what each visible sign-up
+  form outside checkout, account and login areas asks for (by kind, never a value), its checkboxes, links and visible
+  text; the cookie banner's text and buttons. Only the Data add-on reads them.
+* Local copies: the EU Ecolabel catalogue (CC BY 4.0), UFLPA and OFAC SDN (public domain), the California Data Broker
+  Registry (public domain); `make addons-data`, checked monthly. Unfret's own list of tracking hosts; no
+  non-commercial or share-alike block list is used. See `docs/addons.md` for the level definitions (a draft for
+  review), sources, licenses and costs.
+* The website and shared results show the add-ons under the level; a "Wrong result?" report, the result cache and the
+  label token keep the verdict without them. Privacy page: what each add-on sends where.
+* Replaces the parked "Are you the product?" and values-checks branches.
+
 ### Dev on the Inference Cooperative
 
 * Dev (`config/deploy.dev.yml`) uses the Inference Cooperative's gateway with GreenPT-hosted models: GLM-5.3 Flash

@@ -84,6 +84,43 @@ class Checkbox(BaseModel):
     checked: bool = False
 
 
+# What a sign-up form asks for, from each field's type, autocomplete hint, name, placeholder or label (never its
+# value).
+FieldKind = Literal["email", "phone", "name", "birthdate", "address", "card", "id", "password", "message", "other"]
+
+
+class SignupForm(BaseModel):
+    """
+    A visible form on the page that asks for contact, card or ID details: what it asks and what it says.
+
+    Never what the visitor typed: fields are told by kind only, and the text is the visible text the shop wrote
+    around the form (headings, small print, button labels), without any field's value. Forms in checkout, billing,
+    delivery, account and login areas are left out.
+    """
+
+    fields: list[FieldKind] = Field(default_factory=list, max_length=20, description="Kinds asked for, in order.")
+    required: list[FieldKind] = Field(
+        default_factory=list, max_length=20, description="Kinds the form marks as required."
+    )
+    checkboxes: list[Checkbox] = Field(
+        default_factory=list, max_length=10, description="Its visible checkboxes, as the page ticks them."
+    )
+    text: str = Field(default="", max_length=600, description="The visible text of the form and what frames it.")
+    links: list[Literal["privacy", "terms", "unsubscribe"]] = Field(
+        default_factory=list, max_length=3, description="Links in or next to the form."
+    )
+    popup: bool = Field(default=False, description="The form is in a pop-up or modal window.")
+
+
+class CookieBanner(BaseModel):
+    """The page's visible cookie banner: its text and the choices it offers."""
+
+    text: str = Field(default="", max_length=300)
+    buttons: list[Annotated[str, Field(max_length=60)]] = Field(
+        default_factory=list, max_length=10, description="Its buttons and links, as labelled."
+    )
+
+
 class Phone(BaseModel):
     """A phone number the business publishes (``tel:`` links, contact areas, structured data)."""
 
@@ -329,6 +366,10 @@ class PageFacts(BaseModel):
     organization_ld: list[dict[str, Any]] = Field(
         default_factory=list, max_length=10, description="Organization/LocalBusiness JSON-LD, trimmed."
     )
+
+    # ── What the page asks of the visitor (unfret.facts.signup): sign-up forms and the cookie banner ──────────
+    signup_forms: list[SignupForm] = Field(default_factory=list, max_length=10)
+    cookie_banner: CookieBanner | None = None
 
     # ── Peer-to-peer ads and platform profiles (filled by the platform extractors) ──────────────────────────
     seller_profile: SellerProfile | None = None

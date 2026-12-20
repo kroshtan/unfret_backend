@@ -390,6 +390,23 @@ class Settings(BaseSettings):
     # The commit the image was built from (the Dockerfile's GIT_SHA build argument), reported by /v1/health so a
     # deploy can tell which build is serving. Empty outside a built image.
     git_sha: str = ""
+    # Optional add-ons (unfret.addons): every deep check collects the Environment, Ethics and Data facts (no LLM), and
+    # a check that turns an add-on on gets its own level and may get a worse overall level. Off: none are collected
+    # and turned-on add-ons have not enough data. The EU energy label is the one lookup per check (EPREL, only when the
+    # page shows a registration number); off, it isn't looked up.
+    addons: bool = True
+    addons_eprel_lookup: bool = True
+    addons_eprel_timeout_s: float = Field(default=5.0, gt=0)
+    # A link to evidence near a green claim (a report, an LCA, a certificate): one cached request, through
+    # fetch_public, to check it resolves and names the product (unfret.addons.green). Off: links back nothing.
+    addons_evidence_lookup: bool = True
+    # Data: a request that turns it on reads the shop's privacy policy (once per policy, cached a week) for selling or
+    # sharing data for marketing and the company behind it (unfret.addons.policy). "llm" reads it with llm_model
+    # (about EUR 0.0002 a read), "claims" with claim_audit_model (about EUR 0.003, fewer processors mistaken for
+    # marketing partners). Off: the page's own facts only.
+    addons_privacy_policy: bool = True
+    addons_privacy_policy_model: Literal["claims", "llm"] = "llm"
+    addons_privacy_policy_chars: int = Field(default=6_000, ge=1_000)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

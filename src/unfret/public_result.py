@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from unfret import card as result_card
 from unfret import shopper
+from unfret.addons import ADDONS, raised_label
 
 PublicBand = Literal["reliable", "concerns", "careful", "warning"]
 
@@ -108,17 +109,60 @@ def _risk(verdict: dict[str, Any], notes: list[str]) -> dict[str, Any]:
             because.append({"type": str(item.get("type", "")), "level": item.get("level"), "title": title})
         else:
             notes.append(f"level reason {item.get('type', '')}".strip())
+    # A level a turned-on add-on raised has its own label ("Level 4 · Raised for Ethics").
+    raised_by = [a for a in ADDONS if a in (risk.get("raised_by") or [])]
     shown: dict[str, Any] = {
         "level": risk["level"],
         "key": key,
-        "label": str(labels[key]),
+        "label": raised_label(risk["level"], raised_by) if raised_by else str(labels[key]),
         "because": because,
         "explanation": _clean(risk.get("explanation")) or "",
     }
+    if raised_by:
+        shown["raised_by"] = raised_by  # only when an add-on raised it, so older results hash as before
     modifier = risk.get("modifier") or {}
     if (text := _clean(modifier.get("text"))) and modifier.get("direction") in {"raised", "lowered"}:
         shown["modifier"] = {"direction": modifier["direction"], "text": text}
     return {"risk": shown}
+
+
+def _addons(verdict: dict[str, Any], notes: list[str]) -> dict[str, Any]:
+    """
+    The turned-on add-ons of a shared result, as the shopper saw them: ``{"addons": …}``, or nothing without any.
+
+    Each add-on's level and label, its explanation and its facts with their sources and dates; a text with a word a
+    public result never uses is left out.
+    """
+    shown = verdict.get("addons")
+    if not isinstance(shown, dict) or not shown.get("results"):
+        return {}
+    results = []
+    for r in shown.get("results") or []:
+        findings = []
+        for f in r.get("findings") or []:
+            if text := _clean(f.get("text")):
+                kept = {k: f.get(k) for k in ("type", "effect", "level", "source", "source_url", "date")}
+                findings.append({**kept, "text": text})
+            else:
+                notes.append(f"add-on fact {f.get('type', '')}".strip())
+        results.append(
+            {
+                "addon": r.get("addon"),
+                "name": str(r.get("name", "")),
+                "level": r.get("level"),
+                "label": str(r.get("label", "")),
+                "explanation": _clean(r.get("explanation")) or "",
+                "findings": findings,
+            }
+        )
+    protection = shown.get("protection") or {}
+    return {
+        "addons": {
+            "protection": {"level": protection.get("level"), "label": str(protection.get("label", ""))},
+            "results": results,
+            "raised_by": [a for a in ADDONS if a in (shown.get("raised_by") or [])],
+        }
+    }
 
 
 def _card(verdict: dict[str, Any], notes: list[str]) -> dict[str, Any]:
@@ -212,6 +256,7 @@ def public_result(response: dict[str, Any], left_out: list[str] | None = None) -
             "positives": _items("positive", verdict.get("positives") or [], notes),
             **_card(verdict, notes),
             **_risk(verdict, notes),
+            **_addons(verdict, notes),
         },
     }
     if flags:

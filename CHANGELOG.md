@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## [0.17.0](https://github.com/kroshtan/unfret_backend/compare/0.16.3...0.17.0) (2026-12-20)
+
+Consumer protection, judged and explained by level. In short:
+
+* **Inference Cooperative.** Production's language model runs on GreenPT-hosted models through the Inference
+  Cooperative's gateway (`PROD_LLM_API_KEY`); the level judge runs on every complete deep check
+  (`UNFRET_LEVEL_JUDGE_MODE=always`) with the v5 level rules (`level-judge-v5`).
+* **The card follows the risk level.** Shoppers see the level's words, sentence and next step, never a score or a
+  band; `score`, `risk_score` and `verdict.band` stay in the API for developers (the band deprecated).
+* **Add-ons: Environment, Ethics, Data.** Off by default, switched on per check (`addons`; switches on `/check`);
+  each gets its own level, and the overall level is the worst of the turned-on ones.
+* **New checks:** the photo check's "a result the product can't give", installments that cost more than the price,
+  clone shops (a shared fake-shop template, from a private index shipped like the scorer; lookalike domains;
+  another shop's photos) and fake discounts (price grids).
+* **Misfire fixes** from a blind review of the gold pages: fees, timers and other findings that fired on ordinary
+  pages.
+* `/android` offers the Android app's 0.2.1 (was 0.2.0).
+* Evaluation tooling only (no production change): the level classifier trains on a label file and is measured on
+  the gold set; production keeps its current scorer.
+
 ### Level classifier: train on a label file, measure on the gold set
 
 * `evals.levels train --labels FILE` trains the ordinal level classifier on a label file's `training_level` per page

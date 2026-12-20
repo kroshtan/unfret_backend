@@ -1,9 +1,9 @@
 {
-  "version": "0.2.0",
-  "version_code": 5,
-  "commit": "6c4eea51f92b57918d93338d625d96167c0de9ea",
-  "size": 1580801,
-  "sha256": "3046ecf83f0d95226bdb0a71a0a87a09aef59e48596bd0ecf54d33b5421344eb",
+  "version": "0.2.1",
+  "version_code": 6,
+  "commit": "a72f2e8bee1a288b053cd29dce553c757dfc98cd",
+  "size": 1576705,
+  "sha256": "ac79ce540f3a03901560be7ffb19dfe1e24b443b5645844b3715674b6e658526",
   "cert_sha256": "3e71ef6b76faba49419722ae998a424b38a7e905c6a4484a37f8a96fe45f6634",
   "min_sdk": 26,
   "permissions": [

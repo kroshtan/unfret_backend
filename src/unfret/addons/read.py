@@ -162,6 +162,14 @@ PROMPTS: dict[str, str] = {PROMPT_VERSION: _SYSTEM_V1}
 
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
 _ELLIPSIS = re.compile(r"\s*(?:\.\.\.|…|\[\.\.\.\])\s*")
+# "Ships a long way" counts only when its quote says how far: a word for distance or a far origin. "Shipped by mail"
+# alone says nothing about distance.
+_DISTANCE = re.compile(
+    r"overseas|abroad|import|international|another continent|other continent|across the (?:world|globe|ocean)"
+    r"|(?:ship|shipp|sent|dispatch|come|arriv)\w*\s+(?:directly\s+)?from\s+(?!our\b|the\b|us\b|a\b|stock\b)[A-Z]"
+    r"|from\s+(?:China|Asia|Japan|Korea|Thailand|Vietnam|Indonesia|India|Africa|Australia|South America|Brazil"
+    r"|Mexico|Europe|North America|the (?:US|USA|UK|United States|Far East))",
+)
 _UNSAID = re.compile(r"\b(scam|fraud|fake|counterfeit)", re.IGNORECASE)
 
 
@@ -194,6 +202,16 @@ def _quoted(quote: str, whole: str) -> bool:
     """
     parts = [p for p in _ELLIPSIS.split(_norm(quote)) if p.strip(" .,;:")]
     return bool(parts) and all(len(p) >= MIN_QUOTE_CHARS and p in whole for p in parts)
+
+
+def _far(quote: str) -> bool:
+    """
+    Whether a "ships a long way" quote says how far (:data:`_DISTANCE`).
+
+    :param quote: The model's quote.
+    :return: Whether it names a distance or a far origin.
+    """
+    return bool(_DISTANCE.search(quote) or re.search(r"(?i)overseas|abroad|import|international|continent", quote))
 
 
 def key(text: str) -> str:
@@ -236,6 +254,7 @@ async def judge(text: str) -> dict[str, Any]:
             and len(quote) <= 300
             and _quoted(quote, whole)
             and not any(c["kind"] == concern.kind for c in kept)
+            and (concern.kind != "live_or_perishable_shipped_far" or _far(quote))
         ):
             kept.append({"kind": concern.kind, "quote": quote})
     product = "" if _UNSAID.search(answer.product) else answer.product.strip()[:120]

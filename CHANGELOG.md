@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Add-on switches on the link checker
+
+* `/check` has three switches under "Add-ons" (Environment, Ethics, Data), off by default, with the consumer
+  protection scan labelled as always on. Which are on is kept in the browser only (`unfret-addons` in localStorage)
+  and sent with deep checks as `addons`; a quick check says they need a deep check. `/about#addons` says what each
+  add-on checks; the privacy statement names the new browser key, the link checker as a place to turn them on, and
+  the evidence link a green claim points to.
+
 ### Add-ons: Environment, Ethics, Data on top of the consumer protection scan
 
 * New request option `addons` (`/v1/analyze`, `/v1/analyze/stream`, internal `/v1/check`): `environment`, `ethics`,

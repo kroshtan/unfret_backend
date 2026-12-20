@@ -571,3 +571,65 @@ def test_a_paused_suggestion_links_to_donations(tmp_path: Path) -> None:
     )
     assert out[0]["action"] == "donate" and out[0]["label"] == "Support Unfret"
     assert out[1]["action"] == "none" and out[1]["label"] == ""  # a Play build's pause: no button
+
+
+# ── The add-on switches: off by default, kept in this browser only, sent with deep checks ─────────────────────────
+
+
+@pytest.mark.usefixtures("node")
+def test_add_on_switches_are_kept_on_the_device_and_survive_blocked_storage(tmp_path: Path) -> None:
+    module = tmp_path / "addon-switches.mjs"
+    module.write_text((STATIC_DIR / "addon-switches.js").read_text())
+    script = (
+        f"import * as a from {json.dumps(module.as_uri())};"
+        "const kept = new Map();"
+        "const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v),"
+        " removeItem: (k) => kept.delete(k) };"
+        "const blocked = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); },"
+        " removeItem() { throw new Error('x'); } };"
+        "const out = [a.loadAddons(store)];"
+        "out.push(a.saveAddons(['data', 'nope', 'environment'], store), a.loadAddons(store));"
+        "out.push(kept.get('unfret-addons'));"
+        "out.push(a.saveAddons([], store), kept.has('unfret-addons'));"
+        "kept.set('unfret-addons', '{bad json'); out.push(a.loadAddons(store));"
+        "kept.set('unfret-addons', '\"ethics\"'); out.push(a.loadAddons(store));"
+        "out.push(a.loadAddons(blocked), a.saveAddons(['ethics'], blocked));"
+        "out.push(a.addonsSummary([]), a.addonsSummary(['ethics', 'data']));"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    out = json.loads(
+        subprocess.run(
+            ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True, timeout=30
+        ).stdout
+    )
+    assert out == [
+        [],  # off by default
+        ["environment", "data"],
+        ["environment", "data"],
+        '["environment","data"]',
+        [],
+        False,  # none on: nothing kept
+        [],
+        [],
+        [],  # storage blocked: off, and no error
+        ["ethics"],
+        "Add-ons: off",
+        "Add-ons: Ethics, Data",
+    ]
+
+
+def test_the_checker_sends_add_ons_with_deep_checks_only() -> None:
+    script = (STATIC_DIR / "check.js").read_text()
+    assert 'const addons = tier === "quick" ? [] : addonsOn();' in script
+    assert "if (addons.length) body.addons = addons;" in script
+    # A report sends the request without them: it is about the consumer protection scan.
+    assert "last = { body: { url: body.url, ...(body.tier ? { tier: body.tier } : {}) }" in script
+    switches = (STATIC_DIR / "addon-switches.js").read_text()
+    assert switches.count("storage.") == 3 and switches.count("try {") == 2 and "fetch(" not in switches
+    page = (STATIC_DIR / "check.html").read_text()
+    assert (
+        page.count('name="addon"') == 3
+        and "checked" not in page.split('id="addon-switches"')[1].split("</details>")[0]
+    )
+    assert "Consumer protection scan: always on." in page and 'href="/about#addons"' in page
+    assert 'id="addons"' in (STATIC_DIR / "about.html").read_text()

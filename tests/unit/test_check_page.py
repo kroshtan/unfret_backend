@@ -484,6 +484,7 @@ def test_the_level_its_words_and_its_reasons_worst_first(tmp_path: Path) -> None
             {"type": "timer_resets", "level": 1, "title": "Fake countdown"},
         ],
         "modifier": "Lowered: card payment.",
+        "raised": False,
     }
     assert out[1] is None and out[2] is None  # an older result keeps its band
     assert out[3]["label"] == "No concerns found" and out[3]["because"] == []

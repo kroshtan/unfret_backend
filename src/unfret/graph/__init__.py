@@ -330,6 +330,22 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     return {**verdict, "risk": risk.model_dump()}
 
 
+async def _addons(state: AnalysisState) -> dict[str, Any] | None:
+    """
+    Every add-on's facts for the page (:func:`unfret.addons.collect.collect`), or none on a failure.
+
+    :param state: The analysis state.
+    :return: The facts, as the verdict keeps them (``addons_collected``).
+    """
+    from unfret.addons.collect import collect  # noqa: PLC0415 - it loads the registry copies
+
+    try:
+        return (await collect(dict(state))).model_dump(exclude_none=True)
+    except Exception:
+        logger.warning("addons_failed", exc_info=True)
+        return None
+
+
 def _complete(available: list[Skill], page_types: frozenset[PageType]) -> bool:
     """
     Whether a class's graph runs every registered skill for its page types: a deep check, not the quick tier's.
@@ -368,12 +384,17 @@ def _carded(
             # With the judge's own update (the scorer's assessment): the card marks the areas of its small signs.
             judged = cast(AnalysisState, {**state, **update})
             update["verdict"] = card.complete(update["verdict"], judged, available=available, applicable=SKILLS)
+            # The optional add-ons' facts, collected alongside the level judge and never read by it (unfret.addons):
+            # kept with the result for every add-on; a request's turned-on add-ons are applied to its response only.
+            addons = asyncio.create_task(_addons(judged)) if deep and settings.addons else None
             if settings.level_judge and deep:
                 update["verdict"] = await _level_judged(judged, update["verdict"])
                 # The judge may count fewer findings than the checklist marked: the marks follow its level.
                 update["verdict"] = card.concerns_as_counted(
                     update["verdict"], str(judged.get("page_type") or "storefront")
                 )
+            if addons is not None and (collected := await addons) is not None:
+                update["verdict"]["addons_collected"] = collected
         return update
 
     return node

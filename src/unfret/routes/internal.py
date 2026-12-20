@@ -34,12 +34,13 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from unfret import observations, spend, usage, verdict_store
+from unfret.addons import AddOn
 from unfret.config import settings
 from unfret.net import fetch_public_page
 from unfret.page_fetch import final_address, is_challenge_page
 from unfret.routes.analyze import paused_metadata
 from unfret.schemas.errors import NotFoundError, TooManyRequestsError
-from unfret.verdict import Policy, Tier, Verdict, to_verdict
+from unfret.verdict import Policy, Tier, Verdict, to_verdict, with_addons
 
 logger = structlog.get_logger("unfret")
 
@@ -108,6 +109,12 @@ class InternalCheckRequest(BaseModel):
     )
     client: str | None = Field(
         default=None, max_length=64, description="The visitor's address, in memory only (its network, hashed)."
+    )
+    addons: list[AddOn] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Add-ons the caller asked for (environment, ethics, data): applied to this answer only, never "
+        "stored.",
     )
 
 
@@ -227,8 +234,12 @@ async def internal_check(body: InternalCheckRequest, request: Request) -> Respon
     if not body.page_content:
         fast = await verdict_store.recall(body.url, body.tier, body.policy)
         if fast is not None or body.recall_only:
+            with spend.metered() as extra:  # the Data add-on's privacy policy read, when asked for
+                shown = await with_addons(fast, body.addons, body.url) if fast is not None else None
             return InternalCheckResponse(
-                verdict=fast, assessed=fast is None or fast.assessed, meter=Meter(source="store")
+                verdict=shown,
+                assessed=fast is None or fast.assessed,
+                meter=Meter(llm_micro_eur=extra.micro_eur, source="store"),
             )
     elif body.recall_only:
         return InternalCheckResponse(verdict=None, assessed=True, meter=Meter(source="store"))
@@ -283,4 +294,8 @@ async def internal_check(body: InternalCheckRequest, request: Request) -> Respon
         await verdict_store.remember(url, result, verdict, fetched_by_us=fetched_by_us)
     else:
         usage.note(unreadable=True)
-    return InternalCheckResponse(verdict=verdict, assessed=assessed, meter=Meter(llm_micro_eur=meter.micro_eur))
+    with spend.metered() as extra:  # the Data add-on's privacy policy read, when asked for
+        shown = await with_addons(verdict, body.addons, url)
+    return InternalCheckResponse(
+        verdict=shown, assessed=assessed, meter=Meter(llm_micro_eur=meter.micro_eur + extra.micro_eur)
+    )

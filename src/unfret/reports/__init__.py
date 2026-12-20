@@ -44,6 +44,7 @@ import asyncpg
 import structlog
 
 from unfret import crowd, levels, page_fetch, result_cache
+from unfret.addons import without_addons
 from unfret.config import Settings
 from unfret.reports.scrub import page_identity, page_of, scrub_text
 from unfret.schemas.requests import AnalyzeRequest
@@ -337,7 +338,8 @@ async def submit(
                 "text": text,
                 "flags": body.flags,
                 "explanation": explanation[:2000],
-                "verdict": verdict,
+                # Without the add-ons the reporter turned on (if any), which a report never keeps.
+                "verdict": without_addons(verdict) if verdict else verdict,
                 "tier": shown.tier,  # which check gave the score: quick (rules only) or deep
                 "shown_level": shown.level,
                 "level": level,

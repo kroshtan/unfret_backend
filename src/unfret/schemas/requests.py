@@ -2,6 +2,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from unfret.addons import AddOn
 from unfret.config import settings
 from unfret.facts import PageFacts
 
@@ -54,6 +55,16 @@ class AnalyzeRequest(BaseModel):
         default="deep",
         description="deep (the default): the full analysis, which uses a check. quick: rule-based checks of the page "
         "itself only (no LLM, no lookups elsewhere; product pages), free for everyone and never charged.",
+    )
+
+    addons: list[AddOn] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Optional add-ons on top of the consumer protection scan (deep checks): environment, ethics, "
+        "data. Off by default; plain on/off flags, never stored. Each turned-on add-on gets its own level 0-4 (or not "
+        "enough data) in verdict.addons, and risk.level becomes the worst of the consumer protection level and "
+        "theirs; "
+        "an add-on not turned on changes nothing.",
     )
 
     proof_of_work: ProofOfWork | None = Field(

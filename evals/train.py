@@ -227,11 +227,11 @@ def load_features(path: Path) -> dict[str, dict[str, float]]:
     """
     Read a run's per-page features.
 
-    :param path: A ``*-features.jsonl`` file.
+    :param path: A ``*-features.jsonl`` file, or a replay dump with ``{"id", "features"}`` rows (failed pages skipped).
     :return: Features by record id.
     """
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return {r["id"]: r["features"] for r in rows}
+    return {r["id"]: r["features"] for r in rows if "features" in r}  # a replay's failed pages have none
 
 
 def _value(row: dict[str, float], name: str) -> float:

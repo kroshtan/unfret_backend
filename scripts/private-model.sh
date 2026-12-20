@@ -2,13 +2,15 @@
 # The scorer a deploy runs: the open baseline in src/unfret/scoring/, or a retrained one from the private model store.
 # Used by the deploy workflows (.forgejo/workflows/cd.yaml, deploy-production.yaml); README, "The model".
 #
-#   scripts/private-model.sh fetch DIR             the store's current release into DIR (model.json, model-quick.json);
-#                                                  DIR stays empty (the baseline) without MODEL_READ_TOKEN or when
-#                                                  current.json names none
+#   scripts/private-model.sh fetch DIR             the store's current release into DIR (model.json, model-quick.json),
+#                                                  and the shop-template index (models/shop_templates.json.gz) when
+#                                                  the store has one; DIR stays empty (the baseline, no template
+#                                                  check) without MODEL_READ_TOKEN or when the store has neither
 #   scripts/private-model.sh expected DIR          the versions a server with DIR mounted runs: "<full> <quick>"
 #   scripts/private-model.sh install DEST DIR      DIR onto the server, where config/deploy.DEST.yml mounts it
 #                                                  (/home/kamal/unfret-model/DEST → /app/private-model, read-only)
-#   scripts/private-model.sh env DIR               the UNFRET_MODEL_PATH / UNFRET_MODEL_QUICK_PATH lines for DIR
+#   scripts/private-model.sh env DIR               the UNFRET_MODEL_PATH / UNFRET_MODEL_QUICK_PATH /
+#                                                  UNFRET_SHOP_TEMPLATES_PATH lines for DIR
 #   scripts/private-model.sh verify URL DIR        wait until URL/v1/health reports the expected versions
 #
 # Settings (environment): MODEL_READ_TOKEN (a read-only token for the store; never printed), MODEL_STORE
@@ -61,6 +63,19 @@ fetch() {
     echo "$slot: $version (sha256 $(sha256sum "$file" | cut -c1-16)…)"
   done
   rm -f "$pointer"
+  # The shop-template index (evals.shop_templates): optional; a store without it leaves the template check silent.
+  local status
+  status="$(curl -sS -o "$dir/shop_templates.json.gz" -w '%{http_code}' -m 30 \
+    -H "Authorization: token $MODEL_READ_TOKEN" \
+    "$FORGE/api/v1/repos/$STORE/media/models/shop_templates.json.gz?ref=$REF")" || die "model store: could not reach $FORGE"
+  if [[ "$status" == 200 ]]; then
+    gzip -t "$dir/shop_templates.json.gz" || die "model store: models/shop_templates.json.gz is not a gzip file"
+    echo "shop templates: sha256 $(sha256sum "$dir/shop_templates.json.gz" | cut -c1-16)…"
+  else
+    rm -f "$dir/shop_templates.json.gz"
+    [[ "$status" == 404 ]] || die "model store: models/shop_templates.json.gz at $REF answered $status"
+    echo "::notice::the model store has no shop-template index: the template check reports nothing"
+  fi
   [[ -n "$(ls -A "$dir")" ]] || echo "::notice::the model store's current.json names no release: the open baseline scorer runs"
 }
 
@@ -79,6 +94,11 @@ env_lines() {
   local dir="$1"
   if [[ -f "$dir/model.json" ]]; then echo "UNFRET_MODEL_PATH=$MOUNT/model.json"; else echo "UNFRET_MODEL_PATH="; fi
   if [[ -f "$dir/model-quick.json" ]]; then echo "UNFRET_MODEL_QUICK_PATH=$MOUNT/model-quick.json"; else echo "UNFRET_MODEL_QUICK_PATH="; fi
+  if [[ -f "$dir/shop_templates.json.gz" ]]; then
+    echo "UNFRET_SHOP_TEMPLATES_PATH=$MOUNT/shop_templates.json.gz"
+  else
+    echo "UNFRET_SHOP_TEMPLATES_PATH="
+  fi
 }
 
 install() {

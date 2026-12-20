@@ -66,7 +66,7 @@ _EU_LABELS = "|".join(re.escape(label) for label in _EU_LABEL_LIST)
 _ANCHOR_RE = re.compile(
     rf"\b(adviesprijs|adviesverkoopprijs|vergelijkbare? (?:waarde|prijs)|meestal|normaal|elders|winkelwaarde"
     rf"|rrp|msrp|uvp|unverbindliche preisempfehlung|unverb\. preisempf\.|recommended retail price|compare at"
-    rf"|comparable value|retail value|elsewhere|usually|typical price|list price|prix conseillé"
+    rf"|retail price|comparable value|retail value|elsewhere|usually|typical price|list price|prix conseillé"
     rf"|{_EU_LABELS})(?!\w)\s*:?\s*(?:{_PRICE})",
     re.IGNORECASE,
 )
@@ -109,6 +109,7 @@ _RECOMMENDED_LABELS = frozenset(
         "unverbindliche preisempfehlung",
         "unverb. preisempf.",
         "recommended retail price",
+        "retail price",
         "prix conseillé",
         "prezzo consigliato",
         "precio de venta recomendado",

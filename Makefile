@@ -1,4 +1,4 @@
-.PHONY: levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list remove-source balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check addons-data addons-data-check deep-review deep-label-test deep-label-gold llm-label
+.PHONY: shop-templates levels help install lint audit android-release retire-passes free-pool nicknames test test-unit test-integration test-expansion e2e db-up db-down run docker-up clean corpus eu-shops url-list thuiswinkel-list remove-source balance new-classes markets opinions split label reports eval accuracy golden golden-set train model-release bump vat-rates-check safety-gate safety-gate-check addons-data addons-data-check deep-review deep-label-test deep-label-gold llm-label
 .DEFAULT_GOAL := help
 
 TEST_DB_CONTAINER = unfret-test-postgres
@@ -38,6 +38,9 @@ vat-rates-check:  ## Compare the vendored Cloudflare ranges with their source (m
 
 safety-gate:  ## Add the EU Safety Gate's new weekly reports to the vendored index (review the diff, then commit)
 	uv run scripts/update_safety_gate.py
+
+shop-templates:  ## Rebuild the shop-template index from the corpus's train split into its private model store (<corpus>/models/; commit it there, deploys mount it); ARGS=evaluate for held-out numbers
+	uv run python -m evals.shop_templates $(or $(ARGS),build)
 
 safety-gate-check:  ## Exit 1 when the Commission published Safety Gate reports the vendored index lacks (monthly)
 	uv run scripts/update_safety_gate.py --check

@@ -165,7 +165,7 @@ async def test_the_proof_strip_says_what_unfret_stands_for(client: httpx.AsyncCl
     items = [re.sub(r"<[^>]+>", "", item).strip() for item in re.findall(r"<li>(.*?)</li>", strip)]
     assert items == [
         "Open source",
-        "AI in the EU, at Scaleway",
+        "AI hosted in Europe",
         "Reads only when you click",
         "No account",
         "No ads or affiliate links to shops",

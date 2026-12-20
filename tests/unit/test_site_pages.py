@@ -184,7 +184,7 @@ async def test_money_is_paid_checks_and_nothing_else(client: httpx.AsyncClient) 
 async def test_about_says_who_and_where_without_made_up_numbers(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/about")).text.split())
     assert "Floris van Beers" in text and "one-person company in the Netherlands" in text
-    assert "Scaleway" in text and "MIT licence" in text and 'href="/money"' in text
+    assert "GreenPT" in text and "Inference Cooperative" in text and "MIT licence" in text and 'href="/money"' in text
     assert not re.search(r"\b\d[\d,.]*\s*(?:users|shoppers|checks a|installs|customers)\b", text)
 
 

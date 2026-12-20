@@ -99,7 +99,7 @@ jobs:
           # Baked into the image (Dockerfile ARG, config/deploy.yml builder.args) and shown by /v1/health as
           # `commit`; the production deploy waits for dev to report the release's commit before its e2e sweep.
           GIT_SHA: ${{ steps.target.outputs.sha }}
-          # Dev's LLM provider has its own key (config/deploy.dev.yml); production keeps LLM_API_KEY.
+          # Dev's LLM key (the Inference Cooperative's gateway, config/deploy.dev.yml).
           UNFRET_LLM_API_KEY: ${{ secrets.DEV_LLM_API_KEY }}
           POSTGRES_PASSWORD: ${{ secrets.DEV_POSTGRES_PASSWORD }}
           UNFRET_SESSION_SECRET: ${{ secrets.DEV_SESSION_SECRET }}
@@ -158,7 +158,9 @@ jobs:
         env:
           SHA: ${{ steps.target.outputs.sha }}
           SCORER_MANAGED: ${{ steps.scorer.outputs.managed }}
-          UNFRET_LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # Production's LLM key (the Inference Cooperative's gateway, config/deploy.production.yml). LLM_API_KEY
+          # (Scaleway) is no longer read: kept only to roll back to a release from before the switch.
+          UNFRET_LLM_API_KEY: ${{ secrets.PROD_LLM_API_KEY }}
           POSTGRES_PASSWORD: ${{ secrets.PROD_POSTGRES_PASSWORD }}
           UNFRET_SESSION_SECRET: ${{ secrets.PROD_SESSION_SECRET }}
           UNFRET_ADMIN_TOKEN: ${{ secrets.PROD_ADMIN_TOKEN }}

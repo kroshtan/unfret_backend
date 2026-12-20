@@ -290,7 +290,8 @@ async def _level_judged(state: AnalysisState, verdict: dict[str, Any]) -> dict[s
     """
     A deep check's verdict with the level judge's risk (:mod:`unfret.level_judge`) when the gate lets it run.
 
-    The judge runs when the classifier is unsure or disagrees with the findings (:func:`unfret.level_judge.gate`):
+    The judge runs on every complete deep check (``settings.level_judge_mode`` "always"), or only when the classifier
+    is unsure or disagrees with the findings ("gated", :func:`unfret.level_judge.gate`):
     the classifier's level is its band's (no concern at "Looks fine", whatever the findings lift the card's level
     to), so a Safety Gate alert on a "Looks fine" page sends it to the judge. A clear case keeps the band's level, and
     so does a failure or a judge that takes longer than ``settings.level_judge_timeout_s``: that level already weighs

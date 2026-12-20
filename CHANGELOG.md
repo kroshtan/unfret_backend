@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Android 0.3.0 on /android
+
+* `/android` offers the Android app's 0.3.0 (add-on switches; was 0.2.1).
+
 ### Production's scorer files go to the app box
 
 * The production deploy installed the private scorer and the shop-template index on the forge's box (the script's

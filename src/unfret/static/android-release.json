@@ -1,15 +1,15 @@
 {
-  "version": "0.2.1",
-  "version_code": 6,
-  "commit": "a72f2e8bee1a288b053cd29dce553c757dfc98cd",
-  "size": 1576705,
-  "sha256": "ac79ce540f3a03901560be7ffb19dfe1e24b443b5645844b3715674b6e658526",
+  "version": "0.3.0",
+  "version_code": 7,
+  "commit": "f9ccc8260827b5ed341173cd0ff7f159e0d45acc",
+  "size": 1593089,
+  "sha256": "849eb23afc39f8972aa3fb53400639a4cf88bf1192fafe74e28e3146370d2fe2",
   "cert_sha256": "3e71ef6b76faba49419722ae998a424b38a7e905c6a4484a37f8a96fe45f6634",
   "min_sdk": 26,
   "permissions": [
     "android.permission.INTERNET",
     "net.unfret.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
   ],
-  "published": "2026-11-30",
+  "published": "2026-12-20",
   "prerelease": false
 }

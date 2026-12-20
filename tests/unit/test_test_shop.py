@@ -340,7 +340,11 @@ async def test_the_quick_check_is_the_same_whether_fetched_or_sent_by_the_extens
 
 def test_the_deep_verdict(deep: dict[str, Any]) -> None:
     assert _verdict(deep, "deep") == DEEP_VERDICT
-    assert deep["verdict"]["headline"] == "A fake countdown and a paid extra ticked for you."
+    # The card follows the level: its words and its one sentence, never the scorer's band.
+    assert deep["verdict"]["risk"]["level"] == 4
+    assert deep["verdict"]["label"] == "May not arrive, or may not be safe"
+    assert deep["verdict"]["headline"] == "Your order may never arrive, or the product may not be safe."
+    assert deep["explanation"] == deep["verdict"]["headline"]
 
 
 @pytest.mark.usefixtures("local_only")

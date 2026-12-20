@@ -101,6 +101,7 @@ def test_shipped_artifact_matches_the_skills() -> None:
 
 async def test_judge_uses_the_scorer_and_only_asks_the_llm_to_explain(monkeypatch: pytest.MonkeyPatch) -> None:
     model = Model.from_dict(ARTIFACT)
+    monkeypatch.setattr(nodes.settings, "llm_explanations", True)  # off by default: the level's headline replaces it
     monkeypatch.setattr(scoring, "load_model", lambda path=scoring.MODEL_PATH: model)
     prompts: list[Any] = []
 

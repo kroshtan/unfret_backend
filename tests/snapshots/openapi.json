@@ -323,7 +323,7 @@
         "type": "null"
        }
       ],
-      "description": "The trained scorer's risk_score, confidence, weighted flags and model_version.",
+      "description": "The trained scorer's raw output for developers: risk_score (0 = no concerns, 1 = clear risk; a model score, not the verdict), confidence, weighted flags and model_version. Not shown to shoppers.",
       "title": "Assessment"
      },
      "balance_lamports": {
@@ -376,7 +376,7 @@
       "title": "Charged"
      },
      "explanation": {
-      "description": "One-line explanation of the score.",
+      "description": "One line for the result: the risk level's headline (verdict.headline).",
       "title": "Explanation",
       "type": "string"
      },
@@ -429,7 +429,7 @@
       "title": "Report Token"
      },
      "score": {
-      "description": "Reliability score: 0 (scam) \u2192 100 (legitimate); -1 = not analysed.",
+      "description": "The scorer's raw model score, 0 \u2192 100 (100 \u00d7 (1 \u2212 assessment.risk_score)); -1 = not analysed. A model score the risk level weighs as a hint, not the verdict: show verdict.risk.level (and its words), never this number, to shoppers. Kept for developers and older clients.",
       "maximum": 100.0,
       "minimum": -1.0,
       "title": "Score",
@@ -468,7 +468,7 @@
         "type": "null"
        }
       ],
-      "description": "For shoppers: the band in words, a headline and up to three plain reasons, in English."
+      "description": "For shoppers: the risk level (verdict.risk) in words, its headline and up to three plain reasons, in English."
      }
     },
     "required": [
@@ -1548,7 +1548,7 @@
       "type": "string"
      },
      "type": {
-      "description": "What the step is about (the reason it follows from, or the band).",
+      "description": "What the step is about: the finding it follows from (compare_price, \u2026), or the risk level (level_0 \u2026 level_4, ad_level_N, service_level_N).",
       "title": "Type",
       "type": "string"
      }
@@ -2260,7 +2260,7 @@
     "type": "object"
    },
    "Reason": {
-    "description": "Something that lowered the score, for a shopper.",
+    "description": "Something worth knowing about the page, for a shopper.",
     "properties": {
      "detail": {
       "title": "Detail",
@@ -3513,7 +3513,7 @@
       "description": "Quick results only: whether a deep check of this page is worth it and what it would add."
      },
      "headline": {
-      "description": "One plain sentence explaining the verdict.",
+      "description": "The risk level's one sentence for this kind of page (\"You may pay more than this is worth.\").",
       "title": "Headline",
       "type": "string"
      },
@@ -3529,7 +3529,7 @@
       "description": "Part of the check didn't finish, so the verdict may be milder than it should be (the result's assessment is degraded)."
      },
      "label": {
-      "description": "The band in words.",
+      "description": "The risk level in words, the same as risk.label (\"May cost more than it's worth\"); was the band in words before the card followed the level.",
       "title": "Label",
       "type": "string"
      },

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### The card follows the risk level; no score for shoppers
+
+* Everything a shopper sees on a result follows `verdict.risk.level` (0 none, 1 pressure and tricks, 2 may cost more
+  than it's worth, 3 may not work as described, 4 may not arrive or may not be safe), never the scorer's band or its
+  0–100 score: `verdict.label` is the level's words (as `risk.label`), `verdict.headline` (and the top-level
+  `explanation`) the level's one sentence for the kind of page ("You may pay more than this is worth."), the next
+  step the level's own or that of the worst finding behind it, and the checklist marks what the level counts. After
+  the level judge sets a level, all of these follow its level (`card.follow_level`). A quick check (no judge) uses
+  the level as before (the band's translation until a level classifier is trained).
+* Next steps per level (`next_step.type` `level_0` … `level_4`, `ad_level_N`, `service_level_N`) replace the band's
+  (`reliable`, `ad_careful`, …). Level 4 suggests another shop unless a finding is about safety or a known brand's own
+  photo. A quick result's deep-check suggestion: none at level 4, quiet at level 0, otherwise suggested.
+* The band words ("Looks fine" … "Serious concerns") and band sentences are no longer on new cards or shares; a
+  shared result with a level shows the level's words, number and sentence (`label`, `symbol`, `headline`). Shares
+  stored before levels keep their band.
+* Copy without the score: the small signs' detail says they "raised a concern" (was "lowered the score"), and the
+  `overall` reason is "Several small things together" (was "Scored lower than most pages").
+* `UNFRET_LLM_EXPLANATIONS` is off by default: the LLM-written headline it paid for is replaced by the level's
+  sentence on every result, so the call only cost money (one fewer LLM call per scored check).
+* API (backwards-compatible: no field removed): `score` and `assessment.risk_score` (and `/v1/check`'s `risk_score`)
+  stay as the scorer's raw model scores for developers, documented as a hint the level weighs, not the verdict.
+  `verdict.band` stays, deprecated.
+
 ### Add-on switches on the link checker
 
 * `/check` has three switches under "Add-ons" (Environment, Ethics, Data), off by default, with the consumer

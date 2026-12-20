@@ -254,6 +254,10 @@ async def test_the_checklist_marks_follow_the_judges_level(monkeypatch: pytest.M
     state: Any = {"findings": [], "features": {}, "page_type": "storefront", "facts": None}
     update = await graph._carded(class_judge, [s for s in graph.SKILLS if s.page_types & types], types)(state)
     assert [i["status"] for i in update["verdict"]["checklist"]] == ["checked", "checked"]
+    # So do the card's words and its next step: the judge's level, never the band the scorer gave.
+    assert update["verdict"]["label"] == "No concerns found"
+    assert update["verdict"]["headline"] == update["explanation"] == "Nothing worrying stood out on this page."
+    assert update["verdict"]["next_step"]["type"] == "level_0"
 
 
 def test_the_judges_spend_is_free_spend_from_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:

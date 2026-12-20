@@ -230,8 +230,8 @@
       "detail": "The page contains text that addresses AI tools or rating systems."
     },
     "overall": {
-      "title": "Scored lower than most pages",
-      "detail": "Nothing on the page stands out by itself, but taken together it scored lower than most."
+      "title": "Several small things together",
+      "detail": "Nothing on the page stands out by itself, but taken together it raised a concern."
     },
     "returns_abroad": {
       "title": "Returns go abroad",
@@ -654,8 +654,8 @@
   "charged_some": "on only {n} of them",
   "small_signs": {
     "detail": {
-      "one": "Not a big problem by itself, but it lowered the score: {signs}.",
-      "many": "No single big problem, but together these lowered the score: {signs}."
+      "one": "Not a big problem by itself, but worth knowing: {signs}.",
+      "many": "No single big problem, but together these raised a concern: {signs}."
     },
     "signs": {
       "content.scam_copy": "Some pushy sales talk",
@@ -1012,18 +1012,21 @@
     }
   },
   "next_steps": {
-    "reliable": "As always, pay with a method that has buyer protection, such as a credit card or PayPal.",
-    "concerns": "Take a closer look at the points above before you buy.",
-    "careful": "Only buy if you can pay with buyer protection (a credit card or PayPal), or buy it from a shop you know.",
-    "junk_or_scam": "Better to buy this from a shop you know.",
-    "ad_reliable": "Pay through the platform, or when you collect the item.",
-    "ad_concerns": "Pay through the platform, or when you collect the item, and keep the conversation on the platform.",
-    "ad_careful": "Don't pay in advance outside the platform: pay through it, or when you collect the item.",
-    "ad_junk_or_scam": "Better to look for this item in another ad.",
-    "service_reliable": "Ask for a written quote before the work starts.",
-    "service_concerns": "Ask for the company's details and a written quote before any work starts.",
-    "service_careful": "Check the company in the business register, and ask who will actually come, before you agree to anything.",
-    "service_junk_or_scam": "Better to find another company for this job.",
+    "level_0": "As always, pay with a method that has buyer protection, such as a credit card or PayPal.",
+    "level_1": "Take your time: compare the offer at a shop you know before you buy.",
+    "level_2": "Compare the price and the product at a shop you know before you buy.",
+    "level_3": "Look for buyers' own photos and reviews of this product on other sites before you buy.",
+    "level_4": "Better to buy this from a shop you know.",
+    "ad_level_0": "Pay through the platform, or when you collect the item.",
+    "ad_level_1": "Take your time, keep the conversation on the platform, and pay through it or when you collect the item.",
+    "ad_level_2": "Compare the price with other ads, and pay through the platform or when you collect the item.",
+    "ad_level_3": "See the item working before you pay: pay through the platform, or when you collect it.",
+    "ad_level_4": "Better to look for this item in another ad.",
+    "service_level_0": "Ask for a written quote before the work starts.",
+    "service_level_1": "Take your time: ask for the company's details and a written quote before any work starts.",
+    "service_level_2": "Get a written quote from this company and from others before any work starts.",
+    "service_level_3": "Check the company in the business register, and ask who will actually come, before you agree to anything.",
+    "service_level_4": "Better to find another company for this job.",
     "same_product": "Compare before you buy: the same product is sold elsewhere, maybe for less.",
     "compare_elsewhere": "Search for the product under other names: the same item is often sold elsewhere, for less.",
     "check_listing": "Go by the measurements and the number of pieces in the listing's text, not the photos, and look for buyers' own photos in the reviews.",
@@ -1112,6 +1115,29 @@
     }
   },
   "levels": {
+    "headlines": {
+      "shop": {
+        "none": "Nothing worrying stood out on this page.",
+        "manipulation": "This page uses pressure or tricks to get you to buy.",
+        "overpaying": "You may pay more than this is worth.",
+        "doesnt_work": "The product may not do what the page says.",
+        "wont_arrive": "Your order may never arrive, or the product may not be safe."
+      },
+      "ad": {
+        "none": "Nothing worrying stood out in this ad.",
+        "manipulation": "This ad uses pressure to get you to pay.",
+        "overpaying": "You may pay more than this item is worth.",
+        "doesnt_work": "The item may not be what the ad says.",
+        "wont_arrive": "You may pay and never get the item."
+      },
+      "service": {
+        "none": "Nothing worrying stood out about this business on this page.",
+        "manipulation": "This page uses pressure to get you to hire.",
+        "overpaying": "The job may cost more than this page suggests.",
+        "doesnt_work": "This business may not do the work the way the page says.",
+        "wont_arrive": "This business may not be who it says it is, or the work may never be done."
+      }
+    },
     "labels": {
       "wont_arrive": "May not arrive, or may not be safe",
       "doesnt_work": "May not work as described",

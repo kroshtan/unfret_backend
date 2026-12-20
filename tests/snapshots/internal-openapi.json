@@ -959,7 +959,7 @@
         "type": "null"
        }
       ],
-      "description": "reliable, concerns, careful or junk_or_scam: the same verdict a shopper sees, in words \"Looks fine\", \"Worth a look\", \"Think twice\" or \"Serious concerns\".",
+      "description": "Deprecated: reliable, concerns, careful or junk_or_scam, the scorer's band. Shoppers no longer see it: they see risk.level and its words. Kept for the action policies (never_warns_on_bands).",
       "title": "Band"
      },
      "cached": {
@@ -1051,7 +1051,7 @@
         "type": "null"
        }
       ],
-      "description": "0 = no concerns, 1 = clear risk; null if not assessed.",
+      "description": "The scorer's raw model score: 0 = no concerns, 1 = clear risk; null if not assessed. A hint the risk level weighs, not the verdict (risk.level is the answer a shopper sees).",
       "title": "Risk Score"
      },
      "source": {

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Level classifier: train on a label file, measure on the gold set
+
+* `evals.levels train --labels FILE` trains the ordinal level classifier on a label file's `training_level` per page
+  (the teacher's or a reviewer's level combined with the lists) instead of `labels.jsonl`'s levels: usable train-split
+  product pages only, never a gold page or its siblings. `--with-lists` adds the unlabelled fraud-list pages as level
+  4, `--limit N --seed S` trains on a seeded sample (learning curves), `--prior` sets the calibration's base rate
+  (the command's default is now each threshold's own share of yes; it was 0.5).
+* `evals.levels evaluate --model levels.json --features F --split gold-cal|gold-lock` gives the gold gate's numbers
+  (exact, within one, level-4 recall, reference 0-1 at 4, per language, 95% intervals). The lockbox needs
+  `--open-lockbox`, opens once per classifier version and records every look.
+* `evals.train.load_features` also reads replay dumps (failed pages skipped). Evaluation tooling only: no change to
+  the service.
+
 ### The card follows the risk level; no score for shoppers
 
 * Everything a shopper sees on a result follows `verdict.risk.level` (0 none, 1 pressure and tricks, 2 may cost more

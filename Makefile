@@ -126,7 +126,7 @@ deep-label-gold:  ## Label the human gold set blind: the page and its findings o
 llm-label:  ## LLM-label the deep-label queue with overall levels after validating on the human labels (LLM_LABEL_ARGS="label --model glm-5.3 --pages 600 --relevel", or "second-opinion --model glm-5.3 --reasoning medium --budget-eur 52", or "agreed --ids F --name N --model M1 --model M2")
 	uv run python -m evals.llm_label $(or $(LLM_LABEL_ARGS),validate --model glm-5.3)
 
-levels:  ## Risk levels: the ordinal level classifier (LEVELS_ARGS="train --dry-run") or the level judge vs the labels ("compare --budget-eur 5")
+levels:  ## Risk levels: the ordinal level classifier (LEVELS_ARGS="train --dry-run", "train --labels claude_labels.jsonl --features F", "evaluate --model M --features F --split gold-cal") or the level judge vs the labels ("compare --budget-eur 5")
 	uv run python -m evals.levels $(or $(LEVELS_ARGS),train --dry-run)
 
 markets:  ## Per-market metrics (EU, US, other) of the shipped scorers; no LLM calls (MARKETS_ARGS="--train")

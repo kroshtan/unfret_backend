@@ -1,9 +1,11 @@
+import json
 from pathlib import Path
 
 import pytest
 
-from evals.corpus import Corpus, LabelRecord, confirmed_level, proposal
-from evals.levels import agreement, predict_from_thresholds, thresholds, train
+from evals import levels
+from evals.corpus import Corpus, LabelRecord, confirmed_level, level_bounds, proposal
+from evals.levels import agreement, file_records, predict_from_thresholds, sample, thresholds, train
 
 
 def _r(i: int, label: str | None = None, level: int | None = None) -> LabelRecord:
@@ -48,3 +50,51 @@ def test_an_unconfirmed_llm_level_proposal_is_not_a_level_label(tmp_path: Path) 
     assert report["unconfirmed_proposals"] == 1
     with pytest.raises(SystemExit, match="2 level labels"):
         train(corpus, features_path=None, min_level_labels=3, dry_run=False)
+
+
+def _label_file(corpus: Corpus, rows: list[dict[str, object]]) -> Path:
+    path = corpus.root / "claude_labels.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+def test_a_label_file_trains_only_usable_train_pages_with_a_training_level(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    train_page = _r(0, "legit").model_copy(update={"split": "train"})
+    gold_page = _r(1, "scam").model_copy(update={"split": "gold-lock", "split_pin": "gold-lock"})
+    queued = _r(2, "scam").model_copy(update={"split": "train"})
+    listed = _r(3, "scam").model_copy(update={"split": "train"})
+    corpus.write_labels([train_page, gold_page, queued, listed])
+    path = _label_file(
+        corpus,
+        [
+            {"id": "0", "training_level": 2},
+            {"id": "1", "training_level": 4},  # a gold page (or sibling): never trained on
+            {"id": "2", "training_level": None},  # waiting for adjudication
+        ],
+    )
+    got = {r.id: level_bounds(r) for r in file_records(corpus, path, with_lists=False)}
+    assert got == {"0": (2, 2)}  # the file's level, not the old label's range
+    with_lists = {r.id: level_bounds(r) for r in file_records(corpus, path, with_lists=True)}
+    assert with_lists == {"0": (2, 2), "3": (4, 4)}  # only fraud-list pages the file doesn't label at all
+
+
+def test_a_learning_curve_sample_is_seeded() -> None:
+    records = [_r(i, "legit", level=0) for i in range(20)]
+    assert [r.id for r in sample(records, 5, seed=1)] == [r.id for r in sample(records, 5, seed=1)]
+    assert len(sample(records, 5, seed=1)) == 5
+    assert sample(records, None, seed=1) == records
+
+
+def test_the_lockbox_opens_once_per_classifier_version(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    model = tmp_path / "levels.json"
+    model.write_text(json.dumps({"version": "levels-x", "thresholds": {}}))
+    features = tmp_path / "f.jsonl"
+    features.write_text("")
+    with pytest.raises(SystemExit, match="--open-lockbox"):
+        levels.evaluate(corpus, model_path=model, features_path=features, split="gold-lock", open_lockbox=False)
+    (tmp_path / levels.LOOKS).parent.mkdir(parents=True)
+    (tmp_path / levels.LOOKS).write_text(json.dumps({"version": "levels-x", "at": "then"}) + "\n")
+    with pytest.raises(SystemExit, match="already opened"):
+        levels.evaluate(corpus, model_path=model, features_path=features, split="gold-lock", open_lockbox=True)

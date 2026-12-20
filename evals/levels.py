@@ -14,6 +14,19 @@ probability passes 0.5, after making the four monotone.
 ``--dry-run`` prints what each threshold would train on. A trained classifier goes to the private model store, never
 ``src/``.
 
+**A label file instead.** ``train --labels claude_labels.jsonl`` trains on a label file's ``training_level`` per page
+(the teacher's or a reviewer's level combined with the lists, plan 3.4) instead of ``labels.jsonl``'s levels: only
+usable train-split product pages count (never a gold page or its siblings), a page without a training level (unusable,
+or waiting for adjudication) is left out. ``--with-lists`` adds the fraud-list pages no file labels (``scam``) as
+level 4, ``--limit N --seed S`` trains on a seeded sample (a learning curve), ``--prior`` sets the calibration's base
+rate (default: each threshold's own share of yes). ``--features`` takes a ``*-features.jsonl`` or a replay dump (one
+``{"id", "features"}`` row per page).
+
+**Measuring it on the gold set.** ``evaluate --model levels.json --features F --split gold-cal`` gives the gold
+gate's numbers (:func:`evals.teacher.g1`: exact and within one, level-4 recall, reference 0-1 at 4, per language,
+95% Wilson intervals) against the gold reference. The lockbox (``--split gold-lock``) needs ``--open-lockbox``, is
+opened once per classifier version and every look is recorded in ``reports/levels/lockbox_looks.jsonl``.
+
 **The judge.** ``compare`` runs the level judge (:mod:`unfret.level_judge`) on the level-labelled pages that have a
 deep-check result, with the other labelled pages as its examples (leave-one-out), and compares it and the band's
 translation (:func:`unfret.levels.from_band`) with the labels: exact agreement, within one level, and "any concern".
@@ -32,12 +45,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from evals import candidates as cand
 from evals.corpus import (
+    GOLD_LOCK,
     Corpus,
     LabelRecord,
     confirmed_level,
@@ -45,8 +60,10 @@ from evals.corpus import (
     is_gold,
     is_product,
     level_bounds,
+    now_iso,
     proposal,
 )
+from evals.llm_label import append_jsonl, read_jsonl
 from evals.train import Dataset, feature_names, fit, load_features
 from unfret import level_judge, levels, scoring, shopper
 from unfret.config import settings
@@ -58,6 +75,7 @@ from unfret.scoring import Model
 
 THRESHOLDS = (1, 2, 3, 4)
 MIN_LEVEL_LABELS = 150
+LOOKS = Path("reports") / "levels" / "lockbox_looks.jsonl"
 
 
 @dataclass
@@ -131,20 +149,108 @@ def _matrix(records: list[LabelRecord], features: dict[str, dict[str, float]], n
     )
 
 
-def train(corpus: Corpus, *, features_path: Any, min_level_labels: int, dry_run: bool) -> dict[str, Any]:
+def file_levels(corpus: Corpus, path: Path) -> dict[str, int]:
+    """
+    The training levels of a label file (``training_level`` per page id), for usable train-split product pages.
+
+    A gold page or a gold sibling never counts (:func:`evals.corpus.is_gold`, :meth:`Corpus.usable`), nor does a
+    page without a training level (unusable, or waiting for adjudication).
+
+    :param corpus: The corpus.
+    :param path: The label file, relative to the corpus or absolute.
+    :return: Level by page id.
+    """
+    usable = corpus.usable()
+    out: dict[str, int] = {}
+    for row in read_jsonl(path if path.is_absolute() else corpus.root / path):
+        record = usable.get(row["id"])
+        level = row.get("training_level")
+        if level is None or record is None or record.split != "train" or is_gold(record) or not is_product(record):
+            continue
+        out[row["id"]] = int(level)
+    return out
+
+
+def file_records(corpus: Corpus, path: Path, *, with_lists: bool) -> list[LabelRecord]:
+    """
+    The records a label file trains on: each with its file level as its level label.
+
+    :param corpus: The corpus.
+    :param path: The label file (:func:`file_levels`).
+    :param with_lists: Also the usable train-split fraud-list pages (``scam``) the file doesn't hold at all, as level 4
+        (a page the file holds without a training level, e.g. waiting for adjudication, stays out).
+    :return: The records.
+    """
+    levels_by_id = file_levels(corpus, path)
+    in_file = {row["id"] for row in read_jsonl(path if path.is_absolute() else corpus.root / path)}
+    usable = corpus.usable()
+    source = f"file:{path.name}"
+    out = [
+        usable[pid].model_copy(update={"level": level, "level_source": source, "label_source": source})
+        for pid, level in sorted(levels_by_id.items())
+    ]
+    if with_lists:
+        out += [
+            r
+            for r in usable.values()
+            if r.split == "train" and r.label == "scam" and r.id not in in_file and is_product(r)
+        ]
+    return out
+
+
+def sample(records: Sequence[LabelRecord], limit: int | None, seed: int) -> list[LabelRecord]:
+    """
+    A seeded sample of the records (all of them without a limit): one point of a learning curve.
+
+    :param records: The records.
+    :param limit: How many, or ``None`` for all.
+    :param seed: The sample's seed.
+    :return: The sample, in the records' order.
+    """
+    if limit is None or limit >= len(records):
+        return list(records)
+    picked = set(np.random.default_rng(seed).choice(len(records), size=limit, replace=False).tolist())
+    return [r for i, r in enumerate(records) if i in picked]
+
+
+def train(
+    corpus: Corpus,
+    *,
+    features_path: Any,
+    min_level_labels: int,
+    dry_run: bool,
+    labels_path: Path | None = None,
+    with_lists: bool = False,
+    limit: int | None = None,
+    seed: int = 0,
+    prior: float | None = 0.5,
+) -> dict[str, Any]:
     """
     Train (or with ``dry_run`` only count) the ordinal level classifier.
 
     :param corpus: The corpus.
-    :param features_path: A ``*-features.jsonl`` (None: the newest in ``reports/``).
+    :param features_path: A ``*-features.jsonl`` or replay dump (None: the newest features file in ``reports/``).
     :param min_level_labels: The fewest level labels to train on.
     :param dry_run: Only report what each threshold would train on.
+    :param labels_path: A label file to train on instead of ``labels.jsonl``'s levels (:func:`file_records`).
+    :param with_lists: With ``labels_path``, also the fraud-list pages it doesn't label, as level 4.
+    :param limit: Train on a seeded sample of this many level-labelled pages (a learning curve).
+    :param seed: The sample's seed.
+    :param prior: The calibration's base rate per threshold; ``None``: the threshold's own share of yes.
     :return: The report.
     :raises SystemExit: With too few level labels and not a dry run.
     """
-    labelled = [r for r in corpus.usable().values() if is_product(r) and level_bounds(r) is not None]
+    if labels_path is not None:
+        labelled = file_records(corpus, labels_path, with_lists=with_lists)
+    else:
+        labelled = [r for r in corpus.usable().values() if is_product(r) and level_bounds(r) is not None]
     with_level = [r for r in labelled if confirmed_level(r) is not None]
+    if limit is not None:
+        others = [r for r in labelled if confirmed_level(r) is None]
+        with_level = sample(with_level, limit, seed)
+        labelled = with_level + others
     report: dict[str, Any] = {
+        "labels": str(labels_path) if labels_path is not None else "labels.jsonl",
         "level_labels": len(with_level),
         "levels": dict(Counter(str(confirmed_level(r)) for r in with_level)),
         "unconfirmed_proposals": sum(1 for r in corpus.usable().values() if is_product(r) and proposal(r)),
@@ -163,15 +269,76 @@ def train(corpus: Corpus, *, features_path: Any, min_level_labels: int, dry_run:
     names = feature_names()
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     models: dict[str, Any] = {}
+    report["pages_with_features"] = sum(1 for r in split if r.id in features)
     for t in thresholds([r for r in split if r.id in features]):
         records = [r for r in t.records if r.id in features]
         y = np.array([y for r, y in zip(t.records, t.y, strict=True) if r.id in features], dtype=int)
-        model = fit(Dataset(records, _matrix(records, features, names), y), names, f"levels-{stamp}-k{t.k}")
+        base = prior if prior is not None else float(y.mean())
+        model = fit(
+            Dataset(records, _matrix(records, features, names), y), names, f"levels-{stamp}-k{t.k}", prior=base
+        )
         models[str(t.k)] = model.__dict__
     out = corpus.root / "models" / f"levels-{stamp}"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "levels.json").write_text(json.dumps({"version": f"levels-{stamp}", "thresholds": models}, indent=1))
+    trained_on = report | {
+        "features": str(path),
+        "with_lists": with_lists,
+        "limit": limit,
+        "seed": seed,
+        "prior": prior,
+    }
+    artifact = {"version": f"levels-{stamp}", "thresholds": models, "trained_on": trained_on}
+    (out / "levels.json").write_text(json.dumps(artifact, indent=1))
     report["artifact"] = str(out / "levels.json")
+    return report
+
+
+def load(path: Path) -> tuple[str, list[Model]]:
+    """
+    A trained level classifier (:func:`train`'s ``levels.json``).
+
+    :param path: The artifact.
+    :return: Its version and its four threshold models, k = 1..4.
+    """
+    data = json.loads(path.read_text())
+    return str(data["version"]), [Model.from_dict(data["thresholds"][str(k)]) for k in THRESHOLDS]
+
+
+def evaluate(
+    corpus: Corpus, *, model_path: Path, features_path: Path, split: str, open_lockbox: bool
+) -> dict[str, Any]:
+    """
+    A trained level classifier against the gold reference on one gold split (the gold gate's numbers).
+
+    :param corpus: The corpus.
+    :param model_path: The classifier (:func:`load`).
+    :param features_path: The gold pages' features (a ``*-features.jsonl`` or a replay dump).
+    :param split: ``gold-cal`` or ``gold-lock``.
+    :param open_lockbox: Required for ``gold-lock``: the one look at the lockbox for this classifier version.
+    :return: The report (:func:`evals.teacher.g1`); a page without features counts as queued.
+    :raises SystemExit: The lockbox without ``open_lockbox``, or opened before for this version.
+    """
+    from evals import teacher  # noqa: PLC0415 - it builds the teacher's prompts at import
+
+    version = str(json.loads(model_path.read_text())["version"])
+    if split == GOLD_LOCK:
+        if not open_lockbox:
+            raise SystemExit("the lockbox is opened once per classifier version: pass --open-lockbox")
+        looks = read_jsonl(corpus.root / LOOKS)
+        if any(look["version"] == version for look in looks):
+            raise SystemExit(f"the lockbox was already opened for {version}: train a new version on calibration first")
+        (corpus.root / LOOKS).parent.mkdir(parents=True, exist_ok=True)
+        append_jsonl(corpus.root / LOOKS, [{"version": version, "model": model_path.name, "at": now_iso()}])
+    _, models = load(model_path)
+    features = load_features(features_path)
+    ref = {
+        p: lv for p, lv in teacher.reference(corpus).items() if p in {r.id for r in teacher.gold_pages(corpus, split)}
+    }
+    predicted: dict[str, int | None] = {p: predict_level(models, features[p]) if p in features else None for p in ref}
+    report = {"version": version, "split": split, **teacher.g1(predicted, ref, teacher.languages(corpus))}
+    out = corpus.root / "reports" / "levels"
+    out.mkdir(parents=True, exist_ok=True)
+    dump_json(out / f"g1-{split}-{version}.json", report | {"levels": predicted})
     return report
 
 
@@ -366,6 +533,16 @@ def main() -> None:
     tr.add_argument("--features", default=None)
     tr.add_argument("--min-level-labels", type=int, default=MIN_LEVEL_LABELS)
     tr.add_argument("--dry-run", action="store_true", help="only count what each threshold would train on")
+    tr.add_argument("--labels", type=Path, default=None, help="a label file's training_level instead of labels.jsonl")
+    tr.add_argument("--with-lists", action="store_true", help="with --labels: the unlabelled fraud-list pages as 4")
+    tr.add_argument("--limit", type=int, default=None, help="a seeded sample of this many level labels")
+    tr.add_argument("--seed", type=int, default=0)
+    tr.add_argument("--prior", type=float, default=None, help="calibration base rate (default: each threshold's)")
+    ev = sub.add_parser("evaluate", help="a trained classifier against the gold reference (gold-cal or gold-lock)")
+    ev.add_argument("--model", type=Path, required=True)
+    ev.add_argument("--features", type=Path, required=True)
+    ev.add_argument("--split", choices=["gold-cal", GOLD_LOCK], default="gold-cal")
+    ev.add_argument("--open-lockbox", action="store_true", help="the one look at the lockbox for this version")
     cmp = sub.add_parser("compare", help="the level judge and the band's level against the level labels")
     cmp.add_argument("--budget-eur", type=Decimal, default=Decimal(5))
     cmp.add_argument("--pin-disagreements", type=int, default=0)
@@ -373,7 +550,23 @@ def main() -> None:
     corpus = Corpus()
     if args.command == "train":
         report = train(
-            corpus, features_path=args.features, min_level_labels=args.min_level_labels, dry_run=args.dry_run
+            corpus,
+            features_path=Path(args.features) if args.features else None,
+            min_level_labels=args.min_level_labels,
+            dry_run=args.dry_run,
+            labels_path=args.labels,
+            with_lists=args.with_lists,
+            limit=args.limit,
+            seed=args.seed,
+            prior=args.prior,
+        )
+    elif args.command == "evaluate":
+        report = evaluate(
+            corpus,
+            model_path=args.model,
+            features_path=args.features,
+            split=args.split,
+            open_lockbox=args.open_lockbox,
         )
     else:
         report = asyncio.run(compare(corpus, budget=args.budget_eur, pin_disagreements=args.pin_disagreements))

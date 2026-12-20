@@ -11,12 +11,17 @@ phone app:
   finding above is about it), or not checked and why (the page shows no reviews; not part of a quick check; the
   registry couldn't be reached this time);
 - **how many checks ran**, so a clean result says how much was looked at;
-- **one suggested next step**, from the strongest finding or the band;
+- **one suggested next step**, from the strongest finding behind the risk level or the level itself;
 - **the same product sold elsewhere** (Unfret's image index), which clients show first, with both photos;
 - on a quick result, **whether a deep check is worth it** (:func:`deep_check`): what it would add for this page, never
   a change to the quick verdict. What it costs the caller is added per response (:func:`with_cost`);
 - when a key step didn't finish (the assessment is degraded), **one line that says so** (:func:`incomplete`): which
   step, that the answer may be milder than it should be, and that it still counted as a check.
+
+The card follows the **risk level** (:mod:`unfret.levels`), never the scorer's band or its 0–100 score: the label
+and headline are the level's, the next step is the level's or that of the worst finding behind it, the checklist marks
+what the level counts, and a quick check's deep-check suggestion depends on it (:func:`follow_level`). The scorer's
+score is a hint the level rests on, not something a shopper is shown.
 
 Everything here comes from the catalogue or from what the skills measured; nothing quotes the page, and nothing
 calls a shop names.
@@ -453,7 +458,7 @@ _HAD_NOTHING: dict[str, tuple[str, str]] = {
     "domain_history": ("domain_history.snapshots", "no_archive"),
 }
 
-# The next step for the strongest finding (keys of the catalogue's "next_steps"); otherwise the band's.
+# The next step for the worst finding behind the level (keys of the catalogue's "next_steps"); otherwise the level's.
 STEP_FOR_REASON: dict[str, str] = {
     **dict.fromkeys(
         (
@@ -556,8 +561,10 @@ STEP_FOR_REASON: dict[str, str] = {
 }
 # Reasons whose photos the same-product block already shows (clients drop "photo_reused"'s themselves).
 _SHOWN_WITH_SAME_PRODUCT = frozenset({"rebranded_photo", "brand_photo_reused"})
-# Findings that come before the band's own step even at "Serious concerns".
-_URGENT_STEPS = frozenset({"safety_alert"})
+# Findings whose step comes before the level's own even at level 4.
+_URGENT_STEPS = frozenset({"safety_alert", "real_brand"})
+# Up to this level, the same product elsewhere is worth comparing ("overpaying"); above it, the level's own step.
+_COMPARE_UP_TO = 2
 
 
 def kind_of(page_type: str) -> str:
@@ -715,7 +722,7 @@ def _sign_concerns(signs: list[str], kind: str, taken: set[str]) -> dict[str, st
     """
     The areas the scorer's small signs are about, each with its signs in words ("A sizeable discount").
 
-    The small signs set the band as much as the reasons do, so no area that moved the answer off "Looks fine" is
+    The small signs move the scorer's answer as much as the reasons do, so above level 0 no area they are about is
     ticked as fine; the verdict counts and names the same signs. An area a reason already marks keeps that note.
 
     :param signs: :func:`small_signs`.
@@ -747,29 +754,96 @@ def is_check(skill: str, features: dict[str, float], page_type: str) -> bool:
     return any(skill in skills for skills in areas.values()) and counted(skill, features)
 
 
-def next_step(verdict: Verdict, kind: str, same_product: bool) -> NextStep:
+def _level(verdict: Verdict) -> int:
+    """The verdict's risk level (no concern without one)."""
+    return verdict.risk.level if verdict.risk is not None else levels.NONE
+
+
+def step_for_level(level: int, kind: str, behind: list[str], reasons: list[str], *, same_product: bool) -> NextStep:
     """
-    One suggested next step: the strongest finding's, else the band's.
+    One suggested next step, from the risk level: the worst finding's behind it, else the level's own.
 
-    At "Serious concerns" the band's step ("better to buy this from a shop you know") comes first, unless a finding
-    is about safety. A clean result with the same product elsewhere suggests comparing.
+    At level 0 the level's step ("pay with buyer protection"); at level 4 the level's ("better to buy this from a shop
+    you know"), unless a finding is about safety. In between, the step of the worst finding the level rests on
+    (``behind``, else the card's reasons), else the level's. Up to level 2, the same product elsewhere suggests
+    comparing.
 
-    :param verdict: The verdict.
+    :param level: The risk level, 0–4.
     :param kind: ``shop``, ``ad`` or ``service``.
+    :param behind: The types of the findings behind the level (``risk.because``), worst first.
+    :param reasons: The types of the card's reasons, in its order.
     :param same_product: Whether the same product was found on another shop.
     :return: The step.
     """
     steps: dict[str, str] = catalogue()["next_steps"]
-    band_key = f"{kind}_{verdict.band}" if f"{kind}_{verdict.band}" in steps else verdict.band
-    first = verdict.reasons[0].type if verdict.reasons else None
-    step = STEP_FOR_REASON.get(first or "")
-    if verdict.band == "reliable" and not first:
+    level_key = f"{kind}_level_{level}" if f"{kind}_level_{level}" in steps else f"level_{level}"
+    step = next((STEP_FOR_REASON[t] for t in behind or reasons if t in STEP_FOR_REASON), None)
+    if level == levels.NONE:
         step = None
-    if same_product and verdict.band in {"reliable", "concerns"} and step in {None, "compare_elsewhere"}:
+    if same_product and level <= _COMPARE_UP_TO and step in {None, "compare_elsewhere"}:
         step = "same_product"
-    if step is None or (verdict.band == "junk_or_scam" and step not in _URGENT_STEPS):
-        return NextStep(type=band_key, text=steps[band_key])
+    if step is None or (level == max(levels.LEVELS) and step not in _URGENT_STEPS):
+        return NextStep(type=level_key, text=steps[level_key])
     return NextStep(type=step, text=steps[step])
+
+
+def next_step(verdict: Verdict, kind: str, same_product: bool) -> NextStep:
+    """
+    One suggested next step for a verdict, from its risk level (:func:`step_for_level`).
+
+    :param verdict: The verdict, with its risk level.
+    :param kind: ``shop``, ``ad`` or ``service``.
+    :param same_product: Whether the same product was found on another shop.
+    :return: The step.
+    """
+    behind = [b.type for b in verdict.risk.because] if verdict.risk is not None else []
+    return step_for_level(_level(verdict), kind, behind, [r.type for r in verdict.reasons], same_product=same_product)
+
+
+def level_headline(kind: str, key: str) -> str:
+    """
+    The level's one sentence for this kind of page ("You may pay more than this is worth.").
+
+    :param kind: ``shop``, ``ad`` or ``service``.
+    :param key: The level's key (``overpaying``).
+    :return: The sentence.
+    """
+    return str(levels.level_copy()["headlines"][kind][key])
+
+
+def follow_level(verdict: dict[str, Any], page_type: str) -> dict[str, Any]:
+    """
+    Make the card follow the verdict's final risk level: its label, headline, next step and checklist marks.
+
+    Run once the level is final: at the end of :func:`complete`, and again after the level judge set it. The label is
+    the level's words (``risk.label``), the headline the level's sentence for the page's kind, the next step
+    :func:`step_for_level`'s, and the checklist marks what the level counts (:func:`concerns_as_counted`). ``band``
+    stays as the scorer set it (deprecated, for older clients); nothing a shopper sees depends on it.
+
+    :param verdict: The completed verdict.
+    :param page_type: The page's type.
+    :return: The verdict.
+    """
+    risk = verdict.get("risk") or {}
+    if not risk:
+        return verdict
+    kind = kind_of(page_type)
+    level = int(risk.get("level", levels.NONE))
+    key = str(risk.get("key") or levels.KEYS[level])
+    step = step_for_level(
+        level,
+        kind,
+        [str(b.get("type", "")) for b in risk.get("because") or []],
+        [str(r.get("type", "")) for r in verdict.get("reasons") or []],
+        same_product=bool(verdict.get("same_product")),
+    )
+    followed = {
+        **verdict,
+        "label": str(risk.get("label") or levels.level_copy()["labels"][key]),
+        "headline": level_headline(kind, key),
+        "next_step": step.model_dump(),
+    }
+    return concerns_as_counted(followed, page_type)
 
 
 # What a deep check adds over a quick one, for the suggestion under a quick result: per page type the deep check would
@@ -878,13 +952,13 @@ def deep_check(verdict: Verdict, state: AnalysisState, *, concerns: set[str], av
 
     Worked out from the quick result alone, after the rest of the card, which it never changes:
 
-    - "Worth a look" or "Think twice": suggested (the result is on the fence).
-    - "Looks fine": suggested quietly, unless the seller is known to the quick check (:func:`_known_seller`): a quick
+    - Levels 1 to 3: suggested (the result is on the fence).
+    - Level 0: suggested quietly, unless the seller is known to the quick check (:func:`_known_seller`): a quick
       check can't see a three-week-old domain or a supplier's photo.
-    - "Serious concerns": not suggested; the advice is already to buy elsewhere.
+    - Level 4: not suggested; the advice is already to buy elsewhere.
     - Nothing a deep check would add here (:data:`DEEP_EXTRAS`, :func:`_has_something`): not suggested.
 
-    :param verdict: The quick verdict, with its checklist.
+    :param verdict: The quick verdict, with its risk level and checklist.
     :param state: The analysis state (page type, facts).
     :param concerns: The checklist areas with a concern.
     :param available: The skills the quick check could run on this page.
@@ -895,9 +969,10 @@ def deep_check(verdict: Verdict, state: AnalysisState, *, concerns: set[str], av
     extras = DEEP_EXTRAS.get(deep_page_type(state, page_type))
     if extras is None:
         return None
-    if verdict.band == "junk_or_scam":
+    level = _level(verdict)
+    if level == max(levels.LEVELS):
         return DeepCheck(suggested=False, reason="serious_concerns")
-    if verdict.band == "reliable" and _known_seller(page_type, facts):
+    if level == levels.NONE and _known_seller(page_type, facts):
         return DeepCheck(suggested=False, reason="known_seller")
     copy = catalogue()["deep_check"]
     found = [
@@ -909,7 +984,7 @@ def deep_check(verdict: Verdict, state: AnalysisState, *, concerns: set[str], av
     adds = [DeepCheckAdd(key=k, area=areas[0], label=str(copy["adds"][k])) for k, areas in found[:MAX_DEEP_ADDS]]
     if not adds:
         return DeepCheck(suggested=False, reason="nothing_to_add")
-    quiet = verdict.band == "reliable"
+    quiet = level == levels.NONE
     return DeepCheck(
         suggested=True,
         reason="unknown_seller" if quiet else "on_the_fence",
@@ -1161,7 +1236,9 @@ def complete(
     """
     Add the card to a verdict: sources, the checklist, the checks, the next step, the same product, a missing step.
 
-    The last is the line that says a key step didn't finish (:func:`incomplete`).
+    The last is the line that says a key step didn't finish (:func:`incomplete`). Without a risk level yet, the level
+    is the band's translation (:func:`unfret.levels.from_band`, a quick check's answer); everything the card shows
+    then follows that level (:func:`follow_level`).
 
     :param verdict: The verdict as the judge returned it (:meth:`Verdict.model_dump`).
     :param state: The analysis state (features, page type, the image index's same-product match).
@@ -1180,10 +1257,6 @@ def complete(
     titles = {r.type: r.title for r in parsed.reasons}
     fired, told = _fired_for_level(state, parsed.band, kind)
     every = dict(titles) | {k: str(catalogue()["reasons"][k]["title"]) for k in fired if k not in titles}
-    if parsed.band != "reliable":
-        # An area with a finding is never ticked as fine. (A reliable verdict leaves out the minor ones on purpose;
-        # it shows its one note.)
-        titles = every
     # The card orders reasons by level (worst first), then by how strong their evidence is.
     parsed.reasons.sort(key=lambda r: levels.order_key(r.type))
     assessment: dict[str, Any] = dict(state.get("assessment") or {})
@@ -1200,16 +1273,20 @@ def complete(
             sure=sure,
         )
     _because_sources(parsed, features)
+    concerned = parsed.risk.level != levels.NONE
+    if concerned:
+        # An area with a finding is never ticked as fine. (At level 0 the minor ones are left out on purpose.)
+        titles = every
     # A weak finding nothing backs (a brand-new shop alone) is shown as a reason, but marks no area: the level doesn't
     # rest on it (levels.backed), and a "!" for it would say more than the level does.
-    left_out = set(levels.unbacked(titles, sure=sure or parsed.band == "junk_or_scam"))
+    left_out = set(levels.unbacked(titles, sure=sure or parsed.risk.level == max(levels.LEVELS)))
     concerns: dict[str, str] = {}
     for key, title in titles.items():
         if key in left_out:
             continue
         if (area := area_of(key, kind)) is not None:
             concerns.setdefault(area, title)
-    if parsed.band != "reliable":
+    if concerned:
         concerns |= _sign_concerns(small_signs(state), kind, set(concerns))
     found = state.get("same_product")
     parsed.same_product = SameProduct.model_validate(found) if found and kind == "shop" else None
@@ -1222,9 +1299,8 @@ def complete(
         available={s.name for s in available if page_type in s.page_types},
         applicable={s.name for s in applicable if page_type in s.page_types},
     )
-    parsed.next_step = next_step(parsed, kind, parsed.same_product is not None)
     parsed.incomplete = incomplete(features)
     if {s.name for s in applicable} - ran:  # a quick check: everything above is its verdict, unchanged
         marked = {i.key for i in parsed.checklist if i.status == "concern"}
         parsed.deep_check = deep_check(parsed, state, concerns=marked, available=ran)
-    return concerns_as_counted(parsed.model_dump(), page_type)
+    return follow_level(parsed.model_dump(), page_type)

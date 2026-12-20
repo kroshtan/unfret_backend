@@ -1,6 +1,7 @@
 // How a result looks, shared by the link checker (/check) and shared results (/r/{id}): the result card. The risk
-// level (0 none … 4 worst) as a number and words, its one-line explanation and the reasons behind it, worst first (an
-// older result without a level keeps its verdict band as a word and a sign, and its headline); when part of the check didn't finish, one line that says so; the same
+// level (0 none … 4 worst) as a number and words, its one-line explanation (else the level's headline) and the reasons
+// behind it, worst first; never the scorer's 0–100 score or band (an older result without a level keeps its verdict
+// band as a word and a sign, and its headline); when part of the check didn't finish, one line that says so; the same
 // product sold elsewhere, first, with both photos; the findings
 // as cards, each with where its evidence comes from; one suggested next step; and what was checked. The extension
 // and the Android app show the same card.
@@ -97,12 +98,13 @@ export function headlineOf(headline, label) {
   return rest.split(/\s+/).length >= 2 ? rest[0].toUpperCase() + rest.slice(1) : text;
 }
 
-// Every verdict below "Looks fine" names at least one reason. The server always sends one (its small signs by name, or
-// "Scored lower than most pages" when nothing else fired); a result without any (from before verdicts had reasons) gets the same words.
+// Every verdict with a concern names at least one reason. The server always sends one (its small signs by name, or
+// "Several small things together" when nothing else fired); a result without any (from before verdicts had reasons)
+// gets the same words.
 const OVERALL_REASON = {
   severity: "low",
-  title: "Scored lower than most pages",
-  detail: "Nothing on the page stands out by itself, but taken together it scored lower than most.",
+  title: "Several small things together",
+  detail: "Nothing on the page stands out by itself, but taken together it raised a concern.",
 };
 
 /** The reasons to show: the verdict's, or OVERALL_REASON for a band below "Looks fine" without any. */
@@ -324,8 +326,8 @@ function becauseList(items) {
   return ul;
 }
 
-/** The level's head, explanation and reasons as nodes. */
-export function riskNodes(risk) {
+/** The level's head, explanation (else `headline`: the level's sentence) and reasons as nodes. */
+export function riskNodes(risk, headline = "") {
   const head = el("div", `verdict level-${risk.level}`);
   const num = el("span", "level-num", String(risk.level));
   num.setAttribute("aria-hidden", "true");
@@ -336,7 +338,8 @@ export function riskNodes(risk) {
   if (risk.modifier) words.append(el("p", "modifier", risk.modifier));
   head.append(num, words);
   const nodes = [head];
-  if (risk.explanation) nodes.push(el("p", "headline", risk.explanation));
+  const line = risk.explanation || headline;
+  if (line) nodes.push(el("p", "headline", line));
   if (risk.because.length) {
     nodes.push(el("h2", undefined, "Why, worst first"), becauseList(risk.because.slice(0, BECAUSE_SHOWN)));
     const rest = risk.because.slice(BECAUSE_SHOWN);
@@ -359,7 +362,7 @@ export function resultNodes(result, { band, label, symbol }) {
   const risk = riskOf(result);
   let nodes;
   if (risk) {
-    nodes = riskNodes(risk);
+    nodes = riskNodes(risk, typeof verdict?.headline === "string" ? verdict.headline : "");
     const addons = addonsOf(result);
     if (addons) nodes.push(...addonsNodes(addons));
   } else {

@@ -235,7 +235,7 @@ _QUOTED_RE = re.compile(r'"([^"]{1,150})"')
 
 
 class Reason(BaseModel):
-    """Something that lowered the score, for a shopper."""
+    """Something worth knowing about the page, for a shopper."""
 
     type: str
     title: str
@@ -296,7 +296,10 @@ class CheckItem(BaseModel):
 class NextStep(BaseModel):
     """The one thing the card suggests doing next."""
 
-    type: str = Field(description="What the step is about (the reason it follows from, or the band).")
+    type: str = Field(
+        description="What the step is about: the finding it follows from (compare_price, …), or the risk level "
+        "(level_0 … level_4, ad_level_N, service_level_N)."
+    )
     text: str
 
 
@@ -383,13 +386,18 @@ class Verdict(BaseModel):
         description="Deprecated in favour of risk.level (kept until every client reads the level): reliable, "
         "concerns, careful or junk_or_scam."
     )
-    label: str = Field(description="The band in words.")
+    label: str = Field(
+        description='The risk level in words, the same as risk.label ("May cost more than it\'s worth"); was the band '
+        "in words before the card followed the level."
+    )
     risk: Risk | None = Field(
         default=None,
         description="The overall risk level (0 none, then 1 … 4: higher is worse) and why: the findings behind it, "
         "ordered by level, and the combining or protection step when one applied.",
     )
-    headline: str = Field(description="One plain sentence explaining the verdict.")
+    headline: str = Field(
+        description='The risk level\'s one sentence for this kind of page ("You may pay more than this is worth.").'
+    )
     reasons: list[Reason] = Field(default_factory=list, max_length=3)
     positives: list[Positive] = Field(default_factory=list, max_length=3)
     language: str = Field(default=LANGUAGE, description="Always en (kept for clients that read it).")
@@ -631,7 +639,7 @@ def _small_signs_reason(band: Band, signs: list[str]) -> Reason:
     The reason when no single reason fired: the scorer's small signs, by name (or the plain "overall").
 
     The title names them as the level's explanation does (:func:`unfret.levels.named`: two, then how many more), never
-    a count of "small signs"; the detail names them all and says they lowered the score together.
+    a count of "small signs"; the detail names them all and says that together they raised a concern.
 
     :param band: The verdict band (unused: the words are the same on every band).
     :param signs: :func:`small_signs`.

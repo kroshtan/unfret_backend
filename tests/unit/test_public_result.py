@@ -93,3 +93,27 @@ def test_urls_lose_their_fragment_and_must_be_web_addresses() -> None:
     assert public_result.host_of("https://www.Shop.example/p") == "shop.example"
     with pytest.raises(ValueError, match="http"):
         public_result.clean_url("javascript:alert(1)")
+
+
+@pytest.mark.parametrize(
+    ("page_type", "headline"),
+    [
+        ("storefront", "You may pay more than this is worth."),
+        ("p2p_listing", "You may pay more than this item is worth."),
+    ],
+)
+def test_a_result_with_a_level_is_shown_by_its_level_never_its_band(page_type: str, headline: str) -> None:
+    # Floris, 2026-12-19: the card follows the risk level; the band's words ("Unfret would warn you…") and the score
+    # are not what a shared result says.
+    risk = {
+        "level": 2, "key": "overpaying", "label": "May cost more than it's worth", "source": "judge",
+        "because": [{"type": "generic_product", "level": 2, "title": "Generic product"}],
+        "explanation": "Level 2 because: generic product.",
+    }  # fmt: skip
+    data = response() | {"page_type": page_type}
+    data["verdict"] = data["verdict"] | {"risk": risk}
+    shown = public_result.public_result(data)["verdict"]
+    assert (shown["label"], shown["symbol"], shown["headline"]) == ("May cost more than it's worth", "2", headline)
+    assert shown["risk"]["level"] == 2 and shown["band"] == "warning"  # band kept for older readers, deprecated
+    text = json.dumps(shown).lower()
+    assert "warn you" not in text and "score" not in text and "scam" not in text

@@ -58,8 +58,14 @@ class ChallengeResponse(BaseModel):
 class AnalyzeResponse(BaseModel):
     """Response body for the analyze endpoint."""
 
-    score: int = Field(ge=-1, le=100, description="Reliability score: 0 (scam) → 100 (legitimate); -1 = not analysed.")
-    explanation: str = Field(description="One-line explanation of the score.")
+    score: int = Field(
+        ge=-1,
+        le=100,
+        description="The scorer's raw model score, 0 → 100 (100 × (1 − assessment.risk_score)); -1 = not analysed. "
+        "A model score the risk level weighs as a hint, not the verdict: show verdict.risk.level (and its words), "
+        "never this number, to shoppers. Kept for developers and older clients.",
+    )
+    explanation: str = Field(description="One line for the result: the risk level's headline (verdict.headline).")
     page_type: str | None = Field(
         default=None,
         description="What kind of page was checked: aggregate_listing (a product on a marketplace), storefront (a "
@@ -68,7 +74,9 @@ class AnalyzeResponse(BaseModel):
         "value the stream's classify step carries; new values may be added.",
     )
     assessment: dict[str, Any] | None = Field(
-        default=None, description="The trained scorer's risk_score, confidence, weighted flags and model_version."
+        default=None,
+        description="The trained scorer's raw output for developers: risk_score (0 = no concerns, 1 = clear risk; a "
+        "model score, not the verdict), confidence, weighted flags and model_version. Not shown to shoppers.",
     )
     balance_usd_micros: int | None = Field(
         default=None,
@@ -115,7 +123,8 @@ class AnalyzeResponse(BaseModel):
     )
     verdict: Verdict | None = Field(
         default=None,
-        description="For shoppers: the band in words, a headline and up to three plain reasons, in English.",
+        description="For shoppers: the risk level (verdict.risk) in words, its headline and up to three plain "
+        "reasons, in English.",
     )
     share_token: str | None = Field(
         default=None,

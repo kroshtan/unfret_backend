@@ -48,14 +48,18 @@ def test_the_checklist_and_its_notes_are_in_the_catalogue() -> None:
     for kind, areas in card.AREAS.items():
         assert set(COPY["checklist"]["areas"][kind]) == set(areas)
     assert set(card.STEP_FOR_REASON.values()) <= set(COPY["next_steps"])
-    for band in ("reliable", "concerns", "careful", "junk_or_scam"):
-        assert {band, f"ad_{band}", f"service_{band}"} <= set(COPY["next_steps"])
+    for level in range(5):
+        assert {f"level_{level}", f"ad_level_{level}", f"service_level_{level}"} <= set(COPY["next_steps"])
+    for kind in card.AREAS:
+        assert set(COPY["levels"]["headlines"][kind]) == set(COPY["levels"]["labels"])
+    # The band's words are gone from the card: no step is a band's.
+    assert not {k for k in COPY["next_steps"] if k.endswith(("reliable", "concerns", "careful", "junk_or_scam"))}
 
     def words(node: Any) -> list[str]:
         return [w for v in node.values() for w in words(v)] if isinstance(node, dict) else [str(node)]
 
     text = json.dumps(words({"c": COPY["checklist"], "n": COPY["next_steps"], "s": COPY["sources"],
-                             "p": COPY["same_product"]}))  # fmt: skip
+                             "p": COPY["same_product"], "h": COPY["levels"]["headlines"]}))  # fmt: skip
     assert not public_result.FORBIDDEN_RE.search(text)  # never "scam" or "fraud"
 
 
@@ -101,7 +105,8 @@ def test_a_clean_result_says_what_and_how_much_was_checked() -> None:
     ]  # fmt: skip
     assert out["checks_run"] == 10  # each skill that measured something, once
     assert [p["source"] for p in out["positives"]] == ["Domain registry (RDAP)", "EU VAT register (VIES)"]
-    assert out["next_step"]["type"] == "reliable" and "buyer protection" in out["next_step"]["text"]
+    assert out["next_step"]["type"] == "level_0" and "buyer protection" in out["next_step"]["text"]
+    assert (out["label"], out["headline"]) == ("No concerns found", "Nothing worrying stood out on this page.")
     assert out["same_product"] is None
     shopper.Verdict.model_validate(out)  # the API's own model
 
@@ -133,7 +138,8 @@ def test_a_finding_marks_its_area_and_names_its_source() -> None:
     assert out["reasons"][0]["source"] == "Domain registry (RDAP)"
     who = next(i for i in out["checklist"] if i["key"] == "who")
     assert (who["status"], who["note"]) == ("concern", "Brand-new web shop")
-    assert out["next_step"]["type"] == "shop_reviews"
+    # The scorer is sure, so the brand-new shop bears out level 4: the level's own step, not the finding's.
+    assert out["risk"]["level"] == 4 and out["next_step"]["type"] == "level_4"
 
 
 def test_a_weak_finding_nothing_backs_is_shown_but_marks_no_area() -> None:
@@ -162,7 +168,7 @@ def test_findings_beyond_the_three_shown_still_mark_their_area() -> None:
 
 def test_serious_concerns_suggest_another_shop_unless_safety_comes_first() -> None:
     out = card.complete(verdict("junk_or_scam", ("new_domain",)), state({}), available=SKILLS, applicable=SKILLS)
-    assert out["next_step"] == {"type": "junk_or_scam", "text": "Better to buy this from a shop you know."}
+    assert out["next_step"] == {"type": "level_4", "text": "Better to buy this from a shop you know."}
     out = card.complete(
         verdict("junk_or_scam", ("safety_gate_alert",)), state({}), available=SKILLS, applicable=SKILLS
     )
@@ -202,7 +208,7 @@ def test_ads_and_service_providers_get_their_own_checklist() -> None:
     assert ad["next_step"]["type"] == "p2p_pay_safely"
     service = card.complete(verdict("concerns", ("kvk_missing",)), state({}, "service_site"), available=SKILLS,
                             applicable=SKILLS)  # fmt: skip
-    assert service["next_step"]["type"] == "service_concerns"
+    assert service["next_step"]["type"] == f"service_level_{service['risk']['level']}"
     assert service["reasons"][0]["source"] == "The page"
 
 
@@ -386,7 +392,7 @@ def _card(features: dict[str, float], flags: list[dict[str, Any]], score: int, p
     return card.complete(built.model_dump(), judged, available=SKILLS, applicable=SKILLS)
 
 
-def test_the_signs_that_set_the_band_are_on_the_screen() -> None:
+def test_the_signs_behind_the_level_are_on_the_screen() -> None:
     result = _card(LISTING_FEATURES, LISTING_FLAGS, 62, "aggregate_listing")
 
     assert result["band"] == "concerns"
@@ -394,9 +400,10 @@ def test_the_signs_that_set_the_band_are_on_the_screen() -> None:
     assert reason["title"] == "A sizeable discount and some pushy sales talk"  # named, never "Two small signs"
     assert result["risk"]["explanation"] == "Level 1 because: a sizeable discount and some pushy sales talk."
     assert reason["detail"] == (
-        "No single big problem, but together these lowered the score: a sizeable discount and some pushy sales talk."
+        "No single big problem, but together these raised a concern: a sizeable discount and some pushy sales talk."
     )
-    assert result["headline"] == "A sizeable discount and some pushy sales talk."
+    assert result["label"] == "Pressure and tricks"  # the level's words, never the band's ("Worth a look")
+    assert result["headline"] == "This page uses pressure or tricks to get you to buy."
     status = {i["key"]: (i["status"], i.get("note")) for i in result["checklist"]}
     assert status["prices"] == ("concern", "A sizeable discount")
     assert status["tricks"] == ("concern", "Some pushy sales talk")

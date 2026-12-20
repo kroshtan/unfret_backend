@@ -27,6 +27,8 @@
 * US spelling (license, centers, colors, recognize); the API reference's description says "consumer protection
   checks: a risk level 0-4 with sourced findings" (was "Scam, dropshipping and dark-pattern signals").
 
+## [0.17.1](https://github.com/kroshtan/unfret_backend/compare/0.17.0...0.17.1) (2026-12-20)
+
 ### Android 0.3.0 on /android
 
 * `/android` offers the Android app's 0.3.0 (add-on switches; was 0.2.1).

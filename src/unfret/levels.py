@@ -371,10 +371,11 @@ class Risk(BaseModel):
         "level judge), classifier (a level classifier)."
     )
     confidence: float | None = Field(default=None, ge=0, le=1, description="The model's confidence, when it has one.")
-    judged: Literal["unsure", "disagrees"] | None = Field(
+    judged: Literal["unsure", "disagrees", "always"] | None = Field(
         default=None,
         description="Why the level judge ran: unsure (the classifier's confidence was low, or there is no classifier) "
-        "or disagrees (a finding points at a level well above the classifier's). Null: the judge didn't run.",
+        "or disagrees (a finding points at a level well above the classifier's), or always (it runs on every complete "
+        "deep check, UNFRET_LEVEL_JUDGE_MODE=always). Null: the judge didn't run.",
     )
     changed_from: int | None = Field(
         default=None,

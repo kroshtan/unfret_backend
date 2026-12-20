@@ -776,9 +776,10 @@ URLs: Caddy sends the developer paths to it and everything else here.
 | URL | https://dev.unfret.net | https://unfret.net |
 | Kamal destination | `config/deploy.dev.yml` (containers `unfret-web-dev-<sha>`, DB `unfret-dev-db`; also `engine-dev.internal` on the `kamal` network, for the internal API) | `config/deploy.production.yml` (`unfret-web-production-<sha>`, `unfret-prod-db`) |
 | Deployed | **automatically** on every push to `main` (`.forgejo/workflows/deploy-dev.yaml`, through `cd.yaml`) | **only by hand** (`.forgejo/workflows/deploy-production.yaml`, through `cd.yaml`) |
-| Repo secrets | `DEV_POSTGRES_PASSWORD`, `DEV_SESSION_SECRET`; optional `DEV_ADMIN_TOKEN` and `DEV_INTERNAL_TOKEN` (the internal API, the same value as the developer service's) | `PROD_POSTGRES_PASSWORD`, `PROD_SESSION_SECRET`; optional `PROD_ADMIN_TOKEN` and `PROD_INTERNAL_TOKEN` |
+| Repo secrets | `DEV_LLM_API_KEY`, `DEV_POSTGRES_PASSWORD`, `DEV_SESSION_SECRET`; optional `DEV_ADMIN_TOKEN` and `DEV_INTERNAL_TOKEN` (the internal API, the same value as the developer service's) | `PROD_LLM_API_KEY`, `PROD_POSTGRES_PASSWORD`, `PROD_SESSION_SECRET`; optional `PROD_ADMIN_TOKEN` and `PROD_INTERNAL_TOKEN` |
 
-The `LLM_API_KEY` repo secret is shared. The Kamal secrets files map these onto the app's `UNFRET_*` settings
+Both use the Inference Cooperative's OpenAI-compatible gateway (GreenPT-hosted models), each with its own key
+secret; the older `LLM_API_KEY` (Scaleway) is read only by releases from before the switch. The Kamal secrets files map these onto the app's `UNFRET_*` settings
 (`.kamal/secrets-common`, `.kamal/secrets.dev`, `.kamal/secrets.production`).
 
 **The scorer** never goes into the image, which is built from this public repository. Both deploys run

@@ -152,7 +152,7 @@ def test_the_judge_is_told_each_findings_strength() -> None:
     assert "- new_domain | 4 | weak | Brand-new web shop" in message
     assert "- invalid_vat | 4 | strong | Invalid VAT number" in message
     assert "weak findings alone never establish a level" in level_judge.SYSTEM
-    assert level_judge.PROMPT_VERSION == "level-judge-v4"
+    assert level_judge.PROMPT_VERSION == "level-judge-v5"
 
 
 def test_a_level_only_weak_findings_back_is_no_answer_not_no_concern() -> None:

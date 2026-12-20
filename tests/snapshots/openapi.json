@@ -2546,7 +2546,8 @@
        {
         "enum": [
          "unsure",
-         "disagrees"
+         "disagrees",
+         "always"
         ],
         "type": "string"
        },
@@ -2554,7 +2555,7 @@
         "type": "null"
        }
       ],
-      "description": "Why the level judge ran: unsure (the classifier's confidence was low, or there is no classifier) or disagrees (a finding points at a level well above the classifier's). Null: the judge didn't run.",
+      "description": "Why the level judge ran: unsure (the classifier's confidence was low, or there is no classifier) or disagrees (a finding points at a level well above the classifier's), or always (it runs on every complete deep check, UNFRET_LEVEL_JUDGE_MODE=always). Null: the judge didn't run.",
       "title": "Judged"
      },
      "key": {

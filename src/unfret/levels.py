@@ -117,6 +117,9 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
         "far_below_market:s seller_lookalike:s linked_new_shops:s missing_trust_info:w no_imprint:w hidden_ai_text:s "
         "safety_gate_alert:s brand_photo_reused:s mailbox_address:w store_without_address:w shared_address:w "
         "origin_contradicted:s "
+        # Clone shops: a template known fake shops share, an address that imitates a brand the page sells, another
+        # shop's photos loaded from its Shopify store (on the corpus each fired on under 0.1% of trust-list shops).
+        "shared_template:s domain_lookalike:s hotlinked_photos:s "
         # peer-to-peer ads. Strong: a photo, text or phone number seen in other ads, a seller who says they're
         # abroad, a price far below the usual, a burst of ads on a new account, wording that moves the deal off the
         # platform. Weak: a new account, no or low ratings, slow replies, shipping only, asking to chat by phone, a
@@ -182,7 +185,10 @@ FINDING_LEVELS: dict[str, FindingLevel] = {
         "marketplace_reference:w brand_reference:w disclosed_reference:w permanent_sale:s review_velocity:s "
         "review_shape:w duplicate_reviews:s off_topic_reviews:w review_import_app:s "
         "copied_reviews_elsewhere:s variants_grouped:w emergency_pressure:w copied_testimonials:s placeholder_names:s "
-        "testimonial_dates:w all_five_testimonials:w",
+        "testimonial_dates:w all_five_testimonials:w "
+        # A shop page's items: reductions of 80% or more on several (strong); the same cut on nearly all, and prices
+        # that end in odd cents as if computed (weak: across-the-board sales and converted prices are honest too).
+        "inflated_reference:s uniform_discount:w computed_prices:w",
     ),
     # 1: an "only N left" that never changes, or keeps going back up, across days (Unfret's records of the page)
     **_table(1, "scarcity_resets:s scarcity_static:s"),

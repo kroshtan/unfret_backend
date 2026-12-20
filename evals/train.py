@@ -103,6 +103,10 @@ OFFLINE_FEATURES = ("reverse_image.other_brands", "reverse_image.brand_photo_reu
 # how that source was collected (one scam list is almost all Shopify), so the fit learned "Shopify means scam" and the
 # source-leakage test found it first. Any shop can run on any platform; the scorer leaves them out.
 PLATFORM_FEATURES = ("listing.is_shopify",)
+# Features read from an index built from this corpus's own train pages (the shop-template index, evals.shop_templates):
+# on those pages they fire because the page is in the index, so the fit would learn the index, not the shops. Out
+# until they are measured leaving each page's own domain out.
+INDEX_FEATURES = ("clone_shop.shared_template", "clone_shop.template_shops")
 # The most pages' worth of weight one origin dataset gets in the fit (:func:`source_weights`), so one large list
 # doesn't teach its own way of collecting pages. 300 measured best on TEST outside the largest list (2026-12-01).
 SOURCE_CAP = 300
@@ -160,6 +164,11 @@ FEATURE_SIGNS: dict[str, int] = {
             "installments.costs_more",
             "installments.markup_pct",
             "installments.interest_stated",
+            "clone_shop.domain_lookalike",
+            "clone_shop.hotlinked_photos",
+            "price_grid.uniform_discount",
+            "price_grid.inflated_reference",
+            "price_grid.computed_prices",
             "claims.origin_contradicted",
             "claims.store_without_address",
             "safety_gate.barcode_match",
@@ -209,7 +218,8 @@ def feature_names() -> list[str]:
     The model's feature columns: every feature the skills declare, minus skills that can't run offline.
 
     The photo check's brand comparison (:data:`OFFLINE_FEATURES`) is in, last: a replay measures it. The shop
-    software (:data:`PLATFORM_FEATURES`) is out.
+    software (:data:`PLATFORM_FEATURES`) and the features read from an index of the corpus itself
+    (:data:`INDEX_FEATURES`) are out.
 
     :return: Prefixed feature names, in registry order.
     """
@@ -218,7 +228,7 @@ def feature_names() -> list[str]:
         for s in SKILLS
         if s.name not in EXCLUDED_SKILLS
         for f in s.features
-        if f"{s.name}.{f}" not in PLATFORM_FEATURES
+        if f"{s.name}.{f}" not in PLATFORM_FEATURES and f"{s.name}.{f}" not in INDEX_FEATURES
     ]
     return names + [n for n in OFFLINE_FEATURES if n not in names]
 

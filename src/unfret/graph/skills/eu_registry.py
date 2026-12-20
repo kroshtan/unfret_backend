@@ -33,11 +33,13 @@ import httpx
 from unfret import shop_pages
 from unfret.config import settings
 from unfret.fact_cache import cached_fact
+from unfret.facts.schema import PageFacts
 from unfret.facts.vat_ids import check_digits_ok, is_iban_at
+from unfret.graph import platforms
 from unfret.graph.skills import NOT_APPLICABLE, SERVICE_SITES, STOREFRONTS, Observation, Skill, SkillOutput
 from unfret.graph.skills.us_identity import find_identity, names_any_company
 from unfret.graph.state import AnalysisState
-from unfret.market import shop_market
+from unfret.market import service_market, shop_market
 from unfret.net import hostname
 from unfret.price_store import registrable_domain
 
@@ -49,6 +51,28 @@ _IMPRINT_RE = re.compile(
     r"impressum|imprint|kvk|kamer van koophandel|handelsregister|registre du commerce|company number|registered in",
     re.IGNORECASE,
 )
+# A return promise in the page text: "30 days money-back guarantee", "geld-terug-garantie", "30 Tage Rückgaberecht",
+# "free returns". It is a return policy, wherever on the page it stands.
+_RETURNS_TEXT_RE = re.compile(
+    r"money[- ]?back|geld[- ]terug|geld[- ]zurück|satisfait ou rembours|soddisfatti o rimborsati"
+    r"|\b\d{1,3}[- ]?(?:days?|dagen|tage|jours|días|giorni)[- ]"
+    r"(?:returns?|retour\w*|rückgabe\w*|bedenktijd|widerruf\w*|devoluci\w*|reso)\b"
+    r"|(?:free|gratis|kostenlose?) (?:returns?|retour(?:neren)?|rücksendung)",
+    re.IGNORECASE,
+)
+# A company with its legal form ("Example Trading B.V.", "Muster GmbH", "Acme Ltd"): with a street address and a
+# phone number or such a name on the page, the trader is identified, whatever the page calls that block.
+_COMPANY_RE = re.compile(
+    r"\b[A-Z][A-Za-z0-9&'.-]*(?:\s+[A-Z][A-Za-z0-9&'.-]*){0,4},?\s+(?:B\.V\.|BV|N\.V\.|GmbH|UG|S\.A\.S?\.?|SAS|SARL"
+    r"|S\.L\.U?\.?|S\.r\.l\.|S\.p\.A\.|Sp\. z o\.o\.|s\.r\.o\.|ApS|Oy|Ltd\.?|Limited|LLC|Inc\.?)(?![A-Za-z])"
+)
+# What labels a VAT number: "VAT", "BTW", "USt-IdNr.", "TVA", "IVA", "DIČ", "NIP", "Tax ID", … Within reach before it.
+_VAT_LABEL_RE = re.compile(
+    r"\b(?:vat|btw|ust|mwst|umsatzsteuer|uid|tva|iva|p\.?\s?iva|nif|cif|dič|dic|nip|moms|alv|afm|ΑΦΜ|tax|steuer|ust-?id)"
+    r"|identifica|identifiant|identificatie|ident\.?-?nr",
+    re.IGNORECASE,
+)
+_VAT_LABEL_REACH = 40
 _NAME_NOISE_RE = re.compile(r"\b(?:b\.?v\.?|gmbh|ltd|limited|s\.?a\.?r?\.?l?|s\.?l\.?|srl|spa|ug|ag|bv|nv|inc|co)\b")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 _VIES_TIMEOUT_S = 10.0
@@ -186,6 +210,38 @@ def in_iban(vat_id: str, text: str) -> bool:
     return bool(starts) and all(is_iban_at(text, start) for start in starts)
 
 
+def labelled_vat(vat_id: str, text: str) -> bool:
+    """
+    Whether the page labels this number as a VAT number ("BTW-nummer: NL…", "USt-IdNr.: DE…").
+
+    :param vat_id: An extracted VAT ID (no spaces).
+    :param text: The page text.
+    :return: ``True`` when a VAT label stands shortly before one of its occurrences.
+    """
+    return any(
+        _VAT_LABEL_RE.search(text[max(0, m.start() - _VAT_LABEL_REACH) : m.start()])
+        for m in re.finditer(_written(vat_id), text)
+    )
+
+
+def _shown(vat_id: str, text: str) -> bool:
+    return re.search(_written(vat_id), text) is not None
+
+
+def not_a_vat_number(vat_id: str, text: str) -> bool:
+    """
+    Whether a "VAT number" is another code that only looks like one.
+
+    It fails its check digit and nothing labels it as a VAT number where the page shows it (an article number or
+    bulk-import code such as "CZ20260312").
+
+    :param vat_id: An extracted VAT ID (no spaces).
+    :param text: The page text.
+    :return: ``True`` for such a code.
+    """
+    return check_digits_ok(vat_id) is False and _shown(vat_id, text) and not labelled_vat(vat_id, text)
+
+
 def fake_vat(vat_ids: list[str], text: str) -> bool:
     """
     Whether the page's VAT numbers are all impossible ones.
@@ -195,6 +251,84 @@ def fake_vat(vat_ids: list[str], text: str) -> bool:
     :return: ``True`` when there is at least one, and every one is shown whole and fails its check digit.
     """
     return bool(vat_ids) and all(shown_whole(v, text) and check_digits_ok(v) is False for v in vat_ids)
+
+
+def identifies_trader(facts: PageFacts, text: str) -> bool:
+    """
+    Whether the page names the trader without the word "imprint".
+
+    A street address with a phone number or a company name with its legal form counts (a footer's "Example Trading
+    B.V., Main Street 1, 1234 AB Town, +31 …").
+
+    :param facts: The page facts (its addresses and phone numbers).
+    :param text: The page text.
+    :return: ``True`` when it does.
+    """
+    return bool(facts.addresses) and bool(facts.phones or _COMPANY_RE.search(text))
+
+
+def _declares_returns(data: object) -> bool:
+    # Structured data's return policy (schema.org hasMerchantReturnPolicy), unless it says returns aren't allowed.
+    if isinstance(data, list):
+        return any(_declares_returns(item) for item in data)
+    if not isinstance(data, dict):
+        return False
+    if (policy := data.get("hasMerchantReturnPolicy")) is not None:
+        policies = policy if isinstance(policy, list) else [policy]
+        if any("NotPermitted" not in str(p) for p in policies):
+            return True
+    return any(_declares_returns(v) for v in data.values() if isinstance(v, dict | list))
+
+
+def offers_returns(facts: PageFacts, legal: str, text: str) -> bool:
+    """
+    Whether the page states a return or withdrawal right.
+
+    In its legal wording, its terms or returns page (the withdrawal instructions are part of an EU shop's terms), its
+    structured data's return policy, or a return promise in its text.
+
+    :param facts: The page facts (its policy links).
+    :param legal: The page's legal mentions.
+    :param text: The page text.
+    :return: ``True`` when it does.
+    """
+    return bool(
+        _WITHDRAWAL_RE.search(legal)
+        or {"refund", "terms"} & set(facts.policy_links)
+        or _declares_returns(facts.json_ld)
+        or _RETURNS_TEXT_RE.search(text)
+    )
+
+
+def sells_services(state: AnalysisState) -> bool:
+    """
+    Whether the page is a service company's, with no online checkout.
+
+    A contractor taking calls and quotes: the withdrawal right for distance sales doesn't apply to it.
+
+    :param state: Current graph state; uses ``page_type``, ``facts`` and ``cleaned_content``.
+    :return: ``True`` for a service site.
+    """
+    if state.get("page_type") == "service_site":
+        return True
+    return platforms.strong_service_evidence(state["facts"], state.get("cleaned_content", ""))
+
+
+def us_by_contact(facts: PageFacts, url: str) -> bool:
+    """
+    Whether a shop the market rules keep in the EU (no currency on the page) is a US business by how it is reached.
+
+    A local US contractor's home page shows no prices. It takes a US licence number, or US phone numbers
+    (:func:`unfret.market.service_market`) with a second number or an address: one lone +1 number is no evidence.
+
+    :param facts: The page facts.
+    :param url: The page URL.
+    :return: ``True`` for such a US business.
+    """
+    if facts.vat_ids or facts.currency.upper() not in {"", "USD"} or service_market(facts, url) != "us":
+        return False
+    us_phones = {p.number for p in facts.phones if p.country == "US"}
+    return bool(facts.licences) or len(us_phones) >= 2 or bool(us_phones and facts.addresses)
 
 
 def _legal_observations(withdrawal: bool, imprint: bool, *, checked: bool) -> list[Observation]:
@@ -255,27 +389,37 @@ class EuRegistrySkill(Skill):
         """
         facts = state["facts"]
         legal = " ".join(facts.legal_mentions)
-        withdrawal = bool(_WITHDRAWAL_RE.search(legal)) or "refund" in facts.policy_links
-        imprint = bool(_IMPRINT_RE.search(legal)) or "imprint" in facts.policy_links
-        eu = shop_market(facts, state.get("url", ""), state.get("cleaned_content", "")) == "eu"
+        content = state.get("cleaned_content", "")
+        withdrawal = offers_returns(facts, legal, content)
+        imprint = (
+            bool(_IMPRINT_RE.search(legal)) or "imprint" in facts.policy_links or identifies_trader(facts, content)
+        )
+        url = state.get("url", "")
+        eu = shop_market(facts, url, content) == "eu" and not us_by_contact(facts, url)
         legal_pages = await self._legal_pages(state) if eu and not imprint else None
         imprint = imprint or bool(legal_pages and legal_pages["imprint"])
         if not imprint and not eu:
             # Outside the EU there is no imprint by law; its equivalent is a named company or a US business address.
             # A copyright line names a company but is no imprint, so this reads neither ``copyright_lines`` nor
             # us_identity's choice of the shop's company (the scorer was trained on this reading).
-            text = " ".join([state.get("cleaned_content", ""), legal])
+            text = " ".join([content, legal])
             imprint = names_any_company(text) or bool(find_identity(text).street_addresses)
+        # A contractor's site sells no goods at a distance: the 14-day withdrawal right isn't asked of it.
+        withdrawal_applies = eu and not sells_services(state)
         features: dict[str, float | bool]
         text = " ".join([state.get("cleaned_content", ""), legal])
-        vat_ids = [v for v in facts.vat_ids if not in_iban(v, text)]
+        codes = {v for v in facts.vat_ids if not_a_vat_number(v, text)}
+        vat_ids = [v for v in facts.vat_ids if not in_iban(v, text) and v not in codes]
         fake = eu and fake_vat(vat_ids, text)
         if eu:
             features = {
-                "vat_present": bool(facts.vat_ids) and not fake,
-                "withdrawal_right": withdrawal,
+                "vat_present": bool(set(facts.vat_ids) - codes) and not fake,
                 "imprint": imprint,
             }
+            if withdrawal or withdrawal_applies:
+                features["withdrawal_right"] = withdrawal
+            else:
+                features[f"withdrawal_right.{NOT_APPLICABLE}"] = True
             if legal_pages is not None:
                 features["legal_pages_checked"] = True
         else:
@@ -283,7 +427,11 @@ class EuRegistrySkill(Skill):
             features = {f"{name}.{NOT_APPLICABLE}": True for name in ("vat_present", "vat_valid", "vat_name_match")}
             features["imprint" if imprint else f"imprint.{NOT_APPLICABLE}"] = True
             features["withdrawal_right" if withdrawal else f"withdrawal_right.{NOT_APPLICABLE}"] = True
-        observations = _legal_observations(withdrawal, imprint, checked=legal_pages is not None) if eu else []
+        observations = (
+            _legal_observations(withdrawal or not withdrawal_applies, imprint, checked=legal_pages is not None)
+            if eu
+            else []
+        )
 
         if fake:
             features["vat_valid"] = False

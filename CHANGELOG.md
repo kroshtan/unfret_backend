@@ -15,6 +15,14 @@
 * `evals.train.load_features` also reads replay dumps (failed pages skipped). Evaluation tooling only: no change to
   the service.
 
+### Add-on switches on the link checker
+
+* `/check` has three switches under "Add-ons" (Environment, Ethics, Data), off by default, with the consumer
+  protection scan labelled as always on. Which are on is kept in the browser only (`unfret-addons` in localStorage)
+  and sent with deep checks as `addons`; a quick check says they need a deep check. `/about#addons` says what each
+  add-on checks; the privacy statement names the new browser key, the link checker as a place to turn them on, and
+  the evidence link a green claim points to.
+
 ### Clone shops and fake discounts
 
 * **New check** `clone_shop` (storefronts), for the fake shops a blind review of gold pages found the checks missed:

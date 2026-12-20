@@ -38,16 +38,69 @@ from unfret.html_cleaner import strip_to_text
 
 _HIDDEN_STYLE_RE = business.HIDDEN_STYLE_RE
 _TIMER_ATTR_RE = re.compile(r"countdown|count-down|timer|hurry|urgency|limited-time|flash-?sale", re.IGNORECASE)
+# Only an element named a countdown or timer may be one while its text is still empty (a script fills it in).
+_TIMER_NAME_RE = re.compile(r"countdown|count-down|timer", re.IGNORECASE)
+# Timers that count down to a real deadline (delivery cut-off) or aren't countdowns at all (slider autoplay bars).
+_NOT_A_COUNTDOWN_RE = re.compile(
+    r"deliver|shipping|dispatch|cut_?-?off|versand|liefer|bezorg|verzend|livraison|env[ií]o|spedizion"
+    r"|bannertimer|slide|carousel|progress|autoplay",
+    re.IGNORECASE,
+)
+# What a countdown shows: a clock ("23:59:59", "00 H 00 M"), unit labels, or a reservation / "ends in" line.
+_TIMER_TEXT_RE = re.compile(
+    r"\d{1,2}\s*:\s*\d{2}|\b\d{1,3}\s*(?:d|h|m|s|t|hrs?|mins?|secs?|std|sek)\b"
+    r"|\b(?:days|hours|minutes|seconds|tage|stunden|minuten|sekunden|dagen|uren|seconden|jours|heures|hrs|mins|secs)\b"
+    r"|reserved|reserviert|gereserveerd|réservé|saved for|ends in|endet in|läuft ab|eindigt over|expires in",
+    re.IGNORECASE,
+)
 _TIMER_SCRIPT_RE = re.compile(
     r"countdown|setInterval\s*\(.{0,200}?(?:hours|minutes|seconds)|evergreen[\s_-]?(?:timer|countdown|clock)"
     r"|deadline\s*=",
     re.IGNORECASE | re.DOTALL,
 )
+# A script countdown runs only with timer code near it, or as a switched-on app config with its shopper-facing line
+# ("Your order is reserved for the next"). Theme translations ("countdown_days":"days") and app settings are neither.
+_TIMER_CODE_RE = re.compile(
+    r"setInterval|setTimeout|requestAnimationFrame|Date\.now\(|new Date\(|getTime\(|localStorage|sessionStorage",
+    re.IGNORECASE,
+)
+_TIMER_LINE_RE = re.compile(
+    r"reserved for|reserviert|gereserveerd|réservé|saved for the next|ends in|endet in|läuft ab|eindigt over"
+    r"|offer ends|sale ends",
+    re.IGNORECASE,
+)
+# A countdown switched off in its settings: showCountdown = false, "countdown_enabled":0, "countdown":{"is_active":0},
+# display_on: 0, … = null.
+_TIMER_OFF_RE = re.compile(
+    r"(?:show|display|enable|active|visible)\w*count_?down\w*[\"']?\s*[:=]\s*[\"']?(?:false|0|null|off|no)\b"
+    r"|count_?down\w*?(?:enabled?|active|display\w*|show\w*|visible|on)[\"']?\s*[:=]\s*[\"']?(?:false|0|null|off|no)\b"
+    r"|count_?down\w*[\"']?\s*[:=]\s*\{[^{}]{0,40}?(?:active|enabled?|show|display|visible|open)[\"']?\s*[:=]\s*"
+    r"[\"']?(?:false|0|null|off|no)\b"
+    r"|_display_on[\"']?\s*:\s*[\"']?0\b|count_?downs?\w*\s*=\s*null",
+    re.IGNORECASE,
+)
+# An unfilled clock: nothing but separators (" : : : ").
+_EMPTY_CLOCK_RE = re.compile(r"[\s:.\-|/]+")
+_SCRIPT_CODE_REACH = 1_500
+_SCRIPT_LINE_REACH = 200
+_SCRIPT_SWITCH_REACH = 600
+# Wording for an extra charge on top of the price. Shipping wording ("zzgl. Versand", "shipping calculated at
+# checkout", "inclusief verzendkosten") is the disclosure the law asks for, not a hidden fee: it is left out.
 _FEE_RE = re.compile(
-    r"(?:service fee|handling fee|processing fee|booking fee|convenience fee|admin(?:istration)? fee"
-    r"|shipping (?:is )?calculated at checkout|taxes and shipping calculated|plus shipping|excl\.? shipping"
-    r"|verzendkosten|servicekosten|administratiekosten|bearbeitungsgebühr|servicegebühr|zzgl\.? versand"
-    r"|frais de (?:service|dossier|traitement)|gastos de (?:gestión|envío)|spese di (?:gestione|spedizione))",
+    r"(?:service|handling|processing|booking|convenience|admin(?:istration)?) fee"
+    r"|servicekosten|administratiekosten|bearbeitungsgebühr|servicegebühr"
+    r"|frais de (?:service|dossier|traitement)|gastos de gestión|spese di gestione",
+    re.IGNORECASE,
+)
+# A fee the sentence rules out or only hedges about ("no service fee", "geen servicekosten", "exclusief eventuele
+# servicekosten", "service fee: free") is no charge.
+_FEE_DENIED_BEFORE_RE = re.compile(
+    r"\b(?:no|without|free of|zero|geen|zonder|keine?n?|ohne|pas de|sans|sin|senza|eventuele|etwaige[nr]?"
+    r"|eventuelle?n?|any|possible|applicable|ggf\.?)\b[^.]{0,30}$",
+    re.IGNORECASE,
+)
+_FEE_DENIED_AFTER_RE = re.compile(
+    r"^[^.]{0,20}?\b(?:free|gratis|kostenlos|gratuit|entfällt|vervalt|waived)\b|^\W{0,5}(?:[$€£]\s*)?0[.,]00\b",
     re.IGNORECASE,
 )
 # A low-stock claim with its count: "Only 3 left", "just 2 items remaining", "5 left in stock", "Nur noch 3 auf
@@ -320,14 +373,56 @@ def _timers(soup: BeautifulSoup, facts: PageFacts) -> None:
     timers = [
         f"<{tag.name} {_attr_summary(tag)}> {_text(tag)[:80]}".strip()
         for tag in elements
-        if tag.name not in {"script", "style"}
+        if tag.name not in {"script", "style"} and shows_countdown(_attr_summary(tag), _text(tag))
     ]
     for script in soup.find_all("script", src=False):
         body = script.string or ""
-        if m := _TIMER_SCRIPT_RE.search(body):
+        runs = (m for m in _TIMER_SCRIPT_RE.finditer(body) if script_countdown_runs(body, m.start(), m.group()))
+        if m := next(runs, None):
             timers.append(f"script: {_squash(body[max(0, m.start() - 60) : m.end() + 120])}")
-    timers.extend(f"script src: {src}" for src in facts.script_srcs if _TIMER_ATTR_RE.search(src))
+    # A countdown library loaded on the page (jquery.countdown.js) shows nothing by itself: not listed.
     facts.timers = _dedupe(timers)[:50]
+
+
+def shows_countdown(attrs: str, text: str) -> bool:
+    """
+    Whether an element named like a countdown or urgency widget shows a countdown.
+
+    It must show one (a clock, time units, a reservation or "ends in" line), or be named a countdown or timer and be
+    empty (a script fills it in). Delivery cut-off timers and slider autoplay timers are no countdowns.
+
+    :param attrs: The element's id and class (:func:`_attr_summary`).
+    :param text: Its text.
+    :return: ``True`` for a countdown.
+    """
+    if _NOT_A_COUNTDOWN_RE.search(attrs) or _NOT_A_COUNTDOWN_RE.search(text[:200]):
+        return False
+    if _TIMER_TEXT_RE.search(text):
+        return True
+    return not _EMPTY_CLOCK_RE.sub("", text) and _TIMER_NAME_RE.search(attrs) is not None
+
+
+def script_countdown_runs(body: str, at: int, word: str = "countdown") -> bool:
+    """
+    Whether the countdown a script mentions at ``at`` runs.
+
+    It must not be switched off or a delivery cut-off, and must have timer code (or, for an app's settings, the line
+    it shows the shopper) close by. An "evergreen" timer needs no more: the name says it restarts for every visitor.
+
+    :param body: The script.
+    :param at: Where the countdown word is.
+    :param word: The word found there.
+    :return: ``True`` when it runs.
+    """
+    near = body[max(0, at - _SCRIPT_LINE_REACH) : at + _SCRIPT_LINE_REACH]
+    # A settings object names its switch first ("countdown_setting":{"is_active":0, … "sale ends in" …}).
+    settings_block = body[max(0, at - _SCRIPT_SWITCH_REACH) : at + _SCRIPT_LINE_REACH]
+    if _TIMER_OFF_RE.search(settings_block) or _NOT_A_COUNTDOWN_RE.search(near):
+        return False
+    if word.lower().startswith("evergreen"):
+        return True
+    reach = body[max(0, at - _SCRIPT_CODE_REACH) : at + _SCRIPT_CODE_REACH]
+    return bool(_TIMER_CODE_RE.search(reach) or _TIMER_LINE_RE.search(near))
 
 
 def stock_left(text: str) -> int | None:
@@ -346,13 +441,32 @@ def stock_left(text: str) -> int | None:
 
 def _text_signals(soup: BeautifulSoup, facts: PageFacts) -> None:
     text = _squash(soup.get_text(" "))
-    facts.fee_mentions = _dedupe(_snippets(_FEE_RE, text, 80, 80))[:_MAX_SNIPPETS]
+    facts.fee_mentions = _dedupe(fee_mentions(text))[:_MAX_SNIPPETS]
     facts.stock_left = stock_left(text)
     facts.vat_ids = _dedupe(_vat_ids(text))[:10]
     facts.legal_mentions = _dedupe(_snippets(_LEGAL_RE, text, 60, 100))[:_MAX_SNIPPETS]
     # Not cut at the first full stop like the legal snippets: "Co. LLC" and "L.L.C." have them inside the name.
     lines = _dedupe(_squash(text[m.start() : m.end() + 100]) for m in _COPYRIGHT_RE.finditer(text))
     facts.copyright_lines = lines[:_MAX_COPYRIGHT]
+
+
+def fee_mentions(text: str) -> list[str]:
+    """
+    Sentences that name an extra charge on top of the price (a service, handling or booking fee).
+
+    Shipping wording is not one, nor a fee the sentence rules out or hedges ("no service fee", "exclusief eventuele
+    servicekosten", "service fee: free").
+
+    :param text: The page's visible text.
+    :return: The sentences, in order.
+    """
+    found = []
+    for m, snippet in zip(_FEE_RE.finditer(text), _snippets(_FEE_RE, text, 80, 80), strict=True):
+        head = text[max(0, m.start() - 60) : m.start()]
+        if _FEE_DENIED_BEFORE_RE.search(head) or _FEE_DENIED_AFTER_RE.search(text[m.end() : m.end() + 40]):
+            continue
+        found.append(snippet)
+    return found
 
 
 def _snippets(pattern: re.Pattern[str], text: str, before: int, after: int) -> Iterable[str]:

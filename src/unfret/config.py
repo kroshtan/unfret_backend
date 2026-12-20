@@ -147,6 +147,11 @@ class Settings(BaseSettings):
     # stripped. Off until measured: it changes the prompt (every recorded eval response for those pages misses) and
     # the meaning of content.missing_trust_info, which the shipped scorer was trained on without it.
     content_policy_links: bool = False
+    # The content read's prompt (unfret.graph.skills.content.PROMPTS): v2 lists only claims that can't be true as
+    # implausible (not product features, spec ranges, warranty terms or sales talk) and only text written to an AI
+    # assessing the page as addressing one (not a shop's own AI assistant). Production keeps v1 until the scorer is
+    # retrained on v2's reads (config/deploy.production.yml).
+    content_prompt: Literal["content-v1", "content-v2"] = "content-v2"
 
     # Outbound lookups about the shop (RDAP, certificate transparency, EU VIES). Off in offline evaluation, where
     # today's registry data says nothing about a page captured years ago.

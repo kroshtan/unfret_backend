@@ -25,6 +25,45 @@
   stay as the scorer's raw model scores for developers, documented as a hint the level weighs, not the verdict.
   `verdict.band` stays, deprecated.
 
+### Findings that fired on ordinary pages
+
+From a blind review of the gold pages, each misfire turned into a general rule (tests:
+`tests/unit/test_finding_misfires.py`). Measured offline on the 80 calibration pages and 500 train pages (pages
+with the finding, before → after).
+
+* **`fee`** only for an extra charge (a service, handling, booking or admin fee), not shipping wording ("zzgl.
+  Versand", "shipping calculated at checkout", "inclusief / exclusief verzendkosten"), and not a fee the sentence
+  rules out or hedges ("geen servicekosten", "exclusief eventuele servicekosten", "service fee: free").
+  Calibration 15 → 0, train 13 → 0.
+* **`timer`** only for a countdown that shows: an element that displays a clock, time units or a "reserved for" /
+  "ends in" line (or is named a countdown and still empty), or a script with timer code or an app's switched-on
+  reservation line. Not switched-off settings (`showCountdown = false`, `display_on: 0`, `{"is_active":0}`, `= null`),
+  theme translations and app design settings, delivery cut-off timers, slider autoplay bars, a countdown library
+  the page merely loads, or a product that is named "countdown". Evergreen timers count as before.
+  Calibration 15 → 7, train 61 → 20 (of the reviewed ones: 7 of 7 wrong gone, 7 of 8 right kept).
+* **`addresses_ai`** (content read) needs an instruction-like phrase aimed at an AI on the page, shown or hidden
+  (`injection.instructions`): a shop's own AI assistant, an AI review summary, random base64 or the Italian "ai"
+  is none.
+* **`implausible_claim`**: the content read's prompt `content-v2` lists only claims that can't be true for the
+  product or price, not named features, specifications in a normal or standard range ("USB 2.0, 480 Mbps", "9H"),
+  origin, dates, warranty terms, praise or prices; quotes count only when the read scores the claims 0.5 or more.
+  `content-v1` stays runnable (`UNFRET_CONTENT_PROMPT`); production keeps v1 until the scorer is retrained on v2's
+  reads (`config/deploy.production.yml`), since the prompt changes `content.implausible_claims` and
+  `content.addresses_ai`.
+* **`imprint` / `withdrawal_right`** (EU legal information): a page naming its trader with a street address and a
+  phone number or a company with its legal form counts as the imprint; a terms (AGB) link, a structured-data return
+  policy or a return promise in the text ("30 dagen geld-terug-garantie", "30 Tage Rückgaberecht") counts as the
+  return right; a service company's site (no online checkout) owes no withdrawal right; and a page without prices
+  that a US licence, two US phone numbers or a US phone and address place in the US is no longer held to EU rules.
+  Calibration imprint 40 → 30 (of the reviewed: 9 of 10 wrong gone, 10 of 10 right kept), withdrawal 22 → 9 (12 of
+  12 wrong gone, the 1 right kept); train imprint 325 → 307, withdrawal 211 → 161.
+* **`vat_fake`**: a number that fails its VAT check digit and that nothing labels as a VAT number (an article or
+  bulk-import code such as "CZ20260312") is not read as a VAT number at all (no finding, no VIES lookup,
+  `vat_present` 0); a labelled impossible number is still fake.
+* These change `dark_patterns.fee_mentions`, `dark_patterns.timer`, `eu_registry.imprint`,
+  `eu_registry.withdrawal_right` and `eu_registry.vat_present` on the pages above: the scorer should be retrained on
+  the new values.
+
 ### Production on the Inference Cooperative; the level judge on every deep check
 
 * Production (`config/deploy.production.yml`) uses dev's provider settings: the Inference Cooperative's gateway with

@@ -294,6 +294,17 @@ def _close(name: str, key: str) -> bool:
     return _edits(a, b) == 1 and (len(a) != len(b) or sorted(a) == sorted(b))
 
 
+def looks_like(name: str, key: str) -> bool:
+    """
+    Whether two different folded names are one slip apart (:func:`_close`): "brontavo" and "brontivo".
+
+    :param name: One name, folded to lower-case letters.
+    :param key: The other.
+    :return: ``True`` when they differ but are close.
+    """
+    return bool(name) and bool(key) and name != key and _close(name, key)
+
+
 def lookalike(brand: str | None, seller: str | None) -> str | None:
     """
     The seller's name when it looks like the brand's without being it: "Nikee", "Nlke", "N1ke", "Nike-e".

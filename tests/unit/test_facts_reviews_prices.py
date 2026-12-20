@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from unfret.facts import parse_page
+from unfret.facts import PageFacts, parse_page
 from unfret.graph.skills.pricing import PricingSkill
 
 PAGES = Path(__file__).resolve().parent.parent / "fixtures" / "pages"
@@ -117,3 +117,15 @@ async def test_bolcom_own_reference_labels_say_nothing_by_themselves() -> None:
     out = await PricingSkill(history=False).run({"facts": facts, "cleaned_content": text, "url": ""})  # type: ignore[typeddict-item]
 
     assert "pricing.reference_anchor" not in out["features"]
+
+
+async def test_a_retail_price_label_is_a_reference_anchor() -> None:
+    facts = PageFacts(platform="generic", price=1.75, list_price=29.99, brand="Plumtide")
+    text = "Glow stick 1.75 RETAIL PRICE $29.99"
+
+    out = await PricingSkill(history=False).run(
+        {"facts": facts, "cleaned_content": text, "url": "https://fernhollow.example/p", "page_type": "storefront"}  # type: ignore[typeddict-item]
+    )
+
+    assert out["features"]["pricing.reference_anchor"] == 1.0
+    assert ("reference_anchor", '"RETAIL PRICE"') in [(f.type, f.evidence) for f in out["findings"]]

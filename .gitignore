@@ -32,3 +32,6 @@ htmlcov/
 # Image model and seed (downloaded, pinned by hash)
 models/
 .audit-cache/
+
+# The shop-template index is built from the private corpus (evals.shop_templates): never in the repository.
+shop_templates.json.gz

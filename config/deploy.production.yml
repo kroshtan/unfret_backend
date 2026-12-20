@@ -25,6 +25,7 @@ env:
     # The scorer: a retrained one from the private model store when the deploy workflow installed one into the
     # mounted directory below (scripts/private-model.sh), else empty: the open baseline in the image.
     UNFRET_MODEL_PATH: "<%= ENV.fetch('UNFRET_MODEL_PATH', '') %>"
+    UNFRET_SHOP_TEMPLATES_PATH: "<%= ENV.fetch('UNFRET_SHOP_TEMPLATES_PATH', '') %>"
     UNFRET_MODEL_QUICK_PATH: "<%= ENV.fetch('UNFRET_MODEL_QUICK_PATH', '') %>"
     # The level judge (unfret.level_judge) sets a deep check's risk level only when the classifier is unsure or the
     # findings point two or more levels above it; the classifier decides the clear cases. Its spend draws from the

@@ -45,6 +45,30 @@
       "title": "Costs revealed later",
       "detail": "Some costs (such as shipping or fees) only appear at checkout."
     },
+    "shared_template": {
+      "title": "Built like known fake shops",
+      "detail": "This shop is built on the same template as {count} shops known to be fake ({what}): fake-shop operators run many shops from one template."
+    },
+    "domain_lookalike": {
+      "title": "Address imitates a brand",
+      "detail": "The shop's address {domain} looks like {brand}, a name the page uses again and again, but is spelled differently: fake shops take a brand's name with a slip in it."
+    },
+    "hotlinked_photos": {
+      "title": "Photos taken from another shop",
+      "detail": "{count} of the product photos are loaded straight from another shop's store: the catalogue looks copied from another shop."
+    },
+    "uniform_discount": {
+      "title": "Same discount on everything",
+      "detail": "{count} of the {items} reduced items are all reduced by exactly {pct}: a cut set across the board, often against made-up 'was' prices."
+    },
+    "inflated_reference": {
+      "title": "'Was' prices far too high",
+      "detail": "{count} items are reduced by 80% or more, such as {price} instead of {was}: 'was' prices this high are rarely what anyone paid."
+    },
+    "computed_prices": {
+      "title": "Prices that look computed",
+      "detail": "On most items both the price and the 'was' price end in odd cents, such as {price} instead of {was}: prices worked out by a formula, not set by a shop."
+    },
     "installment_markup": {
       "title": "Installments cost more",
       "detail": "Paying in installments costs {pct} more: {offer} add up to {total} for a {price} item."
@@ -774,6 +798,14 @@
     "payment_methods.irreversible_only": "Only payments you can't get back",
     "payment_methods.irreversible": "Bank transfer or crypto mentioned",
     "payment_methods.protected": "Payment with buyer protection",
+    "clone_shop.shared_template": "Same template as known fake shops",
+    "clone_shop.template_shops": "How many fake shops share the template",
+    "clone_shop.domain_lookalike": "Address imitates a brand",
+    "clone_shop.hotlinked_photos": "Photos loaded from another shop",
+    "price_grid.reduced_items": "Reduced items on the page",
+    "price_grid.uniform_discount": "Same discount on every item",
+    "price_grid.inflated_reference": "'Was' prices five times the price",
+    "price_grid.computed_prices": "Prices that look computed",
     "installments.costs_more": "Installments cost more than the price",
     "installments.markup_pct": "How much more installments cost",
     "installments.interest_stated": "Interest on installments",

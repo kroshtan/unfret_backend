@@ -172,6 +172,7 @@ def _params() -> dict[str, str]:
         "result": "individual bacteria",
         "kind": "microscope",
         "specs": " (sold as “200x”)",
+        "domain": "examplle.shop",
     }
 
 
@@ -505,3 +506,74 @@ def test_shipping_worked_out_at_checkout_is_not_a_late_fee() -> None:
     assert "late_fees" not in {r.type for r in build(40, features, findings=shipping).reasons}
     fee = [Finding(skill="dark_patterns", type="fee", evidence="A handling fee of $4.99 applies to all orders")]
     assert "late_fees" in {r.type for r in build(40, features, findings=fee).reasons}
+
+
+def test_clone_shop_reasons() -> None:
+    findings = [
+        Finding(
+            skill="clone_shop",
+            type="shared_template",
+            evidence="The page is built on the same template as 974 known fake shops (the same logo path).",
+        ),
+        Finding(
+            skill="clone_shop",
+            type="domain_lookalike",
+            evidence='The address "brontivo.com" looks like "Brontavo", a name the page uses again and again, but '
+            "isn't it.",
+        ),
+        Finding(
+            skill="clone_shop",
+            type="hotlinked_photos",
+            evidence="17 of the page's photos are loaded from another shop on Shopify, while this shop doesn't run "
+            "on Shopify itself.",
+        ),
+    ]
+    features = {
+        "clone_shop.shared_template": 1.0,
+        "clone_shop.domain_lookalike": 1.0,
+        "clone_shop.hotlinked_photos": 1.0,
+    }
+    fired = shopper.fired_reasons(features=features, findings=findings, facts=PageFacts(), page_type="storefront")
+    assert fired[:2] == ["shared_template", "domain_lookalike"] and "hotlinked_photos" in fired
+    verdict = build(20, features, findings=findings, facts=PageFacts())
+    template = next(r for r in verdict.reasons if r.type == "shared_template")
+    assert template.detail.startswith("This shop is built on the same template as 974 shops known to be fake")
+    assert template.level == 4
+    # On a marketplace listing the shop's own template and address say nothing.
+    assert not shopper.fired_reasons(
+        features=features, findings=findings, facts=PageFacts(), page_type="aggregate_listing"
+    )
+
+
+def test_price_grid_reasons() -> None:
+    findings = [
+        Finding(
+            skill="price_grid",
+            type="inflated_reference",
+            evidence="4 items are reduced by 80% or more, such as 28.00 instead of 140.00 (80% off): 'was' prices "
+            "nobody paid.",
+        ),
+        Finding(
+            skill="price_grid",
+            type="uniform_discount",
+            evidence="9 of the 10 reduced items on the page are reduced by exactly 80%.",
+        ),
+        Finding(
+            skill="price_grid",
+            type="computed_prices",
+            evidence="On 5 of the 6 reduced items both prices end in odd cents, such as 185.55 instead of 234.31: "
+            "prices worked out by a formula, not set by a shop.",
+        ),
+    ]
+    features = {
+        "price_grid.inflated_reference": 1.0,
+        "price_grid.uniform_discount": 1.0,
+        "price_grid.computed_prices": 1.0,
+    }
+    fired = shopper.fired_reasons(
+        features=features, findings=findings, facts=PageFacts(currency="EUR"), page_type="storefront"
+    )
+    assert set(fired) == {"inflated_reference", "uniform_discount", "computed_prices"}
+    verdict = build(30, features, findings=findings, facts=PageFacts(currency="EUR"))
+    details = {r.type: r.detail for r in verdict.reasons}
+    assert "such as €28.00 instead of €140.00" in details["inflated_reference"]

@@ -2135,6 +2135,17 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - Skill `photo_claims`: new features `photo_claims.result_photos` and `.result_mismatch` (not in the scorer); it now
   also counts in "What we checked" when the product is such a kind and a photo could be read.
 
+## Changes (clone shops and fake discounts; backwards-compatible)
+
+- New skills `clone_shop` and `price_grid` on storefronts, with features the shipped scorer doesn't use yet
+  (`clone_shop.shared_template`, `.template_shops`, `.domain_lookalike`, `.hotlinked_photos`;
+  `price_grid.reduced_items`, `.uniform_discount`, `.inflated_reference`, `.computed_prices`), and six new finding and
+  shopper reason types: `shared_template`, `domain_lookalike`, `hotlinked_photos` (level 4, strong; source
+  `shop_records`, `page` and `page_code`), `inflated_reference` (level 1, strong), `uniform_discount` and
+  `computed_prices` (level 1, weak; source `page`). Clients that map reason keys should fall back to the
+  `title`/`detail` text they already get. `shared_template` is told only where the server has the private
+  shop-template index (`UNFRET_SHOP_TEMPLATES_PATH`).
+
 ## Changes (optional add-ons: Environment, Ethics, Data; backwards-compatible)
 
 - New optional request field `addons` on `POST /v1/analyze` and `/v1/analyze/stream` (and the internal `/v1/check`):

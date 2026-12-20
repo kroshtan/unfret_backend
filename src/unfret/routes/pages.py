@@ -207,7 +207,7 @@ def dutch() -> HTMLResponse:
 
     :return: The page.
     """
-    page = template("nl.html", footer="footer-nl.html").replace("{{hreflang}}", hreflang_links())
+    page = with_store_links(template("nl.html", footer="footer-nl.html")).replace("{{hreflang}}", hreflang_links())
     page = page.replace('<header class="site-header">', '<header class="site-header" lang="en">', 1)
     return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
 

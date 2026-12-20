@@ -27,6 +27,19 @@
 * US spelling (license, centers, colors, recognize); the API reference's description says "consumer protection
   checks: a risk level 0-4 with sourced findings" (was "Scam, dropshipping and dark-pattern signals").
 
+### The landing puts the extension and the app first
+
+* Home and `/nl`: the hero's first line breaks after the comma ("The consumer protection tool, / free for every
+  shopper"), in a size that scales with the page (CSS `clamp()` with `vw`), so each line fills the text column on a
+  computer and stays inside a 320px phone.
+* The main way in is the browser extension and the Android app: the store button for the visitor's browser (Chrome
+  Web Store, also for Edge, Brave and Opera; Firefox Add-ons in Firefox) and the app on Google Play beside it; on
+  Android, Google Play with the APK from `/android` as the second button. Firefox, the other browsers (`/extension`)
+  and the APK are one line below. Checking a link on the site comes last, as the fallback ("No extension? Paste a
+  link"), with a plain Check button; on an iPhone, with no app or add-on, it is the only way and its button the main
+  one. No narrow-window rule puts the link checker first any more. `/nl` gets the same order, in Dutch, with the
+  store links filled in.
+
 ### Payment never lowers a quick check's level
 
 * The rule-based level (quick checks, and the level judge's fallback) follows the owner's rule of 2026-12-19, as the

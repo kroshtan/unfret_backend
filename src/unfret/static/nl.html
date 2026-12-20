@@ -20,23 +20,35 @@
     <section class="hero hero-start">
       <div class="wrap">
         <div>
-          <p class="eyebrow">Consumentenbescherming, gratis voor iedereen</p>
+          <p class="eyebrow split">Consumentenbescherming,<br> gratis voor iedereen</p>
           <h1>Weet wat je koopt <span class="soft">voordat je betaalt.</span></h1>
-          <p class="lead">Een koopje op Marktplaats, of een webshop die je nog niet kent? Plak de link hieronder. Unfret
-            kijkt of je bestelling wel aankomt, of het product doet wat de pagina belooft, of je niet te veel betaalt en
-            of de pagina je onder druk zet. Je krijgt één risiconiveau van 0 tot 4, met de redenen erbij.</p>
-          <form class="start-check" id="start-check" novalidate data-empty="Plak eerst een link."
-            data-invalid="Dat lijkt geen link. Kopieer het hele adres van de pagina.">
-            <label class="visually-hidden" for="start-link">Link naar een advertentie of product</label>
-            <div class="field-row">
-              <input id="start-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off"
-                spellcheck="false" placeholder="Plak hier een link" aria-describedby="start-hint">
-              <button class="primary large" type="submit">Check</button>
-            </div>
-            <p class="error-text" data-error role="alert" hidden></p>
-            <p class="start-hint" id="start-hint">Snelle en uitgebreide checks zijn gratis. Geen account, niets te
-              installeren. Unfret antwoordt in het Engels.</p>
-          </form>
+          <p class="lead">Een koopje op Marktplaats, of een webshop die je nog niet kent? Check het met Unfret in je
+            browser of op je Android-telefoon. Unfret kijkt of je bestelling wel aankomt, of het product doet wat de
+            pagina belooft, of je niet te veel betaalt en of de pagina je onder druk zet. Je krijgt één risiconiveau
+            van 0 tot 4, met de redenen erbij.</p>
+          <div class="buttons get-buttons">
+            <a class="button primary large" data-store="chrome" href="{{store_url}}" rel="noopener">Toevoegen aan
+              Chrome</a>
+            <a class="button large" data-store="play" href="{{play_url}}" rel="noopener">Android-app</a>
+          </div>
+          <p class="also">Ook voor <a data-store="firefox" href="{{firefox_url}}" rel="noopener">Firefox</a>, Edge
+            en <a href="/extension" hreflang="en">andere browsers</a>. Geen Google Play?
+            <a href="/android#download" hreflang="en">Download de app</a> bij Unfret.</p>
+          <div class="fallback">
+            <h2 class="fallback-head">Geen extensie? Plak een link</h2>
+            <form class="start-check" id="start-check" novalidate data-empty="Plak eerst een link."
+              data-invalid="Dat lijkt geen link. Kopieer het hele adres van de pagina.">
+              <label class="visually-hidden" for="start-link">Link naar een advertentie of product</label>
+              <div class="field-row">
+                <input id="start-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off"
+                  spellcheck="false" placeholder="Plak hier een link" aria-describedby="start-hint">
+                <button type="submit">Check</button>
+              </div>
+              <p class="error-text" data-error role="alert" hidden></p>
+              <p class="start-hint" id="start-hint">Snelle en uitgebreide checks zijn gratis. Geen account, niets te
+                installeren. Unfret antwoordt in het Engels.</p>
+            </form>
+          </div>
         </div>
 
         <div class="nl-example">
@@ -100,7 +112,7 @@
     <section class="section" aria-labelledby="nl-more-heading">
       <div class="wrap nl-more">
         <div>
-          <h2 id="nl-more-heading">Liever met één klik?</h2>
+          <h2 id="nl-more-heading">Waarom de extensie of de app?</h2>
           <p>Met de browserextensie voor Chrome of Firefox check je een pagina met één klik, ook bij grote winkels die
             automatische checks weigeren. Op Android kan het ook met de app.
             <a href="/extension" hreflang="en">Unfret installeren</a></p>

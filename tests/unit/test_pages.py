@@ -265,7 +265,9 @@ async def test_developers_are_one_click_away_from_every_page(client: httpx.Async
 def test_the_home_page_leads_with_protection_and_keeps_ads_and_trades_lower() -> None:
     page = (STATIC_DIR / "index.html").read_text()
     hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
-    assert "The consumer protection tool, free for every shopper" in hero and "risk level" in " ".join(hero.split())
+    assert "The consumer protection tool,<br> free for every shopper" in hero and "risk level" in " ".join(
+        hero.split()
+    )
     names = ("questions", "levels", "addons", "tricks", "together", "beyond")
     order = [page.index(f'aria-labelledby="{name}-heading"') for name in names]
     assert order == sorted(order)  # the shopper's questions first; ads and tradespeople a secondary section below
@@ -352,11 +354,8 @@ def _run_install_button(tmp_path: Path, calls: list[str]) -> list[Any]:
     return results
 
 
-def _button_plans(tmp_path: Path, cases: list[tuple[str, bool]]) -> list[dict[str, object]]:
-    calls = [
-        f"m.buttonPlan(m.browserChoice({json.dumps(agent)}, undefined, 0), {json.dumps(small)})"
-        for agent, small in cases
-    ]
+def _button_plans(tmp_path: Path, agents: list[str]) -> list[dict[str, object]]:
+    calls = [f"m.buttonPlan(m.browserChoice({json.dumps(agent)}, undefined, 0))" for agent in agents]
     plans: list[dict[str, object]] = _run_install_button(tmp_path, calls)
     return plans
 
@@ -382,19 +381,18 @@ DESKTOP_EDGE = DESKTOP_CHROME + " Edg/130.0"
 
 @pytest.mark.usefixtures("node")
 def test_android_gets_google_play_and_iphones_the_link_checker(tmp_path: Path) -> None:
-    android, android_narrow, firefox_android, iphone, iphone_chrome = _button_plans(
-        tmp_path, [(ANDROID_CHROME, False), (ANDROID_CHROME, True), (ANDROID_FIREFOX, True), (IPHONE, True),
-                   (IPHONE_CHROME, True)]
-    )  # fmt: skip
+    android, firefox_android, iphone, iphone_chrome = _button_plans(
+        tmp_path, [ANDROID_CHROME, ANDROID_FIREFOX, IPHONE, IPHONE_CHROME]
+    )
 
-    # Android: the app on Google Play is the main button, on any width; the APK (and in Firefox the add-on) below.
-    play = {"linkFirst": False, "store": "play", "mainText": "Get it on Google Play",
-            "linkText": "Check a link instead", "also": "android"}  # fmt: skip
-    assert android == android_narrow == play
+    # Android: the app on Google Play is the main button, the APK the second; checking a link is the fallback.
+    play = {"store": "play", "mainText": "Get it on Google Play", "second": "apk",
+            "secondText": "Download the app (APK)", "also": "android", "fallback": "No app? Paste a link"}  # fmt: skip
+    assert android == play
     assert firefox_android == {**play, "also": "android-firefox"}
-    # iPhone and iPad: no app and no add-on, so the link checker alone (no store button at all).
-    assert iphone == iphone_chrome == {"linkFirst": True, "store": None, "mainText": "", "linkText": "Check a link",
-                                       "also": "computer"}  # fmt: skip
+    # iPhone and iPad: no app and no add-on, so no buttons: the paste-a-link field is the way.
+    assert iphone == iphone_chrome == {"store": None, "mainText": "", "second": None, "secondText": "",
+                                       "also": "computer", "fallback": "Paste a link to check it"}  # fmt: skip
     script = (STATIC_DIR / "install-button.js").read_text()
     assert '"/android#download"' in script and "Firefox add-on" in script
     assert "donat" not in script.lower()  # nothing about money next to the Play button
@@ -422,21 +420,19 @@ def test_the_device_comes_from_client_hints_first_then_the_user_agent(tmp_path: 
 
 
 @pytest.mark.usefixtures("node")
-def test_a_computer_keeps_its_browsers_store(tmp_path: Path) -> None:
-    narrow, narrow_firefox, desktop, desktop_firefox, edge = _button_plans(
-        tmp_path, [(DESKTOP_CHROME, True), (DESKTOP_FIREFOX, True), (DESKTOP_CHROME, False),
-                   (DESKTOP_FIREFOX, False), (DESKTOP_EDGE, False)]
-    )  # fmt: skip
+def test_a_computer_gets_its_browsers_store_and_the_app(tmp_path: Path) -> None:
+    desktop, desktop_firefox, edge = _button_plans(tmp_path, [DESKTOP_CHROME, DESKTOP_FIREFOX, DESKTOP_EDGE])
 
-    assert desktop == {"linkFirst": False, "store": "chrome", "mainText": "Add to Chrome",
-                       "linkText": "Check a link instead", "also": "firefox"}  # fmt: skip
+    assert desktop == {"store": "chrome", "mainText": "Add to Chrome", "second": "play",
+                       "secondText": "Get the Android app", "also": "firefox",
+                       "fallback": "No extension? Paste a link"}  # fmt: skip
     assert desktop_firefox["store"] == "firefox" and desktop_firefox["also"] == "chrome"
+    assert desktop_firefox["mainText"] == "Add to Firefox"
+    # Edge installs from the Chrome Web Store (Unfret has no Edge Add-ons listing).
     assert edge["store"] == "chrome" and edge["mainText"] == "Add to Edge"
-    # A narrow window on a computer: the link checker first, the store button second.
-    assert narrow["linkFirst"] and narrow["linkText"] == "Check a link" and narrow["mainText"] == "Add to Chrome"
-    assert narrow_firefox["linkFirst"] and narrow_firefox["mainText"] == "Add to Firefox"
     script = (STATIC_DIR / "install-button.js").read_text()
-    assert '"(max-width: 40rem)", "(pointer: coarse)"' in script  # narrow or touch, the same rule on every page
+    # The extension and the app first on every width: no narrow-window rule puts the link checker first any more.
+    assert "max-width" not in script and "linkFirst" not in script
 
 
 @pytest.mark.usefixtures("node")

@@ -2134,3 +2134,13 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   band by itself. Clients that map reason keys should fall back to `title`/`detail`, as before.
 - Skill `photo_claims`: new features `photo_claims.result_photos` and `.result_mismatch` (not in the scorer); it now
   also counts in "What we checked" when the product is such a kind and a photo could be read.
+
+## Changes (the level judge on every deep check; payment never lowers a level; backwards-compatible)
+
+- `risk.judged` can also be `"always"`: with `UNFRET_LEVEL_JUDGE_MODE=always` (dev and production) the level judge
+  sets the level of every complete deep check, the classifier's risk only a hint in its prompt; `"unsure"` or
+  `"disagrees"` still say when the old gate would have sent it there too. A failure or timeout keeps the classifier's
+  level (`source` not `judge`, `judged` null), as before.
+- The judge's level rules (prompt `level-judge-v5`, `level-judge-v5-no-strength` with findings' strength off):
+  payment never lowers a judged level (`modifier.direction` is only `raised`, by payment you can't get back on the
+  card); an installment or financing offer that costs more in total than the cash price is level 2.

@@ -12,7 +12,7 @@
   {{header}}
   <main>
     <h1>Privacy</h1>
-    <p><em>Last updated: November 29, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
+    <p><em>Last updated: December 20, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
       9723 BB Groningen, the Netherlands), who is responsible for the personal data described here (the controller, in
       the words of the GDPR). Questions and requests: <a href="mailto:hello@unfret.net">hello@unfret.net</a>.</p>
 
@@ -92,7 +92,7 @@
         or app sent link that site to others only once several independent checks reported the same, or our server
         fetched a page showing it (see below).</li>
       <li><strong>Product photo fingerprints</strong>: for the main photo of a checked product (on a service company's
-        page, its first photo that isn't a logo), its fingerprints (computed on our server; the photo goes to no one
+        page, its first photo that isn't a logo), its fingerprints (computed on our server; the fingerprints go to no one
         else), the photo's address on the shop, the shop and a one-way hash of the listing, to spot the same photo on
         another shop. Kept 400 days after last seen. The main photo of a private seller's ad is kept the same way, but
         only 90 days, and is also compared with other ads, to spot a photo copied from someone else's ad. Matching
@@ -158,8 +158,8 @@
       no account, no time of day (only the date). Personal details are removed in your browser and again on our
       server: greetings with your name, delivery and e-mail addresses, phone numbers, bank and card numbers, and
       everything after the <code>?</code> in links. The checkout page is never kept.</p>
-    <p>To help the person who reviews it, a language model hosted by Scaleway in the EU (the same provider that reads
-      pages for the checks) reads the report once, as stored, and suggests a label; a person decides. A report never
+    <p>To help the person who reviews it, a language model at the same provider that reads pages for the checks (see
+      "Who else sees what") reads the report once, as stored, and suggests a label; a person decides. A report never
       changes a result. Once reviewed, the page and its label stay as an example for improving the checks; reports not
       reviewed within 30 days are deleted, and when the review queue is full, a newer report that tells us more may
       take the place of one that tells us less.</p>
@@ -198,8 +198,13 @@
 
     <h2>Who else sees what</h2>
     <ul>
-      <li>A language model hosted by Scaleway in the EU reads the page text, and a wrong result you report (as stored,
-        to suggest a label for the reviewer). We send it nothing that identifies you.</li>
+      <li>On a deep check, a language model reads the page text, a few of the product's photos and its reviews; it
+        also reads a wrong result you report (as stored, to suggest a label for the reviewer). We send it nothing that
+        identifies you. The models run at GreenPT (GreenPT B.V., the Netherlands) in its EU data centres (France, Finland and
+        Germany); GreenPT processes what we send in memory and doesn't store it, and keeps usage logs for 90 days. Our
+        requests reach GreenPT through the gateway of the Inference Cooperative, on the cooperative's own server in
+        Switzerland. The gateway doesn't store what we send either: it keeps only a usage record of each request (the
+        model, the number of tokens, the cost and which of our keys made it). See their privacy policies.</li>
       <li>Public registries (RDAP, crt.sh, the EU's VIES) and Wikidata answer the shop and brand lookups. They see the
         shop's domain, its VAT number, or the product's brand and the domains named after it, not you. For some deep
         checks Common Crawl (a non-profit in the United States, its copies stored on Amazon Web Services) is asked for

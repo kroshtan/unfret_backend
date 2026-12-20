@@ -2135,11 +2135,33 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
 - Skill `photo_claims`: new features `photo_claims.result_photos` and `.result_mismatch` (not in the scorer); it now
   also counts in "What we checked" when the product is such a kind and a photo could be read.
 
+## Changes (optional add-ons: Environment, Ethics, Data; backwards-compatible)
+
+- New optional request field `addons` on `POST /v1/analyze` and `/v1/analyze/stream` (and the internal `/v1/check`):
+  a list of `environment`, `ethics` and/or `data` (unknown entries: 422). Plain flags; never stored. Deep checks only
+  (a quick check ignores them).
+- New optional `verdict.addons` when an add-on is turned on: `requested`; `protection` (`level`, `label`: the consumer
+  protection level before any add-on); `results`, one per turned-on add-on (`addon`, `name`, `level` 0-4 or null for
+  "Not enough data", `label`, `explanation`, `because` (finding types), `findings`: each `addon`, `area`, `type`,
+  `effect` `concern` | `positive` | `note`, `level` (concerns), `text`, `source`, `source_url`, `date`); `raised_by`
+  and `raised_text`. Absent when no add-on is turned on.
+- `risk.level` is the worst of `protection.level` and every result's `level`. When an add-on set it, `risk.key`
+  follows the level, `risk.label` is "Level 4 · Raised for Ethics" ("… for Environment and Data"), never the level's
+  usual name, `risk.raised_by` lists the add-ons (`["ethics"]`) and `risk.explanation` ends with `raised_text`.
+  `risk.because` stays the consumer protection findings. A shared result keeps all of it.
+- `POST /v1/check` (B2B): the same; `risk_score` and `action` don't change.
+- `PageFacts` (`/v1/check`, `/v1/analyze` `page_facts`; `GET /v1/schema/page-facts`) has two optional fields:
+  `signup_forms` (up to 10: `fields` and `required` as kinds such as `email`, `phone`, `card`; `checkboxes` as the
+  page ticks them; `text`, the visible text around the form, at most 600 characters; `links`: `privacy`, `terms`,
+  `unsubscribe`; `popup`) and `cookie_banner` (`text`, `buttons`). Older clients send neither: the Data add-on then has
+  the page's scripts only. The consumer protection scan doesn't read them.
+
 ## Changes (the card follows the risk level; no score for shoppers; backwards-compatible)
 
 - **The level is the answer.** Clients show `verdict.risk.level` and its words; the scorer's 0–100 `score`, its
   `assessment.risk_score` and the band are model output, not the verdict. Nothing a shopper sees depends on them.
-- `verdict.label` is now the level's words (the same as `risk.label`: "No concerns found", "Pressure and tricks",
+- `verdict.label` is now the level's words (the same as `risk.label`, except when an add-on raised the level: then
+  it stays the consumer protection level's, as `addons.protection.label`: "No concerns found", "Pressure and tricks",
   "May cost more than it's worth", "May not work as described", "May not arrive, or may not be safe"); it was the
   band's ("Looks fine" … "Serious concerns"). `verdict.headline` and the top-level `explanation` are the level's one
   sentence for the kind of page (shop, ad, service): e.g. level 2 on a shop "You may pay more than this is worth.".

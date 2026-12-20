@@ -6,7 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from unfret import addons as addon_checks
 from unfret import card
+from unfret.addons import AddOn, AddOns
 from unfret.config import settings
 from unfret.graph.skills import Skill
 from unfret.graph.skills.eu_registry import EuRegistrySkill
@@ -146,6 +148,15 @@ class Verdict(BaseModel):
         "would add here (adds) and why (reason). Not suggested at Serious concerns, on a big marketplace's own "
         "listing that looks fine, or when a deep check would add nothing for this page.",
     )
+    addons: AddOns | None = Field(
+        default=None,
+        description="Deep checks with add-ons requested (addons: environment, ethics, data): each one's own level 0-4 "
+        "(or not enough data) and sourced facts, and the consumer protection level before them; risk.level is the "
+        "worst of all. It never changes risk_score or action. Absent when no add-on is requested.",
+    )
+    # Every add-on's facts as collected (unfret.addons.Collected), kept with a stored answer for a later request that
+    # turns one on; never sent.
+    addons_collected: dict[str, Any] | None = Field(default=None, exclude=True)
 
 
 # Bands at which a shopper is not warned; only `strict` callers are warned about them.
@@ -252,6 +263,7 @@ def to_verdict(result: dict[str, Any], *, policy: Policy, tier: Tier) -> Verdict
             summary=shopper_verdict.get("headline") or result.get("explanation"),
             page_type=result.get("page_type"),
             deep_check=_deep_check(shopper_verdict, tier),
+            addons_collected=shopper_verdict.get("addons_collected"),
         )
 
     findings: list[tuple[str, str]] = []
@@ -278,3 +290,22 @@ def to_verdict(result: dict[str, Any], *, policy: Policy, tier: Tier) -> Verdict
         page_type=result.get("page_type"),
         deep_check=_deep_check(result.get("verdict") or {}, tier),
     )
+
+
+async def with_addons(verdict: Verdict, addons: list[AddOn], page_url: str) -> Verdict:
+    """
+    A verdict with the requested add-ons applied (:func:`unfret.addons.for_request`).
+
+    Their levels and facts shown, ``risk`` the worst of the consumer protection level and theirs; ``risk_score`` and
+    ``action`` stay the consumer protection answer.
+
+    :param verdict: The verdict as analysed or stored (with every add-on's facts, or none).
+    :param addons: The requested add-ons.
+    :param page_url: The checked page's address (the Data add-on reads its site's privacy policy).
+    :return: The verdict for this request.
+    """
+    if not addons or verdict.risk is None:
+        return verdict
+    data = verdict.model_dump(mode="json")
+    data["addons_collected"] = verdict.addons_collected
+    return Verdict.model_validate(await addon_checks.for_request(data, addons, page_url))

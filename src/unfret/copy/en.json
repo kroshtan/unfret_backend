@@ -1072,14 +1072,14 @@
       "paused": "Free deep checks are back at 00:00 UTC. Checks cost {price} each, from a {least} top-up.",
       "topup": "Checks cost {price} each, from a {least} top-up.",
       "x402": "A deep check of this page costs {price}.",
-    "shopper_free": "Deep checks are free.",
-    "shopper_paused": "Free deep checks are paused until 00:00 UTC: they run on donations.",
-    "shopper_paused_plain": "Free deep checks are paused until 00:00 UTC. Quick checks still work."
+      "shopper_free": "Deep checks are free.",
+      "shopper_paused": "Free deep checks are paused until 00:00 UTC: they run on donations.",
+      "shopper_paused_plain": "Free deep checks are paused until 00:00 UTC. Quick checks still work."
     },
     "actions": {
       "run_deep": "Run a deep check",
       "get_checks": "Get checks",
-    "donate": "Support Unfret"
+      "donate": "Support Unfret"
     }
   },
   "levels": {
@@ -1119,6 +1119,50 @@
     "none_explanation": "No concerns found.",
     "combined": "{reasons} together",
     "raised": "Raised: {reason}.",
-    "lowered": "Lowered: {reason}."
+    "lowered": "Lowered: {reason}.",
+    "addons": {
+      "names": {
+        "environment": "Environment",
+        "ethics": "Ethics",
+        "data": "Data"
+      },
+      "labels": {
+        "environment": {
+          "0": "No environmental concerns found",
+          "1": "Green claims you can't check",
+          "2": "Costs the planet more than it lets on",
+          "3": "A public register contradicts the page",
+          "4": "Found by an authority to break environmental law"
+        },
+        "ethics": {
+          "0": "Not on the official lists checked",
+          "1": "Reported concerns about the company",
+          "2": "Fined or ordered by an authority",
+          "3": "Ruled against by a court on workers or human rights",
+          "4": "On an official forced-labor or sanctions list"
+        },
+        "data": {
+          "0": "No data concerns found",
+          "1": "Asks for more of your data than it needs",
+          "2": "Your details go to other companies",
+          "3": "Your details may be at risk",
+          "4": "Found by an authority to break data protection law"
+        }
+      },
+      "none_explanation": {
+        "environment": "The page states facts about the product's environmental side; none of them is a concern.",
+        "ethics": "The company the page names isn't on the US forced-labor (UFLPA) or sanctions (OFAC) lists.",
+        "data": "The page's forms, cookie banner and the code it loads show nothing of concern."
+      },
+      "not_enough_data": "Not enough data",
+      "not_enough_data_text": {
+        "environment": "The page states nothing about the product's environmental side that could be checked.",
+        "ethics": "The page names no company by its legal name, so there was nothing to look up.",
+        "data": "Unfret didn't see the page's code (its scripts, forms and cookie banner)."
+      },
+      "raised_for": "Level {level} · Raised for {addons}",
+      "raised_text": "Raised to {level} because {addon} is on: {fact}",
+      "and": " and "
+    }
   }
 }

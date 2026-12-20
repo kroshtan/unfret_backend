@@ -62,18 +62,21 @@
             ratings, as the platform shows them.</li>
           <li>Gives reasons in plain words, each with its source: the page, the domain registry (RDAP), the EU VAT
             register (VIES), Unfret's price history.</li>
+          <li>Gives one risk level from 0 to 4, by Unfret's own written definitions, never a score of the shop.</li>
           <li>Is free for shoppers, paid for by donations and by developers. No ads, no affiliate links to shops, no
             money from shops.</li>
         </ul>
       </section>
     </div>
     <p id="free"><strong>Free, with no account.</strong> Quick checks and deep checks are free for shoppers, with no
-      pass and nothing that says who you are. A quick check (up to {{quick_per_minute}} a minute) reads the page you
+      account, no pass and nothing that says who you are. A quick check (up to {{quick_per_minute}} a minute) reads the page you
       chose by Unfret's rules, with no AI and no lookups elsewhere: discount tricks, countdowns and ticked extras, the
       seller named on a marketplace listing, missing company details, shipping and returns terms, and shops that
       share accounts.</p>
     <p>A deep check is the closer look, for when it matters: it adds a language model's read of the page and its
-      reviews, the domain's age, the EU VAT register, the price history and the product photo against other shops.
+      reviews, the domain's age, the EU VAT register, the price history and the product photo against other shops,
+      and an AI level judge that reads the page with every finding and sets the level. It can also run the optional
+      <a href="/about#addons">add-ons</a> for environment, ethics and data.
       Deep checks run on donations, shared out a day at a time: once a day's share is used up, they pause until
       the next day (00:00 UTC), and quick checks keep working. <a href="/donate">Support Unfret</a>.</p>
 
@@ -81,7 +84,7 @@
     <p>Today's AI assistants are capable. Many can open a link, search the web and run a script, and can look up a
       domain's registration or a VAT number themselves; they reason well. Asked well, a capable assistant can do
       much of a careful check by hand. If you already use one, it can be a good second opinion. Unfret adds data it
-      doesn't have, and gives the same answer to the same evidence.</p>
+      doesn't have, and the same checklist and level definitions every time.</p>
     <div class="compare">
       <section class="compare-col" aria-labelledby="assistants-them">
         <h3 id="assistants-them">An AI assistant</h3>
@@ -100,15 +103,15 @@
             product over the last 90 days, at this shop and others; product photos that turn up on other shops;
             shops that share an analytics ID, a payment account or contact details; reviews copied from shop to
             shop. And it matches products against the EU's Safety Gate alerts.</li>
-          <li>For shops and product pages, the verdict comes from a small scorer trained on labelled pages; for ads
-            and tradespeople, from written rules. The same signals always give the same verdict, and
-            <a href="/accuracy">how often it's right</a> is published.</li>
+          <li>Checks emit findings; on a deep check an AI level judge weighs them by Unfret's written level
+            definitions, with a small scorer trained on labelled pages as one hint. What you read is Unfret's fixed
+            wording, never the model's own, and <a href="/accuracy">how often it's right</a> is published.</li>
           <li>One click, and the same checklist every time: who's behind the shop, the product and the brand,
             reviews, prices and discounts, hidden tricks. Each finding names its source.</li>
           <li>The browser extension and the Android app read the page on your own device, as you see it, so they
             work on shops that turn automatic visits away.</li>
-          <li>Text on a page can't talk the verdict round: it counts only through what Unfret measures, and text
-            aimed at AI readers is flagged as such.</li>
+          <li>Page text is handed to the model as untrusted, and text aimed at AI readers is flagged as a finding of
+            its own.</li>
         </ul>
       </section>
     </div>
@@ -124,21 +127,22 @@
     <p>It works on Amazon and other marketplaces, on web shops of any size, on second-hand ads and on the websites
       of tradespeople and local services, as a
       <a href="/extension">browser extension</a> for Chrome and Firefox, or by <a href="/check">checking a link</a>
-      on any phone.</p>
+      on any phone, or in the <a href="/android">Android app</a>.</p>
 
     <h2 id="privacy">Unfret remembers shops, not what you shop for</h2>
     <p>No account, no IP addresses and no history of what you check: the pages you check aren't stored, and they're
       never linked to you. Our server keeps no request log, and the limits against abuse count visitor networks only
-      as a salted one-way hash, in memory (Cloudflare, in front of the site, keeps its own logs). About you, Unfret keeps a pass: a public ID, how many checks it has left and the day it was made, with the
-      pass itself only as a one-way hash (or, if you pay with a crypto wallet, the wallet's address and its
-      balance). What it keeps over time is about shops: the prices it has seen, fingerprints of product photos and
-      reviews, when a domain was registered, and which shops share an operator. Buying checks or reporting a wrong result adds a few records; the <a href="/privacy">privacy
+      as a salted one-way hash, in memory (Cloudflare, in front of the site, keeps its own logs). About you, a free check keeps nothing: no account and no pass. (Developers who buy checks hold a pass: Unfret
+      keeps its public ID, how many checks it has left and the day it was made, the pass itself only as a one-way
+      hash, or a crypto wallet's address and balance.) What it keeps over time is about shops: the prices it has seen, fingerprints of product photos and
+      reviews, when a domain was registered, and which shops share an operator. Reporting a wrong result, putting a name on the leaderboard or buying checks as a developer adds a few
+      records; the <a href="/privacy">privacy
       statement</a> lists every one, and how long each is kept.</p>
 
     <h2 id="limits">What Unfret can't do</h2>
     <p>Unfret sees the page, not the deal: it can't tell whether a parcel arrives or what a seller writes to you
-      after you pay. It can miss a bad shop, and it can warn about a good one. It never calls a shop a scam: it says what
-      stood out and where that comes from, and the decision is yours.</p>
+      after you pay. It can miss a problem, and it can warn about a good shop. It describes the page, not the shop: it says
+      what stood out and where that comes from, and the decision is yours.</p>
     <p class="buttons"><a class="button primary" href="/check">Check a link</a>
       <a class="button quiet" href="/extension">Get Unfret</a></p>
   </main>

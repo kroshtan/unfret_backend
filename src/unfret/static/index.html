@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f3f8f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c1613" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Free consumer protection for online shoppers. Paste a link before you pay: Unfret tells you whether the order may not arrive, whether you're protected and whether the page is pushing you, as one risk level with the reasons. No account, no pass. For marketplaces, web shops, second-hand ads and the websites of tradespeople and local services.">
-  <title>Unfret · free protection for online shoppers</title>
+  <meta name="description" content="The free consumer protection tool for online shoppers. Paste a link before you pay: Unfret gives one risk level from 0 to 4, with the reasons and where each one comes from. No account, no tracking. Optional add-ons for environment, ethics and data. For marketplaces, web shops, second-hand ads and the websites of tradespeople and local services.">
+  <title>Unfret · the free consumer protection tool for shoppers</title>
   {{hreflang}}
   <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/site.css">
@@ -20,11 +20,12 @@
     <section class="hero hero-start">
       <div class="wrap">
         <div>
-          <p class="eyebrow">Consumer protection, free for every shopper</p>
+          <p class="eyebrow">The consumer protection tool, free for every shopper</p>
           <h1>Know what you're buying <span class="soft">before you pay.</span></h1>
-          <p class="lead">Paste a link to a product, a web shop or an ad. Unfret checks whether your order may not
-            arrive, whether you're protected, and whether the page is pushing you or overcharging you. You get one risk
-            level, with the reasons behind it.</p>
+          <p class="lead">Paste a link to a product, a web shop or an ad. Unfret reads the page for four risks: an
+            order that may not arrive, a product that may not work as described, a price above what it's worth, and
+            pressure to buy now. You get one risk level from 0 to 4, with the reasons and where each one comes
+            from.</p>
           <!-- play:off -->
           <form class="start-check" id="start-check" novalidate data-empty="Paste or type a link first."
             data-invalid="That doesn't look like a link. Copy the whole address from the shop's page.">
@@ -81,7 +82,7 @@
         <li><a href="https://git.kroshtan.com/kroshtan/unfret_backend" rel="noopener">Open source</a></li>
         <li>AI hosted in Europe</li>
         <li>Reads only when you click</li>
-        <li>No account</li>
+        <li>No account, no tracking</li>
         <li><a href="/money">No ads or affiliate links to shops</a></li>
       </ul>
     </section>
@@ -95,8 +96,9 @@
         <ul class="questions">
           <li><h3>Will it arrive?</h3><p>Who is really selling, how long the shop has been around, and whether its
             address and company details hold up.</p></li>
-          <li><h3>Am I protected?</h3><p>How you pay and whether you can get your money back: a card or a
-            platform's buyer protection, or a bank transfer you can't undo.</p></li>
+          <li><h3>How do I pay safely?</h3><p>Whether you can get your money back: a card or a platform's buyer
+            protection, or a bank transfer you can't undo. Unfret tells you, but a safe way to pay never makes a page
+            look safer.</p></li>
           <li><h3>Am I being pushed?</h3><p>Countdowns that start again, stock that never runs out, discounts on a
             price nobody paid, and reviews that weren't written here.</p></li>
           <li><h3>Is it worth the price?</h3><p>Generic goods under a made-up brand, the same photo on other shops for
@@ -113,23 +115,50 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="levels-heading">How a result reads</h2>
-          <p>One risk level, from 0 to 4: the higher, the worse. It always comes with its reasons, worst first.</p>
+          <p>One risk level, from 0 to 4: the higher, the worse. It always comes with its reasons, worst first, each
+            with its source. On a deep check, an AI level judge reads the page and every finding, and sets the level
+            by Unfret's own written definitions.</p>
         </div>
         <ol class="level-scale" reversed>
-          <li class="level-4"><span class="level-num" aria-hidden="true">4</span><span><b>{{level_4}}.</b> The shop may
-            not be real, or your card or personal details may be at risk.</span></li>
-          <li class="level-3"><span class="level-num" aria-hidden="true">3</span><span><b>{{level_3}}.</b> Claims that
-            don't add up.</span></li>
-          <li class="level-2"><span class="level-num" aria-hidden="true">2</span><span><b>{{level_2}}.</b> Markups,
-            hidden costs, costly returns.</span></li>
-          <li class="level-1"><span class="level-num" aria-hidden="true">1</span><span><b>{{level_1}}.</b> Fake
-            urgency, fake discounts, fake reviews.</span></li>
-          <li class="level-0"><span class="level-num" aria-hidden="true">0</span><span><b>{{level_0}}.</b> Nothing
-            worrying on the page.</span></li>
+          <li class="level-4"><span class="level-num" aria-hidden="true">4</span><span><b>{{level_4}}.</b> Signs the order
+            may never arrive, that your card or personal details may be at risk, or that the product is under an EU
+            safety alert.</span></li>
+          <li class="level-3"><span class="level-num" aria-hidden="true">3</span><span><b>{{level_3}}.</b> Claims or
+            photos that can't be true, specs that contradict each other.</span></li>
+          <li class="level-2"><span class="level-num" aria-hidden="true">2</span><span><b>{{level_2}}.</b> Markups on
+            generic goods, hidden costs, installments that add up to more than the price, costly returns.</span></li>
+          <li class="level-1"><span class="level-num" aria-hidden="true">1</span><span><b>{{level_1}}.</b> Countdowns
+            that start again, discounts on a price nobody paid, reviews copied from elsewhere.</span></li>
+          <li class="level-0"><span class="level-num" aria-hidden="true">0</span><span><b>{{level_0}}.</b> Unfret
+            looked and found nothing worrying on the page.</span></li>
         </ol>
-        <p class="aside-note">How you pay counts too: a card or a platform's buyer protection can lower the level;
-          a bank transfer, crypto or gift cards can raise it. Several smaller problems together can add up to a
-          higher level.</p>
+        <p class="aside-note">How you pay counts one way only. Paying in a way you can't get back (a bank transfer,
+          crypto, gift cards) raises the level by one. On a deep check, a card or buyer protection goes into the
+          advice, never into the level: a safe way to pay doesn't make a page safer. Several smaller problems
+          together can add up to a higher level.</p>
+      </div>
+    </section>
+
+    <section id="addons" class="section" aria-labelledby="addons-heading">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="addons-heading">Care about more than the deal? Add-ons</h2>
+          <p>The consumer protection scan is always on. Three add-ons look further, on deep checks. They're off
+            until you turn them on, in the <a href="/check">link checker</a>, the extension or the app, and your
+            choice stays on your device.</p>
+        </div>
+        <ul class="questions">
+          <li><h3>Environment</h3><p>Green claims and what backs them, materials, the EU's energy and repair labels,
+            and how far it ships.</p></li>
+          <li><h3>Ethics</h3><p>The company behind the offer, by its legal name, against the US forced-labor (UFLPA)
+            and sanctions (OFAC) lists.</p></li>
+          <li><h3>Data</h3><p>What sign-up forms and the cookie banner ask of you, whose code the page loads, and what
+            the shop's privacy policy says about passing your data on.</p></li>
+        </ul>
+        <p class="aside-note">Each add-on gets its own level from 0 to 4, or "Not enough data". The overall level is
+          the worst of the ones you turned on, labeled "Raised for Ethics", for example, and the consumer protection
+          level always shows underneath. An add-on never lowers a level. <a href="/about#addons">What each add-on
+          checks</a>.</p>
       </div>
     </section>
 
@@ -164,7 +193,7 @@
             <h3>A “was” price nobody paid</h3>
             <p>A big discount measured against a price the shop never charged, or a “recommended” price.</p>
             <p class="how">Unfret compares the “was” price with the prices it has seen for that product, and flags
-              discounts too deep to be true.</p>
+              discounts too deep to be true, or the same steep cut on every item.</p>
           </li>
           <li class="pattern">
             <div class="mock" aria-hidden="true"><span class="mock-small">Free shipping · <small>delivery 15–30 business days</small></span></div>
@@ -191,6 +220,20 @@
             <h3>“Since 1998”, online since last month</h3>
             <p>A long history on the page, on a web address that was registered a few weeks ago.</p>
             <p class="how">Unfret looks up when the address was registered and compares it with the story.</p>
+          </li>
+          <li class="pattern">
+            <div class="mock" aria-hidden="true"><span class="mock-price"><b>4 × $14.99</b> <small>or $49.99 today</small></span></div>
+            <h3>Pay later, pay more</h3>
+            <p>Small monthly payments that add up to more than the price on the same page.</p>
+            <p class="how">Unfret adds up the installments and compares them with the cash price.</p>
+          </li>
+          <li class="pattern">
+            <div class="mock" aria-hidden="true"><span class="mock-small">www.brandd-outlet.example</span></div>
+            <h3>A copy of another shop</h3>
+            <p>A brand's name with one letter changed, photos loaded from another shop's catalog, a template that turns
+              up again and again.</p>
+            <p class="how">Unfret checks the address against the names on the page, where the photos come from, and
+              whether the template matches shops on warning lists.</p>
           </li>
         </ul>
         <p class="aside-note">The examples above are made up; the tricks are real, seen again and again on real shops.
@@ -238,10 +281,11 @@
         </div>
         <div class="faq">
           <details>
-            <summary>Does Unfret tell me a shop is a scam?</summary>
-            <p>No. Unfret never calls a shop a scam. It gives a risk level from 0 to 4 and shows what it noticed on
-              the page and where that comes from. It can miss a bad shop, and it can warn about a good one, so the
-              decision is yours. See <a href="/accuracy">how accurate it is</a>.</p>
+            <summary>Does Unfret tell me whether a shop is legit?</summary>
+            <p>Not in those words. Unfret describes what it found on the page, never a shop's character. It gives a
+              risk level from 0 to 4 and shows each finding and where it comes from. It can miss a problem, and it
+              can warn about a good shop, so the decision is yours. See <a href="/accuracy">how accurate it
+              is</a>.</p>
           </details>
           <details>
             <summary>Which sites does it work on?</summary>
@@ -259,14 +303,15 @@
           <details>
             <summary>Why not just ask an AI assistant?</summary>
             <p>A capable assistant can do much of a careful check if you ask it well, and it makes a good second
-              opinion. Unfret adds records no assistant has (prices, product photos and shops it has seen before)
-              and gives the same answer for the same evidence, with the source of every finding:
+              opinion. Unfret adds records no assistant has (prices, product photos and shops it has seen before),
+              the EU's Safety Gate alerts, and the same checklist and level definitions every time, with the source
+              of every finding:
               <a href="/why">Unfret compared</a>.</p>
           </details>
           <details>
             <summary>Do I need an account?</summary>
-            <p>No. Checks are free and need no account, no pass, no name and no email: nothing ties a check to
-              you.</p>
+            <p>No. Checks are free and need no account, no pass, no name and no email. Unfret doesn't track you: nothing
+              ties a check to you.</p>
           </details>
           <details>
             <summary>How does Unfret make money?</summary>
@@ -277,11 +322,18 @@
           <details>
             <summary>Who makes Unfret?</summary>
             <p>Floris van Beers, a one-person company in the Netherlands (Kroshtan). The code is open source under the
-              MIT licence, and
-              the language model that reads pages runs at GreenPT in EU data centres, reached through the
-              Inference Cooperative's gateway in Switzerland. <a href="/about">About Unfret</a>.
+              MIT license. <a href="/about">About Unfret</a>.
               Organizations that protect consumers are welcome to <a href="mailto:hello@unfret.net">get in
               touch</a>.</p>
+          </details>
+          <details>
+            <summary>Where does the AI run?</summary>
+            <p>The language models that read pages run at GreenPT, a European provider, in its EU data centers
+              (France, Finland and Germany), which GreenPT says run on renewable energy. GreenPT doesn't store what we
+              send. We reach it through the gateway of the Inference Cooperative, a member-governed cooperative, on
+              its own server in Switzerland; the gateway keeps a usage record of each request, not the text. We chose
+              them on purpose: European, renewable and nothing kept. Details are in the
+              <a href="/privacy">privacy statement</a>.</p>
           </details>
         </div>
       </div>

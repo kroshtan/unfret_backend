@@ -139,8 +139,9 @@ app = UnfretAPI(
     title="Unfret API",
     version=__version__,
     description=(
-        "Scam, dropshipping and dark-pattern signals for a web shop, a marketplace listing, a second-hand ad or a "
-        "service provider's site, free for shoppers: `POST /v1/analyze` (a deep check with a proof of work from "
+        "Consumer protection checks for a web shop, a marketplace listing, a second-hand ad or a service provider's "
+        "site: a risk level 0-4 with sourced findings, free for shoppers: `POST /v1/analyze` (a deep check with a "
+        "proof of work from "
         "`GET /v1/analyze/challenge`). For developers and agents (passes, x402, MCP): the "
         "[developer guide](/developers)."
     ),

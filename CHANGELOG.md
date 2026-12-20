@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Website copy for the consumer protection tool
+
+* The public pages say what Unfret is now: the consumer protection tool, free for shoppers, with one risk level from
+  0 to 4 and its reasons; no score or band, no pass. Home: a new lead (four risks), level lines in the card's terms,
+  an "Add-ons" section (Environment, Ethics, Data: off by default, own level or "Not enough data", the overall level
+  the worst of the turned-on ones, "Raised for …", the consumer protection level underneath), two new tricks
+  (installments that cost more than the price; copied shops), and a "Where does the AI run?" answer.
+* Payment, as the level judge does it: paying in a way you can't get back raises the level; on a deep check a card or
+  buyer protection goes into the advice, never into the level (home, Dutch page). "Am I protected?" is now "How do I
+  pay safely?".
+* The AI: GreenPT's EU data centers (France, Finland, Germany), which GreenPT says run on renewable energy
+  (docs.greenpt.ai, "Data Processing Locations"), through the Inference Cooperative's gateway, a member-governed
+  cooperative (inference.coop), in Switzerland; neither stores what Unfret sends (home, about, press, Dutch page).
+* About: "What we stand for" (accurate protection by Unfret's own definitions, payment as advice, the page not the
+  shop, no tracking, open method), the newer checks, and the level judge. Why: the level judge and the scorer as a
+  hint (was "the same signals always give the same verdict"), no pass for shoppers. Press: add-ons, the Android app,
+  the AI. Extension: a meta description, the demo answer as level 0 without a real brand, the add-ons. Android: the
+  level and the add-ons. Accuracy: a note that these are the scorer's figures and shoppers see levels.
+* Terms (last updated December 20, 2026), section 5: a result is a risk level with its signals, add-on levels when
+  turned on, an AI model helps set it on a deep check. Nothing else in the terms or the privacy statement changed.
+* Card copy without "fake" about a shop: `shared_template` is "Same template as shops on warning lists" (was "Built
+  like known fake shops"), `domain_lookalike`'s detail says a changed name borrows a known one's trust.
+* US spelling (license, centers, colors, recognize); the API reference's description says "consumer protection
+  checks: a risk level 0-4 with sourced findings" (was "Scam, dropshipping and dark-pattern signals").
+
 ### Android 0.3.0 on /android
 
 * `/android` offers the Android app's 0.3.0 (add-on switches; was 0.2.1).

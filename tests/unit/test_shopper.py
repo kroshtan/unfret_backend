@@ -537,7 +537,7 @@ def test_clone_shop_reasons() -> None:
     assert fired[:2] == ["shared_template", "domain_lookalike"] and "hotlinked_photos" in fired
     verdict = build(20, features, findings=findings, facts=PageFacts())
     template = next(r for r in verdict.reasons if r.type == "shared_template")
-    assert template.detail.startswith("This shop is built on the same template as 974 shops known to be fake")
+    assert template.detail.startswith("This shop is built on the same template as 974 shops on consumer warning lists")
     assert template.level == 4
     # On a marketplace listing the shop's own template and address say nothing.
     assert not shopper.fired_reasons(

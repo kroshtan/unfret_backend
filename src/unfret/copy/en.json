@@ -46,12 +46,12 @@
       "detail": "Some costs (such as shipping or fees) only appear at checkout."
     },
     "shared_template": {
-      "title": "Built like known fake shops",
-      "detail": "This shop is built on the same template as {count} shops known to be fake ({what}): fake-shop operators run many shops from one template."
+      "title": "Same template as shops on warning lists",
+      "detail": "This shop is built on the same template as {count} shops on consumer warning lists ({what}). Shops on those lists are often run in batches from one template."
     },
     "domain_lookalike": {
       "title": "Address imitates a brand",
-      "detail": "The shop's address {domain} looks like {brand}, a name the page uses again and again, but is spelled differently: fake shops take a brand's name with a slip in it."
+      "detail": "The shop's address {domain} looks like {brand}, a name the page uses again and again, but is spelled differently: a small change to a known name is a way to borrow its trust."
     },
     "hotlinked_photos": {
       "title": "Photos taken from another shop",
@@ -798,8 +798,8 @@
     "payment_methods.irreversible_only": "Only payments you can't get back",
     "payment_methods.irreversible": "Bank transfer or crypto mentioned",
     "payment_methods.protected": "Payment with buyer protection",
-    "clone_shop.shared_template": "Same template as known fake shops",
-    "clone_shop.template_shops": "How many fake shops share the template",
+    "clone_shop.shared_template": "Same template as shops on warning lists",
+    "clone_shop.template_shops": "How many listed shops share the template",
     "clone_shop.domain_lookalike": "Address imitates a brand",
     "clone_shop.hotlinked_photos": "Photos loaded from another shop",
     "price_grid.reduced_items": "Reduced items on the page",

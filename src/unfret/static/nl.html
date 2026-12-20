@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f3f8f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c1613" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Gratis bescherming voor wie online koopt. Plak de link van een advertentie of webshop, en Unfret zegt je hoe riskant het is, en waarom. Geen account, niets te betalen.">
-  <title>Unfret · gratis bescherming voor wie online koopt</title>
+  <meta name="description" content="Gratis consumentenbescherming voor wie online koopt. Plak de link van een advertentie of webshop, en Unfret geeft één risiconiveau van 0 tot 4, met de redenen. Geen account, niets te betalen, geen tracking.">
+  <title>Unfret · gratis consumentenbescherming voor wie online koopt</title>
   {{hreflang}}
   <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/site.css">
@@ -23,8 +23,8 @@
           <p class="eyebrow">Consumentenbescherming, gratis voor iedereen</p>
           <h1>Weet wat je koopt <span class="soft">voordat je betaalt.</span></h1>
           <p class="lead">Een koopje op Marktplaats, of een webshop die je nog niet kent? Plak de link hieronder. Unfret
-            kijkt of je bestelling wel aankomt, of je beschermd bent en of de pagina je onder druk zet, en geeft één
-            risiconiveau, met de redenen erbij.</p>
+            kijkt of je bestelling wel aankomt, of het product doet wat de pagina belooft, of je niet te veel betaalt en
+            of de pagina je onder druk zet. Je krijgt één risiconiveau van 0 tot 4, met de redenen erbij.</p>
           <form class="start-check" id="start-check" novalidate data-empty="Plak eerst een link."
             data-invalid="Dat lijkt geen link. Kopieer het hele adres van de pagina.">
             <label class="visually-hidden" for="start-link">Link naar een advertentie of product</label>
@@ -50,8 +50,9 @@
             <li>een prijs ver onder wat het normaal kost</li>
             <li>een nieuw account met veel advertenties tegelijk</li>
           </ul>
-          <p class="small muted">Bij webshops kijkt Unfret onder meer naar wie er echt verkoopt, nepkortingen,
-            aftellers die steeds opnieuw beginnen en levering van ver weg.</p>
+          <p class="small muted">Bij webshops kijkt Unfret onder meer naar wie er echt verkoopt, kortingen op een prijs
+            die nooit gold, aftellers die steeds opnieuw beginnen, afbetalen dat duurder uitvalt dan de prijs en
+            levering van ver weg.</p>
         </div>
       </div>
     </section>
@@ -61,7 +62,7 @@
         <li><a href="https://git.kroshtan.com/kroshtan/unfret_backend" rel="noopener" hreflang="en">Open source</a></li>
         <li>De AI draait in Europa</li>
         <li>Leest alleen als jij klikt</li>
-        <li>Geen account</li>
+        <li>Geen account, geen tracking</li>
         <li>Geen advertenties, geen affiliatelinks naar winkels</li>
       </ul>
     </section>
@@ -77,16 +78,20 @@
         </div>
         <ol class="level-scale" reversed>
           <li class="level-4"><span class="level-num" aria-hidden="true">4</span><span><b>Komt misschien niet
-            aan.</b> De winkel is misschien niet echt, of je gegevens lopen risico.</span></li>
-          <li class="level-3"><span class="level-num" aria-hidden="true">3</span><span><b>Werkt misschien niet.</b>
-            Beweringen die niet kloppen.</span></li>
-          <li class="level-2"><span class="level-num" aria-hidden="true">2</span><span><b>Te duur.</b> Opslagen,
-            verborgen kosten, dure retouren.</span></li>
+            aan, of is misschien niet veilig.</b> Tekenen dat je bestelling nooit aankomt, dat je gegevens risico
+            lopen, of dat er een EU-veiligheidswaarschuwing voor het product is.</span></li>
+          <li class="level-3"><span class="level-num" aria-hidden="true">3</span><span><b>Werkt misschien niet
+            zoals beschreven.</b> Beweringen of foto's die niet kunnen kloppen.</span></li>
+          <li class="level-2"><span class="level-num" aria-hidden="true">2</span><span><b>Kost misschien meer dan
+            het waard is.</b> Opslagen, verborgen kosten, afbetalen dat meer kost dan de prijs, dure retouren.</span></li>
           <li class="level-1"><span class="level-num" aria-hidden="true">1</span><span><b>Druk en trucs.</b>
-            Nepaftellers, nepkortingen, nepreviews.</span></li>
-          <li class="level-0"><span class="level-num" aria-hidden="true">0</span><span><b>Niets gevonden.</b> Niets
-            zorgwekkends op de pagina.</span></li>
+            Aftellers die opnieuw beginnen, kortingen op een prijs die niemand betaalde, gekopieerde reviews.</span></li>
+          <li class="level-0"><span class="level-num" aria-hidden="true">0</span><span><b>Geen zorgen gevonden.</b>
+            Unfret keek en vond niets zorgwekkends op de pagina.</span></li>
         </ol>
+        <p class="aside-note">Hoe je betaalt telt maar één kant op: betalen zonder terugweg (een bankoverschrijving,
+          crypto, cadeaukaarten) verhoogt het niveau. Bij een uitgebreide check komt een creditcard of
+          kopersbescherming in het advies, maar maakt die een pagina nooit veiliger.</p>
         <p class="aside-note">Klopt een uitkomst niet? Tik op <b>Wrong result?</b> en zeg wat er volgens jou niet
           klopt. Zo wordt Unfret beter voor iedereen. <a href="/support" hreflang="en">Unfret steunen</a></p>
       </div>
@@ -99,7 +104,14 @@
           <p>Met de browserextensie voor Chrome of Firefox check je een pagina met één klik, ook bij grote winkels die
             automatische checks weigeren. Op Android kan het ook met de app.
             <a href="/extension" hreflang="en">Unfret installeren</a></p>
-          <p>Unfret noemt niemand een oplichter. Het laat zien wat opvalt en waar dat vandaan komt; jij beslist.</p>
+          <p>Meer dan de deal? Zet de extra checks Environment (milieu), Ethics (ethiek) of Data aan in de link
+            checker, de extensie of de app. Ze staan standaard uit. Elk krijgt een eigen niveau; het hoogste telt, en
+            het niveau voor consumentenbescherming staat er altijd onder.</p>
+          <p>Unfret noemt niemand een oplichter. Het beschrijft wat er op de pagina staat en waar dat vandaan komt,
+            nooit het karakter van een winkel; jij beslist.</p>
+          <p>De taalmodellen draaien bij GreenPT in Europese datacenters die volgens GreenPT op hernieuwbare energie
+            draaien, via de gateway van de Inference Cooperative, een coöperatie van haar leden, in Zwitserland. Geen
+            van beide bewaart wat we sturen.</p>
         </div>
         <div>
           <h2>Meer weten?</h2>

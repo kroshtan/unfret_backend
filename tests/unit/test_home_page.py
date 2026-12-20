@@ -167,7 +167,7 @@ async def test_the_proof_strip_says_what_unfret_stands_for(client: httpx.AsyncCl
         "Open source",
         "AI hosted in Europe",
         "Reads only when you click",
-        "No account",
+        "No account, no tracking",
         "No ads or affiliate links to shops",
     ]
 
@@ -202,7 +202,7 @@ async def test_the_shoppers_questions_and_the_levels_guide_the_page(client: http
     asked = re.findall(r"<h3>(.*?)</h3>", questions)
     assert asked == [
         "Will it arrive?",
-        "Am I protected?",
+        "How do I pay safely?",
         "Am I being pushed?",
         "Is it worth the price?",
         "Does it work?",
@@ -268,7 +268,10 @@ async def test_the_questions_are_answered_honestly(client: httpx.AsyncClient) ->
     faq = _flat(page.split('class="faq"', 1)[1].split("</section>", 1)[0])
     questions = re.findall(r"<summary>(.*?)</summary>", faq)
     assert len(questions) >= 5
-    assert "never calls a shop a scam" in faq and 'href="/accuracy"' in faq
+    assert "never a shop's character" in faq and 'href="/accuracy"' in faq
+    assert "scam" not in faq.lower() and "fraud" not in faq.lower()
+    # Where the AI runs, as sourced on the privacy statement: GreenPT and the Inference Cooperative.
+    assert "Where does the AI run?" in questions and "GreenPT" in faq and "Inference Cooperative" in faq
     assert 'href="/privacy"' in faq and 'href="/money"' in faq
     assert "nothing ties a check to you" in faq  # free checks need no account, pass or email
     # The AI assistant question: fair to assistants, and the comparison on /why.

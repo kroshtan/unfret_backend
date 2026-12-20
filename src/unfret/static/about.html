@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Unfret checks the seller before you pay: web shops, marketplace sellers and ads, in plain words with the evidence. Made in the Netherlands by one person, open source, AI in the EU.">
+  <meta name="description" content="Unfret is the free consumer protection tool for online shoppers: one risk level from 0 to 4 for a web shop, a marketplace listing or an ad, with the evidence. Made in the Netherlands, open source, no tracking, AI in the EU.">
   <title>About · Unfret</title>
   <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/site.css">
@@ -13,24 +13,44 @@
   {{header}}
   <main class="prose">
     <h1>About Unfret</h1>
-    <p class="lead">Unfret is a consumer protection tool, free for shoppers. When you ask, it reads a web shop, a
-      marketplace listing or an ad and gives one risk level, with what it noticed and where each finding comes
-      from.</p>
+    <p class="lead">Unfret is the consumer protection tool, free for shoppers. When you ask, it reads a web shop, a
+      marketplace listing or an ad and gives one risk level from 0 to 4, with what it noticed and where each finding
+      comes from.</p>
+
+    <h2 id="values">What we stand for</h2>
+    <ul>
+      <li><strong>Protect shoppers, accurately.</strong> Unfret looks for what can hurt you as a buyer, by its own
+        written definitions, not by what a shop or an industry would like to count.</li>
+      <li><strong>A safe way to pay is advice, not a pass.</strong> A card or buyer protection may get your money back
+        later; it never makes a page look safer.</li>
+      <li><strong>Describe the page, not the shop.</strong> A result names what one page showed and where each finding
+        comes from. It never judges a shop's character.</li>
+      <li><strong>No tracking.</strong> No account, no ads, no trackers, and nothing that ties a check to you.</li>
+      <li><strong>An open method.</strong> The code is open source; what Unfret learns from labelled pages stays
+        private (<a href="#open-source">below</a>).</li>
+    </ul>
 
     <h2>What it does</h2>
     <ul>
       <li><strong>On web shops and marketplaces</strong>, including third-party sellers on the big marketplaces: how old
         the shop's domain is, whether it names a company the EU's VAT register knows, whether a "was" price was ever
-        really charged, countdowns and pressure tricks, reviews that also appear on other shops, and product photos
-        that are used by other shops too.</li>
+        really charged, countdowns and pressure tricks, installment plans that cost more than the price, claims and
+        photos that promise what a product can't do, reviews and product photos that also appear on other shops,
+        signs of a copied shop (a shared template, a brand's name with a letter changed), and products under an EU
+        Safety Gate alert.</li>
       <li><strong>On second-hand ads and the websites of tradespeople and local services</strong>: signs of an ad
         posted many times, payment
-        pushed off the platform, or one call centre behind many "local" businesses.</li>
+        pushed off the platform, or one call center behind many "local" businesses.</li>
       <li><strong>For developers and shopping agents</strong>: the same check as one paid API call (a developer pass,
         or x402) and an MCP server. See <a href="/developers">Developers and AI agents</a>.</li>
     </ul>
-    <p>You can use it as a <a href="/extension">browser extension</a> for Chrome and Firefox, or paste or share a link
-      into the <a href="/check">link checker</a> on any phone.</p>
+    <p>A quick check runs Unfret's rules on the page. A deep check adds lookups (the domain's age, the VAT register,
+      price history, photos seen elsewhere) and a language model's read of the page; then an AI level judge reads the
+      page with every finding and sets the level by Unfret's written level definitions. The judge's own words never
+      reach the result: what you read is Unfret's fixed wording.</p>
+    <p>You can use it as a <a href="/extension">browser extension</a> for Chrome and Firefox, as the
+      <a href="/android">Android app</a>, or paste a link into the <a href="/check">link checker</a> on any
+      phone.</p>
 
     <h2 id="addons">Add-ons: Environment, Ethics, Data</h2>
     <p>The <strong>consumer protection scan</strong> is always on: it is what Unfret is, and it sets the risk level.
@@ -53,9 +73,9 @@
       <a href="/privacy">privacy statement</a>.</p>
 
     <h2>A risk level, not a verdict</h2>
-    <p>Unfret never calls a shop a scam. A result describes what one page showed when it was checked: a risk level
-      from 0 to 4, and the findings behind it, worst first, each with its source. It can miss a bad shop, and it can warn about a good one, so the
-      choice to buy is yours. If you run a shop and think a result about it is wrong, <a href="/objection">tell us</a>.</p>
+    <p>A result describes what one page showed when it was checked: a risk level from 0 to 4, and the findings
+      behind it, worst first, each with its source. It says nothing about a shop's character. It can miss a problem,
+      and it can warn about a good shop, so the choice to buy is yours. If you run a shop and think a result about it is wrong, <a href="/objection">tell us</a>.</p>
 
     <h2>Who makes it</h2>
     <p>Unfret is made by Floris van Beers, a one-person company in the Netherlands (Kroshtan). One person builds and
@@ -63,21 +83,25 @@
 
     <h2>How it treats you</h2>
     <ul>
-      <li>It reads a page only when you click <strong>Check</strong>. No account and no pass: nothing ties a check
-        to you.</li>
+      <li>It reads a page only when you click <strong>Check</strong>. No account: nothing ties a check to
+        you.</li>
       <li>The pages you check aren't stored or linked to you. Details are in the <a href="/privacy">privacy
         statement</a>.</li>
-      <li>The language model that reads pages runs at GreenPT in EU data centres, reached through the Inference
-        Cooperative's gateway in Switzerland. Neither stores what we send. Our own server is in the EU.</li>
+      <li>The language models that read pages run at GreenPT, a European provider, in its EU data centers (France,
+        Finland and Germany), which GreenPT says run on renewable energy. We reach them through the gateway of the
+        Inference Cooperative, a member-governed cooperative, on its own server in Switzerland. Neither stores what
+        we send; the gateway keeps a usage record of each request, not the text. We chose them for that. Our own
+        server is in the EU.</li>
       <li>No ads, no trackers and no affiliate links to shops. This website loads nothing from anyone else.</li>
     </ul>
 
-    <h2>Open source</h2>
-    <p>The code is open source under the MIT licence: the <a href="https://git.kroshtan.com/kroshtan/unfret_backend"
+    <h2 id="open-source">Open source</h2>
+    <p>The code is open source under the MIT license: the <a href="https://git.kroshtan.com/kroshtan/unfret_backend"
       rel="noopener">service, website and MCP server</a>, the <a href="https://git.kroshtan.com/kroshtan/unfret_extension"
       rel="noopener">browser extension</a> and the <a href="https://git.kroshtan.com/kroshtan/unfret_android"
-      rel="noopener">Android app</a>. Anyone can read how a check works. The scoring model in the code is the
-      <strong>open model</strong>; unfret.net runs the <strong>private model</strong>, a version retrained on more labelled pages and not published. Not published: the labelled pages the
+      rel="noopener">Android app</a>. Anyone can read how a check works, including the level judge's instructions. The scoring model in the code is
+      the <strong>open model</strong>; unfret.net runs the <strong>private model</strong>, a version retrained on
+      more labelled pages and not published. Not published: the labelled pages the
       model learns from (they include pages and reviews we may not redistribute) and the collection of product-photo
       fingerprints.</p>
 

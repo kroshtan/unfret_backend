@@ -140,8 +140,8 @@ async def test_the_terms_cover_what_was_asked(client: httpx.AsyncClient) -> None
         "not a statement of fact",
         "use the Unfret service, its API or its results to build, train or fill a competing service or dataset",
         "These rules are about the service at unfret.net and its results.",
-        "Unfret's source code is open source under the MIT licence",
-        "you may use it under that licence, including to run a service of your own.",
+        "Unfret's source code is open source under the MIT license",
+        "you may use it under that license, including to run a service of your own.",
         "If you break these rules, we may block your pass",
         "free checks you aren't meant to have",
         "Dutch law applies",
@@ -184,7 +184,7 @@ async def test_money_is_paid_checks_and_nothing_else(client: httpx.AsyncClient) 
 async def test_about_says_who_and_where_without_made_up_numbers(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/about")).text.split())
     assert "Floris van Beers" in text and "one-person company in the Netherlands" in text
-    assert "GreenPT" in text and "Inference Cooperative" in text and "MIT licence" in text and 'href="/money"' in text
+    assert "GreenPT" in text and "Inference Cooperative" in text and "MIT license" in text and 'href="/money"' in text
     assert not re.search(r"\b\d[\d,.]*\s*(?:users|shoppers|checks a|installs|customers)\b", text)
 
 
@@ -272,7 +272,7 @@ async def test_why_compares_with_kinds_of_tools_fairly(client: httpx.AsyncClient
     # Each Unfret claim leads to where it can be checked.
     for path in ("/accuracy", "/money", "/privacy"):
         assert f'href="{path}"' in page, path
-    assert "never calls a shop a scam" in text
+    assert "It describes the page, not the shop" in text
 
 
 async def test_why_names_unfrets_sources_as_results_do(client: httpx.AsyncClient) -> None:
@@ -286,14 +286,14 @@ async def test_why_names_unfrets_sources_as_results_do(client: httpx.AsyncClient
     assert "Safety Gate" in text and "shops that share an analytics ID, a payment account or contact details" in text
     # The scorer is deterministic: the same signals, the same verdict.
     assert "deterministic (same features, same score)" in (scoring.__doc__ or "")
-    assert "The same signals always give the same verdict" in text
+    assert "What you read is Unfret's fixed wording, never the model's own" in text
 
 
 async def test_why_says_what_the_free_tier_covers_as_the_quick_tier_runs(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/why")).text.split())
 
     assert f"up to {settings.quick_checks_per_minute} a minute" in text
-    assert "Quick checks and deep checks are free for shoppers, with no pass" in text
+    assert "Quick checks and deep checks are free for shoppers, with no account, no pass" in text
     assert "Deep checks run on donations" in text and 'href="/donate"' in text  # the spend ceiling
     # What a quick check reads is what the quick tier runs; what it leaves to a deep check, the quick tier skips.
     for skill in ("listing", "dark_patterns", "shop_policies", "shop_links", "us_identity"):
@@ -312,7 +312,8 @@ async def test_why_says_what_is_kept_as_the_privacy_statement_does(client: httpx
     assert "the pages you check aren't stored, and they're never linked to you" in why
     assert "Not the pages you check." in privacy and "aren't stored, and nothing links them to you" in privacy
     # What it does keep about a pass, named as the statement names it.
-    assert "a public ID, how many checks it has left and the day it was made" in why
+    assert "a free check keeps nothing: no account and no pass" in why
+    assert "its public ID, how many checks it has left and the day it was made" in why
     assert "the pass's public ID, its balance, its free checks left, the day it was made" in privacy
     # No IP addresses: no request log at Caddy or the proxy, limits as salted hashes in memory; Cloudflare's own logs.
     assert "No account, no IP addresses and no history of what you check" in why
@@ -521,7 +522,7 @@ async def test_the_play_apps_home_page_never_mentions_donating_and_keeps_the_vis
         assert word not in page.lower(), word
     assert "<nav" not in page and 'id="start-check"' not in page
     hrefs = [href.group(1) for href in (_HREF.search(tag) for tag in _ANCHOR.findall(page)) if href]
-    assert hrefs and all(h.startswith("mailto:") or h.endswith("?app=play") for h in hrefs), hrefs
+    assert hrefs and all(h.startswith("mailto:") or h.split("#")[0].endswith("?app=play") for h in hrefs), hrefs
     assert "Free for shoppers" in page and "Checks are free for shoppers; developers" in page
     # The web's home page keeps its donation section, without the Play app's markers or text.
     web = (await client.get("/")).text

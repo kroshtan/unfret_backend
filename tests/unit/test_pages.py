@@ -114,8 +114,17 @@ async def test_home_page_shows_the_tricks_as_cards_without_real_shops(client: ht
     text = (await client.get("/")).text
     tricks = text[text.index('id="tricks"') : text.index("</section>", text.index('id="tricks"'))]
     titles = re.findall(r"<h3>(.*?)</h3>", tricks)
-    assert len(titles) == 8
-    for trick in ("countdown", "closing-down", "“was” price", "far away", "Reviews", "made-up brand"):
+    assert len(titles) == 10
+    for trick in (
+        "countdown",
+        "closing-down",
+        "“was” price",
+        "far away",
+        "Reviews",
+        "made-up brand",
+        "pay more",
+        "copy",
+    ):
         assert any(trick in title for title in titles), trick
     assert "<img" not in tricks and "https://" not in tricks  # made-up examples only: no shop, link or screenshot
     assert "spotted" not in text.lower() and "/v1/showcase" not in text
@@ -163,7 +172,7 @@ async def test_every_page_has_the_shared_header_and_footer(
     assert page.count('<header class="site-header">') == 1 and page.count('<footer class="site-footer">') == 1
     footer = page.split('<footer class="site-footer">', 1)[1]
     assert (
-        "<p>Free consumer protection for online shoppers. Unfret reads" in footer
+        "<p>The free consumer protection tool for online shoppers. Unfret reads" in footer
         and "Shop without the worry" not in page
     )  # the home's line
     nav = page.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
@@ -256,8 +265,8 @@ async def test_developers_are_one_click_away_from_every_page(client: httpx.Async
 def test_the_home_page_leads_with_protection_and_keeps_ads_and_trades_lower() -> None:
     page = (STATIC_DIR / "index.html").read_text()
     hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
-    assert "Consumer protection, free for every shopper" in hero and "risk level" in " ".join(hero.split())
-    names = ("questions", "levels", "tricks", "together", "beyond")
+    assert "The consumer protection tool, free for every shopper" in hero and "risk level" in " ".join(hero.split())
+    names = ("questions", "levels", "addons", "tricks", "together", "beyond")
     order = [page.index(f'aria-labelledby="{name}-heading"') for name in names]
     assert order == sorted(order)  # the shopper's questions first; ads and tradespeople a secondary section below
 

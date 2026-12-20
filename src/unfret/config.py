@@ -73,10 +73,14 @@ class Settings(BaseSettings):
     # most serious level a finding that fired points at is level_judge_disagreement_levels or more above the
     # classifier's level. A page without a scorer (peer-to-peer ads, service providers) counts as unsure.
     level_judge: bool = False
+    # "gated": the judge runs only when the gate above lets it; "always": on every complete deep check, the
+    # classifier's risk a hint in its prompt (the plan's judge-always; the gate's reason is still given when it fires).
+    level_judge_mode: Literal["gated", "always"] = "gated"
     # Findings' strength (unfret.levels.FINDING_LEVELS, strength_on): a weak finding (a brand-new domain, no imprint)
     # bears out its level only next to a strong one or a scorer sure the page is bad; combining to level 4 needs a
-    # strong finding; the level judge sees strengths (prompt level-judge-v4). Off: every finding bears out its level,
-    # the combining step, the judge's prompt (level-judge-v3) and gate, and the card's marks are as before strengths.
+    # strong finding; the level judge sees strengths (prompt level-judge-v5). Off: every finding bears out its level,
+    # the combining step, the judge's prompt (level-judge-v5-no-strength) and gate, and the card's marks are as before
+    # strengths.
     # Production keeps it off until the retrain settles the "no supported finding" fallback (config/deploy.*.yml).
     finding_strength: bool = True
     level_judge_below_confidence: float = Field(default=0.5, ge=0, le=1)

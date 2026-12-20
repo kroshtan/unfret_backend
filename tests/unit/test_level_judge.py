@@ -46,7 +46,41 @@ def test_no_concern_lists_no_reasons_and_unknown_modifiers_are_dropped() -> None
         REASONS,
         ["protected_payment"],
     )
-    assert lowered.modifier and lowered.modifier.text == "Lowered: Payment with buyer protection."
+    # Payment never lowers a level (the owner's rules of 2026-12-19): the step is dropped, the level is the finding's.
+    assert (lowered.level, lowered.modifier) == (3, None)
+
+
+def test_only_payment_you_cant_get_back_on_the_card_raises_the_level() -> None:
+    reasons = REASONS
+    raised = level_judge.Modifier(direction="raised", type="irreversible_payment_only")
+    answer = level_judge.JudgeAnswer(level=4, used=["claim_contradicted"], modifier=raised, confidence=0.7)
+    assert level_judge.to_risk(answer, reasons, []).level == 4
+    assert level_judge.to_risk(answer, REASONS[:3], []).level == 3  # not on the card: no raise
+    not_payment = level_judge.Modifier(direction="raised", type="claim_contradicted")
+    off_card = answer.model_copy(update={"modifier": not_payment})
+    assert level_judge.to_risk(off_card, reasons, []).level == 3  # a finding that isn't a payment one: no raise
+    assert level_judge.unlisted(off_card, reasons, []) == []  # a modifier is dropped, never asked again
+
+
+def test_the_prompt_carries_the_owners_level_rules_and_the_vocabulary_in_both_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for strength in (True, False):
+        monkeypatch.setattr(level_judge.settings, "finding_strength", strength)
+        system = level_judge.PROMPTS[level_judge.prompt_version()]
+        assert "Payment never lowers the level" in system and "lowers the level by one" not in system
+        assert "costs more in total than the cash price" in system
+        text = level_judge.prompt(
+            page_text="", reasons=REASONS, positives=["protected_payment"], findings=[], classifier=None, examples=[]
+        )
+        assert "Recourse positives" not in text
+        assert "The only reason types you may name in used and combined" in text
+
+
+def test_the_judge_runs_on_every_complete_deep_check_when_always(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(level_judge.settings, "level_judge_mode", "always")
+    assert level_judge.gate(_inputs(0.9), 1) == "always"  # a clear case
+    assert level_judge.gate(_inputs(0.49), 1) == "unsure"  # the gate's own reason when it fires
 
 
 def test_the_prompt_wraps_the_page_and_carries_examples_and_the_classifier() -> None:

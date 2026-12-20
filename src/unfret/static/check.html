@@ -29,6 +29,23 @@
         Check.</p>
     </form>
 
+    <details id="addon-switches" class="browser-only addon-switches small">
+      <summary data-addons-summary>Add-ons: off</summary>
+      <p><strong>Consumer protection scan: always on.</strong> It is the main check and sets the risk level.</p>
+      <p>Turn on extra checks, if you like. They run with deep checks only, and can raise the level, never lower it.
+        <a href="/about#addons">What each add-on checks</a>.</p>
+      <fieldset class="choices">
+        <legend class="visually-hidden">Add-ons</legend>
+        <label><input type="checkbox" name="addon" value="environment"> <span>Environment</span>
+          <span class="muted">Green claims, materials, energy and repair labels, where it ships from.</span></label>
+        <label><input type="checkbox" name="addon" value="ethics"> <span>Ethics</span>
+          <span class="muted">The company behind the offer, against official forced-labor and sanctions lists.</span></label>
+        <label><input type="checkbox" name="addon" value="data"> <span>Data</span>
+          <span class="muted">What the shop asks of your data, who gets it, and what its privacy policy says.</span></label>
+      </fieldset>
+      <p class="muted">Remembered in this browser only. Sent with a check as on/off switches, never stored.</p>
+    </details>
+
     <details id="browser-only" class="browser-only small">
       <summary>Shops that only work with the extension or the app</summary>
       <p>These big shops turn automatic checks away, so a link from them can't be checked on this page. Use the

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Sites with nothing to buy aren't analysed as shops
+
+* A code forge's page of a browser extension was classified as a storefront ("a brand's own website"), so the shop
+  findings ran on it (a domain's one-year registration among them). A page the LLM calls a storefront while the
+  rules didn't settle it (no product with a price, no Product data) is now asked once more whether the site offers
+  anything to buy at all; a code repository or forge, documentation, a wiki, a blog, a forum or a free project's
+  page is "not about a product" and isn't analysed. The page stays a shop when the answer is unsure, when the call
+  fails (recorded replays without this answer keep their classification), or when the page talks to an AI.
+* Checked with GLM-5.3 Flash: 0 of 157 corpus shop pages the step runs on (legit, scam and junk, a seeded sample)
+  changed class; of 20 non-shop pages (code forges, docs, wikis, blogs, 3 runs each), the one storefront answer
+  became "not about a product". One cheap call more on shop pages without a price.
+
 ### A one-year registration alone sets no level
 
 * A deep check of a code forge (not a shop) got level 4 when its only finding was "New, short registration": the

@@ -42,7 +42,6 @@ import {
 } from "./check-render.js";
 import { addonsSummary, wireAddonSwitches } from "./addon-switches.js";
 import { solve } from "./new-pass.js";
-import { takeHandedLink } from "./start-check.js";
 
 const OLD_SIGN_IN = "unfret-account"; // this page's sign-in in earlier versions
 const DEVELOPER_SIGN_IN = "unfret-developer-sign-in"; // the developer pages' (/my-checks, /checkout) sign-in
@@ -839,15 +838,6 @@ $("report").addEventListener("submit", (event) => {
 moveOldSignIn();
 const shared = takeSharedLink();
 renderPaste();
-// A link pasted on the home page or /nl (start-check.js) is checked at once, as if Check was tapped here. Only this
-// site's own pages can hand one over (this tab's session storage), so no other site can start a check this way.
-const handed = takeHandedLink();
-if (handed && !shared) {
-  field.value = handed;
-  renderPaste();
-  if (form.requestSubmit) form.requestSubmit();
-  else form.dispatchEvent(new Event("submit", { cancelable: true }));
-}
 // This page used to install as a web app, with a service worker. A browser that still has that worker drops it here
 // (the worker's last version, /check-sw.js, removes itself too, the next time the browser looks for an update).
 navigator.serviceWorker

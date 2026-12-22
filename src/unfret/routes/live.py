@@ -8,7 +8,7 @@ button, no word about donations, and a QR code to the home page. The operator re
 
 The page is one file with its CSS and JS inline (``unfret/live.html``, not under ``static/``), allowed by their
 hashes in the Content Security Policy: no other script or style, no request but to this API, no font but the site's own
-(Figtree, from ``/static/fonts``), no cookie, nothing from another origin.
+(Familjen Grotesk and Space Mono, from ``/static/fonts``), no cookie, nothing from another origin.
 """
 
 import base64

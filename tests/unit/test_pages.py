@@ -320,7 +320,6 @@ def test_the_privacy_statement_names_every_key_the_site_keeps_in_the_browser() -
         "unfret-invite-claims",
         "unfret-session",
         "unfret-free-pass",
-        "unfret-start-check",
         "unfret-developer-pass",
         "unfret-contributor-key",
         "unfret-addons",

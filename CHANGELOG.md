@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### The receipt mark
+
+* Unfret's mark is now a receipt with one line highlighted (ink, paper and highlighter yellow), replacing the smiling
+  check on green: the site's icon (`static/icons/icon.svg`, PNGs at 192 and 512 px, the full-square version for app
+  icons), a new `/favicon.ico` (16, 32 and 48 px; the 16 px drawn on the pixel grid), the press page's logo files,
+  `/live`'s stream mode and the extension sketch on `/extension`. The browser extension and the Android app get the
+  same mark with their next regular releases.
+
 ### Website: loose ends of the redesign
 
 * The home page's receipt is labeled "sample receipt · unfret.net/test-shop", with no date or time.

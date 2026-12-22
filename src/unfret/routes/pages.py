@@ -656,3 +656,20 @@ def service_worker() -> Response:
         media_type="text/javascript",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"},
     )
+
+
+@router.get("/favicon.ico")
+def favicon() -> Response:
+    """
+    The site's icon where browsers and feed readers look without being told: Unfret's mark at 16, 32 and 48 px.
+
+    Pages name ``/static/icons/icon.svg``; this is the fallback. No touch icon or manifest: the site is no
+    installable app.
+
+    :return: The icon.
+    """
+    return Response(
+        (STATIC_DIR / "icons" / "favicon.ico").read_bytes(),
+        media_type="image/x-icon",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400"},
+    )

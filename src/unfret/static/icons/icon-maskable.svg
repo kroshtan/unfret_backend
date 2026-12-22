@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect width="128" height="128" fill="#1f8a70"/>
-  <g transform="translate(64 64) scale(0.72) translate(-64 -64)">
-    <circle cx="45" cy="44" r="7.5" fill="#fff"/>
-    <circle cx="79" cy="44" r="7.5" fill="#fff"/>
-    <path d="M31 70 L50 89 Q58 96 66 89 L99 57" fill="none" stroke="#fff" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+  <!-- Unfret's mark on a full square, for app and store icons: platforms round the corners themselves. -->
+  <rect width="128" height="128" fill="#1c1c1a"/>
+  <path d="M42 29 H86 V90 L80.5 96.5 L75 90 L69.5 96.5 L64 90 L58.5 96.5 L53 90 L47.5 96.5 L42 90 Z" fill="#fbfbf8"
+    stroke="#fbfbf8" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="49" y="38" width="30" height="10" fill="#ffd43b"/>
+  <path d="M50 59 H78 M50 70 H69" stroke="#1c1c1a" stroke-width="5"/>
 </svg>

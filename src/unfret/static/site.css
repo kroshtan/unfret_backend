@@ -1184,7 +1184,7 @@ table.fields td:first-child code { white-space: nowrap; }
 @media (max-width: 34rem) { .facts { grid-template-columns: 1fr; gap: 0.15rem; } .facts dd { margin-bottom: 0.6rem; } }
 .prose ul.press-logos, .prose ul.press-shots { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .press-logos li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.press-logos img { width: 4rem; height: 4rem; border-radius: 16px; }
+.press-logos img { width: 4rem; height: 4rem; }
 .press-shots img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
 .press-shots li:nth-child(2) img { max-width: 16rem; }
 .press-shots p { margin: 0.4rem 0 0; }

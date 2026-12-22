@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect x="4" y="4" width="120" height="120" rx="30" fill="#1f8a70"/>
-  <circle cx="45" cy="44" r="7.5" fill="#fff"/>
-  <circle cx="79" cy="44" r="7.5" fill="#fff"/>
-  <path d="M31 70 L50 89 Q58 96 66 89 L99 57" fill="none" stroke="#fff" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Unfret's mark: a receipt with one line highlighted. Paper fill and ink outline, so it reads on light and dark. -->
+  <path d="M13 5 H51 V52 L46.25 57.5 L41.5 52 L36.75 57.5 L32 52 L27.25 57.5 L22.5 52 L17.75 57.5 L13 52 Z"
+    fill="#fbfbf8" stroke="#1c1c1a" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="19" y="13" width="26" height="8" fill="#ffd43b"/>
+  <path d="M20 30 H44 M20 39 H36" stroke="#1c1c1a" stroke-width="4" stroke-linecap="square"/>
 </svg>

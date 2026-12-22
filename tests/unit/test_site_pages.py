@@ -531,3 +531,15 @@ async def test_the_play_apps_home_page_never_mentions_donating_and_keeps_the_vis
     assert (
         'href="/donate">Pay it forward' in web and "play:" not in web and "Share a link to the Unfret app" not in web
     )
+
+
+async def test_the_site_icons_are_the_receipt_mark(client: httpx.AsyncClient) -> None:
+    icon = await client.get("/favicon.ico")
+    assert icon.status_code == 200 and icon.headers["content-type"] == "image/x-icon"
+    assert icon.content[:4] == b"\x00\x00\x01\x00"  # an ICO file
+    svg = (STATIC_DIR / "icons" / "icon.svg").read_text()
+    assert "#ffd43b" in svg and "#1f8a70" not in svg  # the receipt with its highlighted line, not the old mark
+    for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+        assert (STATIC_DIR / "icons" / name).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", name
+    for path in STATIC_DIR.glob("*.html"):
+        assert "#1f8a70" not in path.read_text(), path.name

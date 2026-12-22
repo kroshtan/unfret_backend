@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Social videos: the new look
+
+* The social-video pipeline (`scripts/social-videos`) renders in the website's look: Familjen Grotesk and Space Mono,
+  stone and ink, Unfret's marks and warning captions in highlighter yellow, and an end card with the receipt mark and
+  "Hang on. Let's look at that first." (was "Check before you pay." and "Quick checks are free."). The animated mascot
+  (`--mascot`), drawn from the old green mark, is retired. No video is rendered or published by this change.
+
 ### The receipt mark
 
 * Unfret's mark is now a receipt with one line highlighted (ink, paper and highlighter yellow), replacing the smiling

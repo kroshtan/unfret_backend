@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.17.3](https://github.com/kroshtan/unfret_backend/compare/0.17.2...0.17.3) (2026-12-22)
+
 ### Add-ons: Environment and Ethics read what is sold
 
 * Environment and Ethics no longer answer "Not enough data" for a page whose product is the concern (a live brine
@@ -18,6 +20,13 @@
   sold", 3 "Fined, ordered or ruled against by an authority" (docs/addons.md).
 * Privacy page: with Environment or Ethics on, the page's product text is read by the same language model as the deep
   check.
+* "Ships live or perishable goods a long way" counts only when its quote names a distance or a far origin (overseas,
+  imported, international, from abroad, another continent, ships from a named country): "shipped by mail in a padded
+  envelope" alone no longer raises it.
+
+### Extension
+
+* The self-hosted Unfret Dev build is 0.15.0.244 (was 0.15.0.239).
 
 ## [0.17.2](https://github.com/kroshtan/unfret_backend/compare/0.17.1...0.17.2) (2026-12-20)
 

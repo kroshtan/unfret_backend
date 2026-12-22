@@ -19,7 +19,7 @@ from unfret.graph.skills import Skill, SkillOutput
 from unfret.graph.state import AnalysisState
 
 FORGE = (
-    "<html><body><h1>kroshtan/extension</h1><p>Browser extension. 42 commits. Files: README.md manifest.json</p>"
+    "<html><body><h1>example/extension</h1><p>Browser extension. 42 commits. Files: README.md manifest.json</p>"
     "<p>Install from the store, or load it unpacked.</p></body></html>"
 )
 SHOP_HOME = "<html><body><h1>Lamps &amp; more</h1><p>New collection. Free shipping. Basket</p></body></html>"

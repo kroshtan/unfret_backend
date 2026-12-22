@@ -6,7 +6,8 @@
 // Usage: node render.mjs <video> [--frames t1,t2,...]   (--frames: only those stills, as PNGs, for checking)
 //
 // The look is the website's: Familjen Grotesk (static/fonts), stone grey and ink, Unfret's marks in highlighter
-// yellow, and the receipt mark (static/icons/icon.svg) on the end card.
+// yellow (lines and underlines only: no large yellow-on-black fields), and the receipt mark (static/icons/icon.svg)
+// on the end card.
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,7 +65,7 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
   border-radius: .12em; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; text-align: center;
   white-space: nowrap; color: var(--ink); background: #fff; box-shadow: 0 10px 34px rgba(28,28,26,.22);
   opacity: 0; }
-.cap.caution { color: var(--ink); background: var(--mark); }
+.cap.caution { color: var(--ink); background: var(--paper); box-shadow: inset 0 -.2em 0 var(--mark), 0 10px 34px rgba(28,28,26,.22); }
 .cap.soft { color: var(--ink); background: var(--paper); font-weight: 600; }
 .cap.ink { color: #fff; background: var(--ink); }
 /* The check. */
@@ -82,7 +83,8 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
   text-align: center; }
 #end .line b { display: block; font-weight: 700; }
 #end .web { font-size: 62px; font-weight: 700; font-family: "Space Mono", monospace; margin-top: 44px;
-  background: var(--mark); padding: 0 .2em; }
+  text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: .18em;
+  text-underline-offset: .16em; }
 #end .free { font-size: 44px; color: var(--soft); margin-top: 70px; }
 </style></head><body>
 <section class="scene" id="page">

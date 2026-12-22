@@ -422,15 +422,9 @@ label { color: var(--ink-2); }
 #status[data-kind="error"] { border-left-color: var(--error); }
 [data-kind="error"] { color: var(--error); }
 
-/* ── Home page ───────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── Home page and the install page ──────────────────────────────────────────────────────────────────────────── */
 
 .landing main { max-width: none; padding: 0; }
-.wrap { max-width: var(--page); margin: 0 auto; padding: 0 1rem; }
-.section { padding: 4.5rem 0; }
-.section + .section { padding-top: 1rem; }
-.section-head { max-width: 38rem; margin-bottom: 2rem; }
-.section-head h2 { margin: 0 0 0.6rem; font-size: clamp(1.45rem, 1.2rem + 1vw, 2rem); line-height: 1.2; letter-spacing: -0.02em; }
-.section-head p { margin: 0; color: var(--ink-2); font-size: 1.08rem; }
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -444,23 +438,7 @@ label { color: var(--ink-2); }
   font-weight: 600;
 }
 
-.hero { padding: 3.5rem 0 3rem; }
-.hero .wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: 3rem; align-items: center; }
-.hero h1 {
-  margin: 0 0 1.1rem;
-  font-size: clamp(2.4rem, 1.6rem + 3.4vw, 4rem);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-}
-.hero h1 .soft { color: var(--brand); }
-.hero .lead { max-width: 33rem; font-size: clamp(1.08rem, 1rem + 0.35vw, 1.25rem); margin-bottom: 1.75rem; }
-.hero .buttons { gap: 0.75rem; }
-@media (max-width: 56rem) {
-  .hero { padding-top: 2.25rem; }
-  .hero .wrap { grid-template-columns: 1fr; gap: 2.5rem; }
-}
-
-/* The product, drawn in HTML: a shop page sketch with the Unfret popup on top. */
+/* The extension, drawn in HTML (/extension): a shop page sketch with the Unfret popup on top. */
 .demo { position: relative; padding: 0 0 2rem; }
 .demo .shop {
   margin-right: 4.5rem;
@@ -469,23 +447,6 @@ label { color: var(--ink-2); }
   background: var(--surface-2);
   box-shadow: var(--shadow);
   overflow: hidden;
-}
-.demo .bar { display: flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--line); background: var(--surface); }
-.demo .bar i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--line-strong); }
-.demo .bar span {
-  flex: 1;
-  margin-left: 0.6rem;
-  height: 1.5rem;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-.demo .bar b {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 7px;
-  background: var(--brand);
-  box-shadow: 0 0 0 4px var(--brand-soft);
 }
 .demo .page { display: grid; gap: 1rem; width: 52%; min-height: 23rem; padding: 1.4rem; align-content: start; }
 .demo .photo { aspect-ratio: 4 / 3; border-radius: 12px; background: linear-gradient(135deg, var(--brand-soft), var(--line)); }
@@ -558,225 +519,7 @@ label { color: var(--ink-2); }
   .demo .popup { position: static; width: 100%; }
 }
 
-/* Tiles: ads and tradespeople, lower on the home page. */
-.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
-.tile {
-  display: grid;
-  grid-template-columns: 2.75rem 1fr;
-  gap: 1rem;
-  align-items: start;
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-.tile svg { width: 2.75rem; height: 2.75rem; padding: 0.6rem; border-radius: 12px; background: var(--brand-soft); color: var(--brand-ink); }
-.tile h3 { margin: 0.1rem 0 0.3rem; }
-.tile p { margin: 0; color: var(--ink-2); }
-@media (max-width: 48rem) { .tiles { grid-template-columns: 1fr; } }
-.aside-note { margin: 1.5rem 0 0; color: var(--ink-2); max-width: 40rem; }
-
-/* The tricks Unfret catches: one card each, with a made-up example of how the trick looks on a shop. */
-.patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.pattern {
-  display: flex;
-  flex-direction: column;
-  padding: 1.1rem 1.15rem 1.2rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-.pattern h3 { margin: 0.9rem 0 0.3rem; font-size: 1.05rem; line-height: 1.3; }
-.pattern p { margin: 0; color: var(--ink-2); }
-.pattern .how { margin-top: auto; padding-top: 0.7rem; color: var(--brand-ink); font-size: 0.95rem; }
-.mock {
-  display: flex;
-  align-items: center;
-  min-height: 3.4rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 0.92rem;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.mock-timer b { padding: 0.1rem 0.4rem; border-radius: 6px; background: var(--stop); color: var(--surface); font-variant-numeric: tabular-nums; }
-.mock-banner { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: var(--stop); }
-.mock-banner.quiet { text-transform: none; letter-spacing: 0; font-weight: 600; font-style: italic; color: var(--ink-2); }
-.mock-price s { color: var(--muted); }
-.mock-price b { font-size: 1.1rem; }
-.mock-price i { font-style: normal; font-weight: 700; color: var(--stop); }
-.mock-small small, .mock-reviews small { font-size: 0.72rem; color: var(--muted); }
-.mock-reviews { color: var(--note); }
-
-/* Pricing. */
-.pricing { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; align-items: stretch; }
-.price-list { display: flex; flex-direction: column; gap: 0.5rem; }
-.price-list .prices { flex: 1; }
-.price-note { margin: 0; }
-.prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-.prices li { display: flex; }
-.prices a {
-  flex: 1;
-  display: grid;
-  gap: 0;
-  align-content: center;
-  padding: 1.1rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--ink);
-  text-align: center;
-  text-decoration: none;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
-}
-.prices a:hover { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), var(--shadow); }
-@media (prefers-reduced-motion: no-preference) { .prices a:hover { transform: translateY(-2px); } }
-.prices .choose { margin-top: 0.7rem; color: var(--brand-ink); font-weight: 650; font-size: 0.9rem; }
-.prices .choose { display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; }
-.prices .choose::after {
-  content: "";
-  width: 0.9em;
-  height: 0.9em;
-  background: currentColor;
-  -webkit-mask: var(--i-arrow) center / contain no-repeat;
-  mask: var(--i-arrow) center / contain no-repeat;
-}
-.prices .n { font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
-.prices .unit { color: var(--muted); font-size: 0.85rem; }
-.prices .card-price { margin-top: 0.75rem; font-weight: 650; font-size: 1.1rem; }
-.prices .gift { margin-top: 0.3rem; color: var(--brand-ink); font-size: 0.8rem; line-height: 1.3; }
-.prices li.featured a { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), var(--shadow-sm); }
-.code-box {
-  padding: 1.35rem 1.35rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: linear-gradient(160deg, var(--brand-soft), var(--surface) 70%);
-}
-.code-box h3 { margin: 0 0 0.35rem; font-size: 1.1rem; }
-.code-box p { margin: 0 0 0.9rem; color: var(--ink-2); }
-.code-form { display: flex; gap: 0.5rem; }
-.code-form input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.04em; }
-.code-form input::placeholder { text-transform: none; letter-spacing: 0; }
-@media (max-width: 56rem) { .pricing { grid-template-columns: 1fr; } }
-@media (max-width: 30rem) { .prices { gap: 0.5rem; } .prices a { padding: 0.9rem 0.5rem; } }
-
-/* For developers and agents. */
-.dev {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 2rem;
-  align-items: center;
-  padding: 2rem;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-.dev h2 { margin: 0 0 0.6rem; font-size: 1.5rem; letter-spacing: -0.02em; }
-.dev p { color: var(--ink-2); }
-.dev ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; }
-.terminal {
-  margin: 0;
-  padding: 1.1rem 1.2rem;
-  border-radius: 14px;
-  background: #1c1c1a;
-  color: #e7e6e0;
-  font-family: var(--mono);
-  font-size: 0.88rem;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-break: break-word;
-  border: 1px solid #3a3a36;
-}
-.terminal .c { color: #a9a9a1; }
-.terminal .k { color: #f6c83a; }
-@media (max-width: 52rem) { .dev { grid-template-columns: 1fr; padding: 1.5rem; } }
-
-/* The home page's start (and /nl's): a paste-a-link field in the hero, a real result for the test shop beside it. */
-.hero-start .wrap { align-items: start; }
-.start-check { display: grid; gap: 0.5rem; max-width: 34rem; }
-.start-check .field-row input { flex: 1; min-width: 0; min-height: 3.25rem; }
-.start-check .field-row button { flex: none; }
-.start-hint { margin: 0; color: var(--muted); font-size: 0.95rem; }
-.start-hint button.link { font-size: inherit; }
-.get-buttons { margin-top: 0; }
-/* The hero's eyebrow in two lines (a break after the comma), sized with the page so each line fills the text column:
-   one column under 56rem, two above it. Never wider than the column, down to a 320px phone. */
-.hero .eyebrow.split {
-  display: block;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  font-size: clamp(1.05rem, 6.9vw - 0.15rem, 2.5rem);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-@media (min-width: 56rem) { .hero .eyebrow.split { font-size: clamp(1.6rem, 3.66vw - 0.18rem, 2.375rem); } }
-/* Checking a link on the site: the fallback under the extension and the app, quieter than both. */
-.fallback { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); max-width: 34rem; }
-.fallback-head { margin: 0 0 0.6rem; font-size: 1.05rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
-.fallback .start-check .field-row input { min-height: 2.75rem; }
-.sample {
-  margin: 0;
-  padding: 1.25rem 1.25rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-}
-.sample-page { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
-.sample .verdict { margin-top: 0.75rem; }
-.sample .headline { margin-bottom: 1rem; }
 .card .detail { margin: 0.2rem 0 0; color: var(--ink-2); }
-.sample figcaption { margin-top: 0.9rem; color: var(--muted); font-size: 0.88rem; }
-
-/* What Unfret stands for, in one strip under the hero. */
-.proof-band { border-block: 1px solid var(--line); background: var(--surface-2); }
-.proof { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem 1.75rem; margin: 0 auto; padding-block: 1rem; list-style: none; color: var(--ink-2); font-weight: 600; font-size: 0.95rem; }
-.proof li { display: inline-flex; align-items: center; gap: 0.45rem; }
-.proof li::before, .checklist li::before {
-  content: "";
-  flex: none;
-  width: 1em;
-  height: 1em;
-  background: var(--brand);
-  -webkit-mask: var(--i-check) center / contain no-repeat;
-  mask: var(--i-check) center / contain no-repeat;
-}
-.proof a { color: inherit; }
-@media (max-width: 40rem) { .proof { justify-content: flex-start; } }
-
-.mock-seller small { font-size: 0.72rem; color: var(--muted); }
-
-/* Questions: one fold-out each. */
-.faq { max-width: var(--text); border-top: 1px solid var(--line); }
-.faq details { border-bottom: 1px solid var(--line); }
-.faq summary { display: flex; min-height: 3rem; padding: 0.75rem 0; font-weight: 650; color: var(--ink); }
-.faq details p { margin: 0 0 1rem; padding-left: 1.25rem; color: var(--ink-2); }
-
-/* The page's last line: where developers go. */
-.dev-line { margin: 0 auto; padding-top: 1rem; padding-bottom: 4rem; color: var(--ink-2); }
-
-/* /nl: the Marktplaats example beside the field, and where the rest is. */
-.nl-example { padding: 1.4rem 1.4rem 1.2rem; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); }
-.nl-example h2 { margin: 0 0 0.6rem; font-size: 1.25rem; }
-.nl-example p { color: var(--ink-2); }
-.checklist { display: grid; gap: 0.45rem; margin: 0 0 1rem; padding: 0; list-style: none; }
-.checklist li { display: flex; align-items: baseline; gap: 0.55rem; }
-.checklist li::before { transform: translateY(0.15em); }
-.nl-more { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
-.nl-more h2 { margin: 0 0 0.6rem; font-size: 1.35rem; }
-.nl-more p { color: var(--ink-2); }
-.section-head + #prices + .price-note { margin-top: 0.75rem; }
-.en-links { margin: 0 0 1rem; padding-left: 1.2rem; }
-.en-links li { margin: 0.3rem 0; }
-@media (max-width: 48rem) { .nl-more { grid-template-columns: 1fr; gap: 1rem; } }
 
 /* ── Checkout and sign-in ────────────────────────────────────────────────────────────────────────────────────── */
 

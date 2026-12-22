@@ -253,10 +253,11 @@ async def test_the_page_loads_nothing_from_another_origin(client: httpx.AsyncCli
     assert not re.search(r"<(link|img|iframe|object|embed)\b", page)
     assert not re.search(r"<script\b[^>]*\bsrc=", page)
     assert "@import" not in page
-    # The one url(): the site's own font (Figtree, /static/fonts), same origin.
+    # The only url()s: the site's own fonts (Familjen Grotesk, Space Mono; /static/fonts), same origin.
     assert set(re.findall(r"url\(([^)]*)\)", page)) == {
-        '"/static/fonts/figtree-latin-wght-normal.woff2"',
-        '"/static/fonts/figtree-latin-ext-wght-normal.woff2"',
+        '"/static/fonts/familjen-grotesk-latin-wght-normal.woff2"',
+        '"/static/fonts/familjen-grotesk-latin-ext-wght-normal.woff2"',
+        '"/static/fonts/space-mono-latin-700-normal.woff2"',
     }
     policy = response.headers["content-security-policy"]
     assert "default-src 'none'" in policy

@@ -569,8 +569,9 @@ filled them from the events already recorded), free checks left today (the free 
 `make free-pool` shows within a minute), the stores' row counts, verified "Wrong result?" reports and the top ten nicknames. It also has checks a day for the
 last 30 days, free deep checks given today and this month (`llm_spend_days.free_checks`) and today's whole free amount
 in checks (the ring on the page). This month's donated amount shows from 5 donations on (before that `null`), so no
-single gift can be read; `supporters` counts every donation so far. The page is in the site's look (Figtree from
-`/static/fonts`, allowed by `font-src 'self'`); the stream has a QR code to `/support`, drawn as inline SVG. The Play
+single gift can be read; `supporters` counts every donation so far. The page is in the site's look (Familjen Grotesk
+and Space Mono from `/static/fonts`, allowed by `font-src 'self'`); the stream has a QR code to `/support`, drawn as
+inline SVG. The Play
 app's variant, `/live?app=play`, says nothing about support or donations and its QR code goes to the home page.
 
 The answer is an allow-list of counts (`tests/integration/test_live.py` fails on any other field): no IP address,

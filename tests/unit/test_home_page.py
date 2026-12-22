@@ -313,39 +313,11 @@ async def test_the_dutch_page_is_the_home_page_in_dutch(client: httpx.AsyncClien
     assert "play:" not in page
 
 
-# ── start-check.js: the hand-off to /check ───────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.usefixtures("node")
-def test_a_link_is_handed_to_the_link_checker_once_and_briefly(tmp_path: Path) -> None:
-    for name in ("start-check.js", "check-core.js"):
-        (tmp_path / name).write_text((STATIC_DIR / name).read_text())
-    (tmp_path / "package.json").write_text('{"type": "module"}')
-    script = f"""
-import {{ handOff, takeHandedLink }} from {json.dumps((tmp_path / "start-check.js").as_uri())};
-const store = () => {{ const m = new Map(); return {{
-  getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k),
-  size: () => m.size }}; }};
-const out = [];
-const a = store();
-out.push(handOff("https://shop.example/item", a), takeHandedLink(a), takeHandedLink(a), a.size());
-const stale = store();
-stale.setItem("unfret-start-check", JSON.stringify({{ link: "https://shop.example/x", at: Date.now() - 61000 }}));
-out.push(takeHandedLink(stale), stale.size());
-const junk = store();
-junk.setItem("unfret-start-check", JSON.stringify({{ link: "javascript:alert(1)", at: Date.now() }}));
-out.push(takeHandedLink(junk));
-const off = {{ getItem() {{ throw new Error("off"); }}, setItem() {{ throw new Error("off"); }}, removeItem() {{}} }};
-out.push(handOff("https://shop.example/item", off), takeHandedLink(off), takeHandedLink(undefined));
-process.stdout.write(JSON.stringify(out));
-"""
-    result = subprocess.run(["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True)
-    assert json.loads(result.stdout) == [True, "https://shop.example/item", "", 0, "", 0, "", False, "", ""]
-
-
-def test_the_privacy_statement_names_the_handed_link() -> None:
+def test_the_privacy_statement_says_the_link_checker_keeps_no_links() -> None:
     privacy = _flat((STATIC_DIR / "privacy.html").read_text())
-    assert "a link you paste on the home page, for the moment it takes to open the link checker" in privacy
+    assert 'a link you paste on the <a href="/check">link checker</a> stays in its text field' in privacy
+    assert "paste on the home page" not in privacy
+    assert "sessionStorage" not in (STATIC_DIR / "check.js").read_text()
 
 
 @pytest.mark.parametrize("name", ["footer.html", "footer-nl.html"])

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Website: loose ends of the redesign
+
+* The home page's receipt is labeled "sample receipt · unfret.net/test-shop", with no date or time.
+* `/live` is in the new look: Familjen Grotesk, Space Mono for the figures, the stone and yellow tokens, the new mark
+  in its header (stream mode keeps the app icon).
+* The privacy statement no longer mentions a link handed over from the home page, which no longer has a link field:
+  the link checker (`/check`) keeps a pasted link in its text field only. The unused hand-off (`start-check.js`) and
+  `/check`'s code that read it are removed. It names the site's typefaces as Familjen Grotesk and Space Mono.
+* The old home page's unused styles are removed from `site.css`.
+
 ### Website: the landing page is the demo
 
 * The home page is redesigned: the test shop's product page with Unfret's numbered highlighter marks, and Unfret's

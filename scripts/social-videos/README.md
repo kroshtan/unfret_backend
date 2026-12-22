@@ -12,7 +12,6 @@ node capture.mjs e-no-refunds                     # a real deep check on dev.unf
 node shoot.mjs e-no-refunds                       # the page on a phone + the popup with that result → out/<video>/
 FFMPEG=… node render.mjs e-no-refunds             # → out/<video>/<video>.mp4 and .gif, copied to ../media/videos
 node render.mjs e-no-refunds --frames 2,8.5,15    # single frames as PNGs, to check a change
-node render.mjs e-no-refunds --mascot             # the same with the animated mascot → <video>-mascot.mp4 and .gif
 ```
 
 - **The real pages** aren't named in this public repo: each video's address and the brand's words to blur are in
@@ -27,12 +26,10 @@ node render.mjs e-no-refunds --mascot             # the same with the animated m
   imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"`.
 - Everything generated stays in `out/` (git-ignored); the finished files go to `$UNFRET_VIDEOS_DIR`, by default the
   metarepo's `media/videos`.
-- **The mascot** (`--mascot`): `mascot.mjs` animates the rigged drawing in `assets/unfret-mascot.svg`, one character
-  with two poses: C ("Leaning in", the default) and A ("Close inspection", for close-ups), blending between them.
-  A video's `script.mascot` track (format at the top of `mascot.mjs`) sets where it stands, its poses, hops, blinks
-  and nods per beat; `dark: true` switches to the dark-background colours. Keep it in free space, clear of the
-  captions, the marker strokes and the marked finding, and use it in a few deliberate moments, not every shot.
-  `node mascot.mjs out.svg [dark]` writes pose C as a still.
+- **The look** is the website's: Familjen Grotesk and Space Mono from `src/unfret/static/fonts`, stone grey and ink,
+  Unfret's marks and the warning captions in highlighter yellow, and the receipt mark (`static/icons/icon.svg`) with
+  the headline "Hang on. Let's look at that first." on the end card. The animated mascot (the old green mark with
+  arms and a magnifier) was retired with that mark; it is in git history.
 - **Real pages, one trick each** (`e-`, `f-`, `g-`): English pages, US shops first (the market is the US; a
   Shopify shop shows dollars with `?currency=USD`), each one where Unfret's deep check on dev shows the finding on
   the card today. Earlier versions on Dutch and Czech pages are `ne-…` (videos in `media/videos/non-english`).

@@ -3,14 +3,15 @@
 // out/<video>/ and are copied to DELIVER (media/videos in the metarepo).
 //
 // ffmpeg: $FFMPEG, else `ffmpeg` on the PATH (any build with libx264; `uv run --with imageio-ffmpeg` ships one).
-// Usage: node render.mjs <video> [--mascot] [--frames t1,t2,...]   (--frames: only those stills, as PNGs, for
-// checking; --mascot: with the animated mascot from the script's `mascot` track, as <video>-mascot.mp4 and .gif)
+// Usage: node render.mjs <video> [--frames t1,t2,...]   (--frames: only those stills, as PNGs, for checking)
+//
+// The look is the website's: Familjen Grotesk (static/fonts), stone grey and ink, Unfret's marks in highlighter
+// yellow, and the receipt mark (static/icons/icon.svg) on the end card.
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
-import { mascotMarkup, mascotRuntime } from "./mascot.mjs";
 import { DELIVER, HERE, OUT, VIDEOS } from "./videos.mjs";
 
 const W = 1080;
@@ -28,22 +29,20 @@ const args = process.argv.slice(2);
 const video = VIDEOS.find((v) => v.name === args[0]);
 if (!video) throw new Error(`usage: node render.mjs <video>; one of ${VIDEOS.map((v) => v.name).join(", ")}`);
 const only = args.includes("--frames") ? args[args.indexOf("--frames") + 1].split(",").map(Number) : null;
-const withMascot = args.includes("--mascot");
-if (withMascot && !video.script.mascot) throw new Error(`${video.name} has no mascot track in videos.mjs`);
-const mascot = withMascot ? video.script.mascot : null;
-const output = video.name + (withMascot ? "-mascot" : "");
+const output = video.name;
 const dir = join(OUT, video.name);
 const marks = JSON.parse(readFileSync(join(dir, "page.json"), "utf8"));
 const popup = JSON.parse(readFileSync(join(dir, "popup.json"), "utf8"));
 const url = (file) => pathToFileURL(file).href;
 
 const stage = `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: Figtree; font-weight: 300 900; src: url("${url(join(STATIC, "fonts", "figtree-latin-wght-normal.woff2"))}") format("woff2"); }
-@font-face { font-family: Figtree; font-weight: 300 900; src: url("${url(join(STATIC, "fonts", "figtree-latin-ext-wght-normal.woff2"))}") format("woff2");
+@font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; src: url("${url(join(STATIC, "fonts", "familjen-grotesk-latin-wght-normal.woff2"))}") format("woff2"); }
+@font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; src: url("${url(join(STATIC, "fonts", "familjen-grotesk-latin-ext-wght-normal.woff2"))}") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2C60-2C7F, U+A720-A7FF; }
-:root { --green: #1F8A70; --deep: #0F5C4A; --ink: #12302A; --paper: #F3F8F5; --soft: #E1F1EA; --caution: #B0562A;
-  --caution-soft: #FBEAE1; }
-html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: #fff; font-family: Figtree, sans-serif; }
+@font-face { font-family: "Space Mono"; font-weight: 700; src: url("${url(join(STATIC, "fonts", "space-mono-latin-700-normal.woff2"))}") format("woff2"); }
+/* The website's tokens (static/site.css): stone, ink, paper, one highlighter yellow for Unfret's marks. */
+:root { --ink: #1C1C1A; --stone: #E4E4E0; --paper: #FBFBF8; --soft: #53534D; --mark: #FFD43B; }
+html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: #fff; font-family: "Familjen Grotesk", sans-serif; }
 .scene { position: absolute; inset: 0; overflow: hidden; }
 /* The phone browser. */
 #view { position: absolute; left: 0; top: ${VIEW_TOP}px; width: ${W}px; height: ${H - VIEW_TOP}px; overflow: hidden; background: #fff; }
@@ -56,32 +55,35 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 #chrome { position: absolute; left: 0; top: 0; width: ${W}px; height: ${VIEW_TOP}px; background: #f1f3f4;
   box-shadow: 0 2px 0 rgba(0,0,0,.06); }
 #status { height: ${STATUS}px; display: flex; align-items: center; justify-content: space-between; padding: 0 44px;
-  font: 600 34px Figtree; color: #202124; box-sizing: border-box; }
+  font: 600 34px "Familjen Grotesk"; color: #202124; box-sizing: border-box; }
 #bar { margin: 10px 30px 0; height: 104px; border-radius: 52px; background: #fff; display: flex; align-items: center;
   gap: 24px; padding: 0 36px; box-sizing: border-box; }
 .addr { height: 30px; width: 420px; border-radius: 15px; background: #c9cdd1; filter: blur(7px); }
 /* Captions. */
 .cap { position: absolute; left: 50%; max-width: 940px; box-sizing: border-box; padding: .22em .55em .26em;
-  border-radius: .42em; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; text-align: center;
-  white-space: nowrap; color: var(--ink); background: #fff; box-shadow: 0 10px 34px rgba(18,48,42,.22);
+  border-radius: .12em; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; text-align: center;
+  white-space: nowrap; color: var(--ink); background: #fff; box-shadow: 0 10px 34px rgba(28,28,26,.22);
   opacity: 0; }
-.cap.caution { color: #fff; background: var(--caution); }
-.cap.soft { color: var(--ink); background: var(--soft); font-weight: 700; }
+.cap.caution { color: var(--ink); background: var(--mark); }
+.cap.soft { color: var(--ink); background: var(--paper); font-weight: 600; }
 .cap.ink { color: #fff; background: var(--ink); }
 /* The check. */
-#check { background: var(--paper); transform: translateY(100%); box-shadow: 0 -20px 60px rgba(18,48,42,.25); }
-#card { position: absolute; left: 66px; top: 420px; width: 948px; height: 1060px; border-radius: 40px; overflow: hidden;
-  background: #fff; box-shadow: 0 24px 70px rgba(18,48,42,.22); }
+#check { background: var(--stone); transform: translateY(100%); box-shadow: 0 -20px 60px rgba(28,28,26,.25); }
+#card { position: absolute; left: 66px; top: 420px; width: 948px; height: 1060px; border-radius: 16px; overflow: hidden;
+  background: #fff; box-shadow: 0 24px 70px rgba(28,28,26,.22); }
 #card img { position: absolute; left: 0; top: 0; width: 948px; }
 #check svg { position: absolute; left: 0; top: 0; overflow: visible; }
 /* The end card. */
-#end { background: var(--paper); opacity: 0; display: flex; flex-direction: column; align-items: center;
+#end { background: var(--stone); opacity: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 0; color: var(--ink); }
 #end img { width: 250px; height: 250px; }
-#end .name { font-size: 76px; font-weight: 800; margin-top: 26px; }
-#end .line { font-size: 92px; font-weight: 800; margin-top: 70px; letter-spacing: -.015em; }
-#end .web { font-size: 66px; font-weight: 700; color: var(--green); margin-top: 34px; }
-#end .free { font-size: 44px; color: var(--deep); margin-top: 70px; }
+#end .name { font-size: 76px; font-weight: 700; margin-top: 26px; }
+#end .line { font-size: 92px; font-weight: 400; margin-top: 70px; letter-spacing: -.015em; line-height: 1.08;
+  text-align: center; }
+#end .line b { display: block; font-weight: 700; }
+#end .web { font-size: 62px; font-weight: 700; font-family: "Space Mono", monospace; margin-top: 44px;
+  background: var(--mark); padding: 0 .2em; }
+#end .free { font-size: 44px; color: var(--soft); margin-top: 70px; }
 </style></head><body>
 <section class="scene" id="page">
   <div id="view"><div id="layer"><img src="${url(join(dir, "page.png"))}"><svg id="marks"></svg></div>
@@ -102,14 +104,13 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 <section class="scene" id="end">
   <img src="${url(join(STATIC, "icons", "icon.svg"))}">
   <div class="name">Unfret</div>
-  <div class="line">Check before you pay.</div>
+  <div class="line"><b>Hang on.</b> Let's look at that first.</div>
   <div class="web">unfret.net</div>
-  <div class="free">Quick checks are free.</div>
+  <div class="free">Free for every shopper.</div>
 </section>
 <div id="caps"></div>
-${mascot ? mascotMarkup(mascot, W, H) : ""}
 <script>
-const S = ${JSON.stringify({ script: video.script, marks, popup, W, H, SCALE, VIEW_TOP, mascot })};
+const S = ${JSON.stringify({ script: video.script, marks, popup, W, H, SCALE, VIEW_TOP })};
 const { script } = S;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -172,7 +173,7 @@ const img = document.querySelector("#layer img");
 const strokes = script.strokes.map((s) => {
   const m = S.marks[s.mark];
   const b = { x: m.x * S.SCALE, y: m.y * S.SCALE, width: m.width * S.SCALE, height: m.height * S.SCALE };
-  return { ...s, ...stroke(marksSvg, s.kind === "circle" ? circlePath(b) : underlinePath(b), 9, "#B0562A") };
+  return { ...s, ...stroke(marksSvg, s.kind === "circle" ? circlePath(b) : underlinePath(b), 12, "#FFD43B") };
 });
 
 // Live clocks over the page's countdowns: each shows "start" seconds at t = 0 and counts down by the second; at a
@@ -235,10 +236,7 @@ function camera(t) {
   return keys[keys.length - 1];
 }
 
-const mascot = S.mascot ? (${mascotRuntime.toString()})(S.mascot) : null;
-
 window.frame = (t) => {
-  if (mascot) mascot(t);
   const c = camera(t);
   document.getElementById("layer").style.transform =
     \`scale(\${c.zoom}) translate(\${-c.left * S.SCALE}px, \${-c.top * S.SCALE}px)\`;
@@ -256,7 +254,7 @@ window.frame = (t) => {
   if (!boxStroke && document.fonts.status === "loaded") {
     seed = 11;
     boxStroke = stroke(boxSvg, boxPath({ x: cardLeft + f.x * S.SCALE * popScale, y: ch.findingY,
-      width: f.width * S.SCALE * popScale, height: f.height * S.SCALE * popScale }), 10, "#B0562A");
+      width: f.width * S.SCALE * popScale, height: f.height * S.SCALE * popScale }), 12, "#FFD43B");
   }
   if (boxStroke) draw(boxStroke, progress(t, ch.mark, 0.7));
 
@@ -272,11 +270,11 @@ window.frame = (t) => {
 };
 </script></body></html>`;
 
-writeFileSync(join(dir, `${withMascot ? "mascot-" : ""}stage.html`), stage);
+writeFileSync(join(dir, `stage.html`), stage);
 const browser = await chromium.launch({ channel: "chromium" });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
-  await page.goto(url(join(dir, `${withMascot ? "mascot-" : ""}stage.html`)));
+  await page.goto(url(join(dir, `stage.html`)));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState("load");
   await page.evaluate(() => window.frame(0));
@@ -284,7 +282,7 @@ try {
   if (only) {
     for (const t of only) {
       await page.evaluate((t) => window.frame(t), t);
-      await page.screenshot({ path: join(dir, `${withMascot ? "mascot-" : ""}frame-${t.toFixed(2)}.png`) });
+      await page.screenshot({ path: join(dir, `frame-${t.toFixed(2)}.png`) });
     }
     console.log(`frames in ${dir}`);
   } else {

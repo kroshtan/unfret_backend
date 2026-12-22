@@ -12,8 +12,9 @@ check as plain on/off flags and never stored. Code: `src/unfret/addons/`.
   there is too little to judge. A 0 always means "looked, found nothing".
 - **The overall level is the worst of the consumer protection level and every turned-on add-on's level**
   (Floris, 2026-12-19). When an add-on's level is higher, the label says why: "Level 4 · Raised for Ethics" (never the
-  level's usual name), `risk.raised_by` lists the add-ons at that level, and the explanation ends with "Raised to 4
-  because Ethics is on: …".
+  level's usual name), `risk.raised_by` lists the add-ons at that level, and the explanation ends with `raised_text`,
+  naming every one of them: "Raised to 4 by Ethics. …", or with several "Raised to 2 by Environment and Ethics.
+  Environment: …. Ethics: …".
 - **Always shown underneath** (`verdict.addons`): the unadjusted consumer protection level (`protection`) and each
   turned-on add-on's level, label, explanation and facts.
 - **Positives never lower anything**; notes change nothing.

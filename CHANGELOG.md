@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Add-ons
+
+* When several turned-on add-ons raise the overall level, the explanation (`raised_text`) now names every one of them
+  with its fact ("Raised to 2 by Environment and Ethics. Environment: …. Ethics: …"); it named only the first. With
+  one add-on it reads "Raised to 2 by Environment. …" (was "Raised to 2 because Environment is on: …").
+
 ### Domain age
 
 * The age of a page's web address is the age of its registrable domain: the certificate logs (crt.sh) are asked about

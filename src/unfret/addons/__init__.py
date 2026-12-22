@@ -166,7 +166,11 @@ class AddOns(BaseModel):
         default_factory=list,
         description="The add-ons whose level is the overall level, when it is above the consumer protection level.",
     )
-    raised_text: str = Field(default="", description='"Raised to 4 because Ethics is on: …"; empty when not raised.')
+    raised_text: str = Field(
+        default="",
+        description='Names every add-on in raised_by: "Raised to 2 by Environment and Ethics. Environment: …. '
+        'Ethics: …"; empty when not raised.',
+    )
 
 
 def parse_addons(raw: object) -> list[AddOn]:
@@ -269,6 +273,22 @@ def raised_label(level: int, addons: list[AddOn]) -> str:
     return str(copy["raised_for"]).format(level=level, addons=str(copy["and"]).join(names))
 
 
+def raised_text(level: int, raisers: list[AddOnResult]) -> str:
+    """
+    Why the overall level was raised, naming every add-on that set it: "Raised to 2 by Environment and Ethics. …".
+
+    :param level: The overall level.
+    :param raisers: The results of the add-ons at that level, in :data:`ADDONS` order.
+    :return: The sentence, each add-on's fact after it (labelled with the add-on's name when there are several).
+    """
+    copy = _copy()
+    names = str(copy["and"]).join(r.name for r in raisers)
+    facts = [r.explanation.rstrip(".") + "." for r in raisers]
+    if len(raisers) > 1:
+        facts = [str(copy["raised_fact"]).format(addon=r.name, fact=f) for r, f in zip(raisers, facts, strict=True)]
+    return str(copy["raised_text"]).format(level=level, addons=names, facts=" ".join(facts))
+
+
 def apply(
     verdict: dict[str, Any],
     addons: list[AddOn],
@@ -304,11 +324,9 @@ def apply(
     overall = max([before, *(r.level for r in results if r.level is not None)])
     shown = AddOns(requested=list(addons), protection=protection, results=results)
     if overall > before:
-        raisers = [r for r in results if r.level == overall]
+        raisers = sorted((r for r in results if r.level == overall), key=lambda r: ADDONS.index(r.addon))
         shown.raised_by = [r.addon for r in raisers]
-        shown.raised_text = str(_copy()["raised_text"]).format(
-            level=overall, addon=raisers[0].name, fact=raisers[0].explanation.rstrip(".") + "."
-        )
+        shown.raised_text = raised_text(overall, raisers)
         explanation = "" if before == levels.NONE else str(risk.get("explanation") or "")
         out["risk"] = {
             **risk,

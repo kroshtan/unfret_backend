@@ -110,3 +110,30 @@ export function chooseButtons() {
   const href = (store) => document.querySelector(`[data-store="${store}"]`)?.href ?? "";
   apply(browserChoice(), { chrome: href("chrome"), firefox: href("firefox"), play: href("play") });
 }
+
+/**
+ * Where the landing page's "Add Unfret to your browser" link goes, for a device and browser: the store of the
+ * visitor's own browser on a computer (and Firefox Add-ons in Firefox on Android), else /extension, which lists them
+ * all. The link's words stay the same; without JavaScript it goes to /extension.
+ *
+ * @param {string} choice - From browserChoice().
+ * @returns {"chrome" | "firefox" | "extension"}
+ */
+export function browserLink(choice) {
+  if (choice === "firefox" || choice === "android-firefox") return "firefox";
+  if (choice === "chrome" || choice === "edge" || choice === "opera") return "chrome";
+  return "extension";
+}
+
+/** Point the landing page's browser link ([data-get="browser"]) at the visitor's store (data-chrome, data-firefox). */
+export function chooseBrowserLink() {
+  const list = document.querySelector("[data-chrome]");
+  const link = document.querySelector('[data-get="browser"]');
+  if (!list || !link) return;
+  const target = browserLink(browserChoice());
+  const href = target === "extension" ? "" : list.dataset[target];
+  if (href) {
+    link.href = href;
+    link.rel = "noopener";
+  }
+}

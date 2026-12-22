@@ -97,36 +97,26 @@ def test_scripts_make_no_third_party_requests() -> None:
 async def test_home_page_introduces_unfret_without_third_party_requests(client: httpx.AsyncClient) -> None:
     response = await client.get("/")
     assert response.status_code == 200
-    assert "before you pay" in response.text and "<span>Unfret</span>" in response.text
+    assert "Let's look at that first." in response.text and "<span>Unfret</span>" in response.text
     assert "default-src 'none'" in response.headers["content-security-policy"]
     assert 'href="/extension"' in response.text and 'href="/privacy"' in response.text
-    # Both store links filled in, under the hero's link field.
+    # Both stores filled in for the browser link's script, which points it at the visitor's own (install-button.js).
     assert "{{" not in response.text
-    assert response.text.count(f'href="{settings.chrome_store_url}"') == 1
-    assert response.text.count(f'href="{settings.firefox_store_url}"') == 1
-    assert 'href="https://addons.mozilla.org/' in response.text
-    # Its script fills in the leaderboard and the store buttons.
+    assert response.text.count(f'data-chrome="{settings.chrome_store_url}"') == 1
+    assert response.text.count(f'data-firefox="{settings.firefox_store_url}"') == 1
+    assert 'data-firefox="https://addons.mozilla.org/' in response.text
+    # Its script: the browser link, the marks, the countdown and the add-on switches.
     assert response.text.count("<script") == 1
     assert f'<script type="module" src="/static/{asset_tag()}/home.js"></script>' in response.text
 
 
-async def test_home_page_shows_the_tricks_as_cards_without_real_shops(client: httpx.AsyncClient) -> None:
+async def test_home_page_shows_made_up_examples_without_real_shops(client: httpx.AsyncClient) -> None:
     text = (await client.get("/")).text
-    tricks = text[text.index('id="tricks"') : text.index("</section>", text.index('id="tricks"'))]
-    titles = re.findall(r"<h3>(.*?)</h3>", tricks)
-    assert len(titles) == 10
-    for trick in (
-        "countdown",
-        "closing-down",
-        "“was” price",
-        "far away",
-        "Reviews",
-        "made-up brand",
-        "pay more",
-        "copy",
-    ):
-        assert any(trick in title for title in titles), trick
-    assert "<img" not in tricks and "https://" not in tricks  # made-up examples only: no shop, link or screenshot
+    main = text.split("<main", 1)[1].split("</main>", 1)[0]
+    # The test shop (a made-up shop) and a made-up example shop: no shop's photo, link or screenshot.
+    assert "<img" not in main and "unfret.net/test-shop" in main and "example shop (made up)" in main
+    for word in ("scam", "fraud", "fake", "shop smarter", "peace of mind", "seamless", "AI-powered", "!"):
+        assert word.lower() not in re.sub(r"<[^>]+>", " ", main).lower(), word
     assert "spotted" not in text.lower() and "/v1/showcase" not in text
 
 
@@ -172,7 +162,7 @@ async def test_every_page_has_the_shared_header_and_footer(
     assert page.count('<header class="site-header">') == 1 and page.count('<footer class="site-footer">') == 1
     footer = page.split('<footer class="site-footer">', 1)[1]
     assert (
-        "<p>The free consumer protection tool for online shoppers. Unfret reads" in footer
+        '<p class="line">Unfret, the consumer protection tool, free for every shopper.</p>' in footer
         and "Shop without the worry" not in page
     )  # the home's line
     nav = page.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
@@ -195,10 +185,19 @@ async def test_the_typeface_is_served_from_here(client: httpx.AsyncClient) -> No
     csp = (await client.get("/")).headers["content-security-policy"]
     assert "font-src 'self'" in csp
     css = (STATIC_DIR / "site.css").read_text()
-    assert 'url("fonts/figtree-latin-wght-normal.woff2")' in css and "@import" not in css
-    font = await client.get(f"/static/{asset_tag()}/fonts/figtree-latin-wght-normal.woff2")
-    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
-    assert (STATIC_DIR / "fonts" / "OFL-Figtree.txt").exists()  # the licence ships with it
+    assert "@import" not in css and "fonts.googleapis" not in css and "fonts.gstatic" not in css
+    for name in (
+        "familjen-grotesk-latin-wght-normal",
+        "familjen-grotesk-latin-ext-wght-normal",
+        "space-mono-latin-400-normal",
+        "space-mono-latin-700-normal",
+    ):
+        assert f'url("fonts/{name}.woff2")' in css, name
+        font = await client.get(f"/static/{asset_tag()}/fonts/{name}.woff2")
+        assert font.status_code == 200 and font.headers["content-type"] == "font/woff2", name
+    # The licences ship with them: both are under the SIL Open Font License.
+    for licence in ("OFL-FamiljenGrotesk.txt", "OFL-SpaceMono.txt"):
+        assert "SIL Open Font License, Version 1.1" in (STATIC_DIR / "fonts" / licence).read_text(), licence
 
 
 def test_icons_are_drawn_not_typed() -> None:
@@ -255,22 +254,19 @@ async def test_developers_are_one_click_away_from_every_page(client: httpx.Async
     header = (STATIC_DIR / "partials" / "header.html").read_text()
     footer = (STATIC_DIR / "partials" / "footer.html").read_text()
     assert 'href="/developers">Developers</a>' in header
-    assert 'href="/developers">Developers and AI agents</a>' in footer
+    assert 'href="/developers">Developers</a>' in footer
     assert 'href="/llms.txt"' not in footer  # humans get a page, machines get llms.txt from it
     home = (await client.get("/")).text
-    assert 'href="/developers">developer page</a>' in home
+    assert 'href="/developers">Developers</a>' in home.split('<footer class="site-footer">', 1)[1]
     assert "/developers" in app.openapi()["info"]["description"]  # /docs points there too
 
 
-def test_the_home_page_leads_with_protection_and_keeps_ads_and_trades_lower() -> None:
+def test_the_home_page_leads_with_the_demo_then_what_it_wont_do() -> None:
     page = (STATIC_DIR / "index.html").read_text()
-    hero = page.split('<section class="hero', 1)[1].split("</section>", 1)[0]
-    assert "The consumer protection tool,<br> free for every shopper" in hero and "risk level" in " ".join(
-        hero.split()
-    )
-    names = ("questions", "levels", "addons", "tricks", "together", "beyond")
-    order = [page.index(f'aria-labelledby="{name}-heading"') for name in names]
-    assert order == sorted(order)  # the shopper's questions first; ads and tradespeople a secondary section below
+    names = ('class="say"', 'class="browser"', 'class="act"', 'class="rcpt"', 'id="wont"', 'id="addons"', 'id="pay"')
+    order = [page.index(name) for name in names]
+    assert order == sorted(order)  # the headline, the shop and the install links, the receipt, then the sections
+    assert "<h1><b>Hang on.</b> Let's look at that first.</h1>" in page
 
 
 @pytest.mark.parametrize("path", ["/check", "/"])
@@ -335,10 +331,12 @@ def test_the_privacy_statement_names_every_key_the_site_keeps_in_the_browser() -
 
 
 async def test_the_home_page_says_which_shops_need_the_extension_or_app(client: httpx.AsyncClient) -> None:
-    hero = (await client.get("/")).text.split('<section class="hero', 1)[1].split("</section>", 1)[0]
-    note = " ".join(hero.split("turn automatic checks away", 1)[1].split("</p>", 1)[0].split())
-    assert "browser extension and the Android app still read them" in note
-    assert 'href="/check"' in note  # where the list is
+    page = (await client.get("/")).text
+    web = " ".join(page.split('<p class="web">', 1)[1].split("</p>", 1)[0].split())
+    assert web == (
+        'Only have a link and no time to install? <a href="/check">Check it on the web</a>. Some shops turn that'
+        " away; the extension and app still read them."
+    )
 
 
 def _run_install_button(tmp_path: Path, calls: list[str]) -> list[Any]:
@@ -562,3 +560,12 @@ async def test_the_support_page_counts_the_pool_from_the_settings(
         page = " ".join((await client.get("/support")).text.split())
         assert f"until it holds about {target} checks." in page, cost
         assert f"A day can use about {day} checks," in page, cost
+
+
+@pytest.mark.usefixtures("node")
+def test_the_landing_browser_link_goes_to_the_visitors_own_store(tmp_path: Path) -> None:
+    agents = [DESKTOP_CHROME, DESKTOP_EDGE, DESKTOP_FIREFOX, ANDROID_FIREFOX, ANDROID_CHROME, IPHONE, MAC_SAFARI]
+    calls = [f"m.browserLink(m.browserChoice({json.dumps(agent)}, undefined, 0))" for agent in agents]
+    assert _run_install_button(tmp_path, calls) == [
+        "chrome", "chrome", "firefox", "firefox", "extension", "extension", "chrome"
+    ]  # fmt: skip

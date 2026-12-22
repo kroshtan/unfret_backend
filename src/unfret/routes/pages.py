@@ -150,12 +150,13 @@ router = APIRouter(include_in_schema=False)
 @router.get("/", response_class=HTMLResponse)
 def home(app: str | None = None) -> HTMLResponse:
     """
-    The home page: Unfret for shoppers (also the homepage of the store listing), with one line to ``/developers``.
+    The home page: Unfret for shoppers (also the homepage of the store listing).
 
-    The risk levels are named in the result card's words (the copy catalogue), and the page names ``/nl`` as its
-    Dutch counterpart. The Play app links to ``/?app=play``: no menu, no link-checking form and no mention of
-    donating (Google Play's payments policy), its links kept to the pages that have a Play variant
-    (:func:`play_variant`).
+    The hero is the demo: the test shop with Unfret's marks, and its receipt beside it; then what Unfret won't do, the
+    add-ons and paying it forward. Its menu leads within the page (``header-landing.html``). The risk levels are named
+    in the result card's words (the copy catalogue), and the page names ``/nl`` as its Dutch counterpart. The Play app
+    links to ``/?app=play``: no menu, no install links, no link checker and no mention of donating (Google Play's
+    payments policy), its links kept to the pages that have a Play variant (:func:`play_variant`).
 
     :param app: ``play`` for the Play app's variant.
 
@@ -165,13 +166,23 @@ def home(app: str | None = None) -> HTMLResponse:
     if play:
         page = template("index.html", header="header-play.html", footer="footer-play.html")
     else:
-        page = with_store_links(template("index.html", "/"))
-    page = page.replace("{{hreflang}}", "" if play else hreflang_links())
-    for level, key in levels.KEYS.items():
-        page = page.replace(f"{{{{level_{level}}}}}", html.escape(level_label(key)))
+        page = with_store_links(template("index.html", header="header-landing.html"))
+    page = with_level_labels(page.replace("{{hreflang}}", "" if play else hreflang_links()))
     if play:
         return HTMLResponse(versioned(play_variant(page, "/")), headers=PLAY_HEADERS)
     return HTMLResponse(versioned(web_variant(page)), headers=PAGE_HEADERS)
+
+
+def with_level_labels(page: str) -> str:
+    """
+    Fill in the risk levels' words (``{{level_0}}`` … ``{{level_4}}``), as the result card says them.
+
+    :param page: A page's HTML.
+    :return: The HTML with the levels' words.
+    """
+    for level, key in levels.KEYS.items():
+        page = page.replace(f"{{{{level_{level}}}}}", html.escape(level_label(key)))
+    return page
 
 
 def level_label(key: str) -> str:
@@ -200,16 +211,17 @@ def hreflang_links() -> str:
 @router.get("/nl", response_class=HTMLResponse)
 def dutch() -> HTMLResponse:
     """
-    The one Dutch page: check the seller before you pay, with Marktplaats as the example, and iDEAL | Wero.
+    The one Dutch page: the home page in Dutch, with the same test shop and receipt.
 
-    Everything else is on the English pages it links to; the shared header stays English, marked as such, and the
-    footer is the shared one's Dutch copy (``partials/footer-nl.html``: the same links, marked as English pages).
+    The receipts stay in English, as Unfret prints them. Everything else is on the English pages it links to; the
+    menu leads within the page (``partials/header-landing-nl.html``) and the footer is the shared one's Dutch copy
+    (``partials/footer-nl.html``: the same links, marked as English pages).
 
     :return: The page.
     """
-    page = with_store_links(template("nl.html", footer="footer-nl.html")).replace("{{hreflang}}", hreflang_links())
-    page = page.replace('<header class="site-header">', '<header class="site-header" lang="en">', 1)
-    return HTMLResponse(versioned(page), headers=PAGE_HEADERS)
+    page = with_store_links(template("nl.html", footer="footer-nl.html", header="header-landing-nl.html"))
+    page = with_level_labels(page.replace("{{hreflang}}", hreflang_links()))
+    return HTMLResponse(versioned(web_variant(page)), headers=PAGE_HEADERS)
 
 
 def with_store_links(template: str) -> str:

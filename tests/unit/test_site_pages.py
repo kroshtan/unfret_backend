@@ -523,11 +523,11 @@ async def test_the_play_apps_home_page_never_mentions_donating_and_keeps_the_vis
     assert "<nav" not in page and 'id="start-check"' not in page
     hrefs = [href.group(1) for href in (_HREF.search(tag) for tag in _ANCHOR.findall(page)) if href]
     assert hrefs and all(h.startswith("mailto:") or h.split("#")[0].endswith("?app=play") for h in hrefs), hrefs
-    assert "Free for shoppers" in page and "Checks are free for shoppers; developers" in page
-    # The web's home page keeps its donation section, without the Play app's markers or text.
+    assert "Share a link to the Unfret app" in page and "Free for every shopper." in page
+    assert 'id="pay"' not in page and "chipped in" not in page and "Pay it forward" not in page
+    assert 'id="mk-1"' in page and 'id="rl-1"' in page  # the demo itself stays, marks and all
+    # The web's home page keeps paying it forward, without the Play app's markers or text.
     web = (await client.get("/")).text
     assert (
-        'href="/support">Support Unfret</a>' in web
-        and "play:" not in web
-        and "Share a link to the Unfret app" not in web
+        'href="/donate">Pay it forward' in web and "play:" not in web and "Share a link to the Unfret app" not in web
     )

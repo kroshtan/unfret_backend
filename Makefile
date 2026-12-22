@@ -18,8 +18,12 @@ lint:  ## Run all pre-commit hooks (ruff, mypy, pydoclint, ...) on every file
 # fixed one. Only langgraph-sdk's remote client and langsmith's tracing import it; the app uses neither (tracing is
 # forced off in unfret.llm), so nothing calls orjson on a page's or a request's data. Ignored with the owner's OK:
 # drop these four once a fixed orjson exists, and bump it.
+# Pillow's CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, seen 2026-12-22) is in ImageMath's integer divide and modulo, and
+# names 13.0.0, the newest, with no fixed release. Unfret never calls ImageMath (only Image, ImageOps, ImageDraw and
+# ImageFont), so it isn't reachable from Unfret. Ignored with the owner's OK (2026-12-22): drop it once a fixed Pillow
+# exists, and bump it.
 AUDIT_IGNORE = --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 \
-	--ignore-vuln PYSEC-2026-4406
+	--ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-137940
 
 audit:  ## Check the locked dependencies for known vulnerabilities (pip-audit)
 	uv export --frozen --all-groups --no-hashes --no-emit-project > .audit-requirements.txt

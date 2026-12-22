@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Domain age
+
+* The age of a page's web address is the age of its registrable domain: the certificate logs (crt.sh) are asked about
+  `example.com`, never the page's subdomain. A page on a subdomain set up recently (its own first certificate weeks
+  old) of an older domain read as a "Brand-new web shop".
+* "New" (`domain_age.under_6_months`) goes by the registration date when the registry gives one; an old registration
+  with a recent first certificate is no longer new. The first certificate counts only when the registry answered
+  without a date. A failed registry lookup (timeout, 5xx) never counts as new.
+* No date from the registry or a certificate is now unknown (`domain_age.known` 0), never an age of 0 years.
+* RDAP never asks about a public suffix itself (`co.uk`); the registrable domain is asked first.
+
 ## [0.17.3](https://github.com/kroshtan/unfret_backend/compare/0.17.2...0.17.3) (2026-12-22)
 
 ### Add-ons: Environment and Ethics read what is sold

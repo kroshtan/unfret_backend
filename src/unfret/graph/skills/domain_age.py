@@ -45,7 +45,7 @@ from unfret.graph.skills import (
 from unfret.graph.skills.claims import claimed_founding
 from unfret.graph.state import AnalysisState
 from unfret.net import fetch_public, hostname
-from unfret.price_store import registrable_domain
+from unfret.price_store import _TWO_LABEL_SUFFIXES, registrable_domain
 
 # The first-seen sources (unfret.shopper names them; it imports the graph, so not imported from there).
 COMMON_CRAWL, WAYBACK, UNFRET = "commoncrawl", "wayback", "unfret"
@@ -94,17 +94,19 @@ def parse_rdap(data: dict[str, Any]) -> dict[str, Any]:
 
 def candidates(domain: str) -> list[str]:
     """
-    The names to try in RDAP, the likely registrable domain first.
+    The names to try in RDAP, the registrable domain first.
 
-    Without a public-suffix list: the last two labels (``example.com``), then the last three (``example.co.uk``),
-    then the full hostname.
+    The registrable domain (:func:`unfret.price_store.registrable_domain`: ``example.co.uk``), then the last two and
+    three labels and the full hostname, never a known public suffix itself (``co.uk``): a registry may answer for
+    that with its own, unrelated record.
 
     :param domain: A hostname such as ``shop.example.co.uk``.
     :return: Distinct candidates, most likely first.
     """
-    labels = domain.lower().split(".")
-    names = [".".join(labels[-n:]) for n in (2, 3) if len(labels) >= n] + [".".join(labels)]
-    return list(dict.fromkeys(n for n in names if "." in n))
+    labels = domain.lower().rstrip(".").split(".")
+    names = [registrable_domain(domain)] + [".".join(labels[-n:]) for n in (2, 3) if len(labels) >= n]
+    names.append(".".join(labels))
+    return list(dict.fromkeys(n for n in names if "." in n and n not in _TWO_LABEL_SUFFIXES))
 
 
 def _not_found(exc: Exception) -> bool:
@@ -260,19 +262,23 @@ class DomainAgeSkill(Skill):
         :param state: Current graph state; uses ``url`` and ``page_type``.
         :return: The skill's features and findings.
         """
-        domain = hostname(state.get("url", ""))
-        if not domain or not settings.network_lookups:
+        host = hostname(state.get("url", ""))
+        if not host or not settings.network_lookups:
             return self.output({"known": False}, note="No domain to look up.")
+        # The age of the registrable domain, never of the host: a shop on a subdomain (shop.example.com) is as old
+        # as example.com, and a subdomain's own first certificate (a server set up last month) says nothing of it.
+        domain = registrable_domain(host)
         # Both lookups at once; a failed one (raised, so not cached) only costs its own signal.
         rdap_result, cert_result = await asyncio.gather(
             cached_fact("rdap", domain, lambda: rdap_lookup(domain)),
             cached_fact("crtsh", domain, lambda: first_certificate(domain)),
             return_exceptions=True,
         )
+        rdap_failed = isinstance(rdap_result, BaseException)
         rdap = None if isinstance(rdap_result, BaseException) else rdap_result
         cert = None if isinstance(cert_result, BaseException) else cert_result
         registered = (rdap or {}).get("registered")
-        seen = await _first_seen(domain, state) if registered is None else None
+        seen = await _first_seen(host, state) if registered is None else None
         first_seen, source = seen or (None, WAYBACK)
         today = datetime.now(tz=UTC).date()
         archive_age = _days_since(first_seen, today)
@@ -290,18 +296,19 @@ class DomainAgeSkill(Skill):
                 Observation(
                     type="archive_first_capture",
                     evidence=f"Online since at least {first_seen}, per {shopper.SEEN_BY[source]} "
-                    f"({_HOW[source].format(domain=domain)}; a minimum, not the registration date).",
+                    f"({_HOW[source].format(domain=host)}; a minimum, not the registration date).",
                 )
             ]
             if archive
             else []
         )
-        if rdap is None and cert is None:
-            note = f"No registration or certificate data for {domain}."
-            return self.output({"known": False} | archive, archived, note=note)
-
         age = _days_since(registered, today)
         cert_age = _days_since(cert, today)
+        if age is None and cert_age is None:
+            # No date from either source (a failed lookup, a registry that publishes none, no certificate): the
+            # age is unknown, never "new" (an age of 0 would read as a brand-new domain).
+            note = f"No registration or certificate date for {domain}."
+            return self.output({"known": False} | archive, archived, note=note)
         expires = (rdap or {}).get("expires")
         term = (
             (date.fromisoformat(expires) - date.fromisoformat(registered)).days / 365
@@ -324,11 +331,14 @@ class DomainAgeSkill(Skill):
         if term is not None and term <= 1.1:
             observations.append(Observation(type="term", evidence="Registered for one year only."))
 
-        youngest = min((d for d in (age, cert_age) if d is not None), default=None)
+        # New only by the registration date when the registry gives one (an old registration with a recent first
+        # certificate is an old domain that got HTTPS late), else by the first certificate when the registry
+        # answered without a date. A failed registry lookup is unknown, never new: the next check asks again.
+        new_by = age if age is not None else None if rdap_failed else cert_age
         features: dict[str, float | bool] = {
             "known": True,
             "age_years": (age if age is not None else cert_age or 0) / 365,
-            "under_6_months": youngest is not None and youngest < 183,
+            "under_6_months": new_by is not None and new_by < 183,
             "term_years": term if term is not None else 0.0,
             "redacted": bool(rdap and rdap.get("redacted")),
             "cert_age_years": (cert_age or 0) / 365,

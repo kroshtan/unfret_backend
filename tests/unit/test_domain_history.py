@@ -441,7 +441,8 @@ async def test_paced_out_or_refused_it_is_skipped_and_not_cached(monkeypatch: py
     monkeypatch.setattr(domain_history, "fetch_public", _first_copy())
     monkeypatch.setattr(domain_history.pace, "paused_until", float("inf"))  # the archive refused us lately
     out = await DomainAgeSkill().run(_age_state("https://trailstone.example/p"))
-    assert out["features"]["domain_age.known"] == 1.0 and "domain_age.archive_age_years" not in out["features"]
+    # No date from the registry or a certificate: unknown (never an age of 0, which reads as brand-new).
+    assert out["features"]["domain_age.known"] == 0.0 and "domain_age.archive_age_years" not in out["features"]
 
     async def refused(url: str, **_: Any) -> bytes:
         raise httpx.ConnectError("Connection refused")

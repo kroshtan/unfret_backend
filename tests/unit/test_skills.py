@@ -4,7 +4,7 @@ import asyncio
 import io
 import json
 import math
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -461,8 +461,14 @@ def test_parse_rdap_and_certificates() -> None:
 
 def test_rdap_candidates_start_with_the_registrable_domain() -> None:
     assert domain_age.candidates("shop.example.com") == ["example.com", "shop.example.com"]
-    assert domain_age.candidates("www.example.co.uk") == ["co.uk", "example.co.uk", "www.example.co.uk"]
+    # Never a public suffix itself: a registry may answer for "co.uk" with its own record.
+    assert domain_age.candidates("www.example.co.uk") == ["example.co.uk", "www.example.co.uk"]
     assert domain_age.candidates("example.nl") == ["example.nl"]
+    assert domain_age.candidates("git.forge.example.com") == [
+        "example.com",
+        "forge.example.com",
+        "git.forge.example.com",
+    ]
 
 
 def _status(code: int) -> httpx.HTTPStatusError:
@@ -482,7 +488,7 @@ async def test_rdap_not_found_moves_on_but_an_outage_raises(monkeypatch: pytest.
     monkeypatch.setattr(domain_age, "fetch_public", fetch)
     found = await domain_age.rdap_lookup("www.shop.co.uk")
     assert found is not None and found["registered"] == "2020-01-01"
-    assert asked == ["co.uk", "shop.co.uk"]
+    assert asked == ["shop.co.uk"]
 
     async def down(url: str, **_: Any) -> bytes:
         raise _status(503)
@@ -512,6 +518,86 @@ async def test_a_registry_outage_is_not_cached_as_unknown(monkeypatch: pytest.Mo
     again = await skill.run(state(PageFacts(), url="https://pop-up.example", page_type="storefront"))
 
     assert again["features"]["domain_age.known"] == 1.0  # the outage wasn't remembered
+
+
+def _ago(days: int) -> str:
+    return (datetime.now(tz=UTC).date() - timedelta(days=days)).isoformat()
+
+
+def _domain_lookups(rdap: dict[str, Any] | Exception, certificates: list[str], asked: list[str]) -> Any:
+    """A stand-in for domain_age's fetch_public: the registry's answer (or failure) and crt.sh's certificates."""
+
+    async def fetch(url: str, **_: Any) -> bytes:
+        asked.append(url)
+        if "crt.sh" in url:
+            return json.dumps([{"not_before": f"{d}T00:00:00"} for d in certificates]).encode()
+        if isinstance(rdap, Exception):
+            raise rdap
+        return json.dumps(rdap).encode()
+
+    return fetch
+
+
+def _registered(days: int, term_days: int = 365) -> dict[str, Any]:
+    return {
+        "events": [
+            {"eventAction": "registration", "eventDate": _ago(days)},
+            {"eventAction": "expiration", "eventDate": _ago(days - term_days)},
+        ]
+    }
+
+
+async def _domain_age(monkeypatch: pytest.MonkeyPatch, url: str, rdap: Any, certs: list[str]) -> tuple[Any, list[str]]:
+    asked: list[str] = []
+    monkeypatch.setattr(settings, "network_lookups", True)
+    monkeypatch.setattr(settings, "crtsh_url", "https://crt.sh/")
+    monkeypatch.setattr(settings, "domain_history", False)
+    monkeypatch.setattr(domain_age, "fetch_public", _domain_lookups(rdap, certs, asked))
+    out = await DomainAgeSkill().run(state(PageFacts(), url=url, page_type="storefront"))
+    return out["features"], asked
+
+
+async def test_a_subdomain_gets_the_age_of_its_registrable_domain(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: a page on a subdomain set up weeks ago (its own first certificate recent) of a domain registered
+    # years ago read as a brand-new web shop, because crt.sh was asked about the subdomain.
+    f, asked = await _domain_age(
+        monkeypatch, "https://git.forge.example/repo", _registered(3000, 3000 + 365), [_ago(2900)]
+    )
+    assert f["domain_age.under_6_months"] == 0.0 and f["domain_age.age_years"] > 8
+    assert [u for u in asked if "crt.sh" in u] == ["https://crt.sh/?q=forge.example&output=json"]
+    assert [u.rsplit("/", 1)[-1] for u in asked if "crt.sh" not in u] == ["forge.example"]
+
+
+async def test_an_old_registration_with_a_recent_first_certificate_is_not_new(monkeypatch: pytest.MonkeyPatch) -> None:
+    f, _ = await _domain_age(monkeypatch, "https://shop.example", _registered(3000, 3000 + 365), [_ago(40)])
+    assert f["domain_age.under_6_months"] == 0.0 and f["domain_age.known"] == 1.0
+
+
+async def test_a_failed_registry_lookup_never_counts_as_new(monkeypatch: pytest.MonkeyPatch) -> None:
+    for failure in (httpx.ConnectTimeout("slow registry"), _status(503)):
+        fact_cache.use_store(fact_cache.MemoryStore())
+        f, _ = await _domain_age(monkeypatch, "https://shop.example", failure, [_ago(40)])
+        assert f["domain_age.under_6_months"] == 0.0
+        fact_cache.use_store(fact_cache.MemoryStore())
+        f, _ = await _domain_age(monkeypatch, "https://shop.example", failure, [])
+        assert f["domain_age.known"] == 0.0 and "domain_age.age_years" not in f
+        assert "domain_age.under_6_months" not in f
+
+
+async def test_no_date_anywhere_is_unknown_not_new(monkeypatch: pytest.MonkeyPatch) -> None:
+    no_date = {"events": [{"eventAction": "last changed", "eventDate": _ago(30)}], "entities": []}
+    f, _ = await _domain_age(monkeypatch, "https://shop.example", no_date, [])
+    assert f["domain_age.known"] == 0.0 and "domain_age.age_years" not in f
+
+
+async def test_new_by_the_registration_or_a_registry_without_a_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    f, _ = await _domain_age(monkeypatch, "https://pop-up.example", _registered(40), [_ago(39)])
+    assert f["domain_age.under_6_months"] == 1.0
+    fact_cache.use_store(fact_cache.MemoryStore())
+    # A registry that publishes no date (.nl): the first certificate of the domain says how new it is.
+    no_date = {"events": [{"eventAction": "last changed", "eventDate": _ago(30)}], "entities": []}
+    f, _ = await _domain_age(monkeypatch, "https://pop-up.example", no_date, [_ago(39)])
+    assert f["domain_age.under_6_months"] == 1.0
 
 
 async def test_domain_age_skips_without_network(monkeypatch: pytest.MonkeyPatch) -> None:

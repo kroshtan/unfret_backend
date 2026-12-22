@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.18.0](https://github.com/kroshtan/unfret_backend/compare/0.17.3...0.18.0) (2026-12-22)
+
 ### The receipt mark on stone
 
 * The full-square icon (`static/icons/icon-maskable.svg` and its 512 px PNG) and `/live`'s stream tile put the
@@ -69,6 +71,10 @@
   without a date. A failed registry lookup (timeout, 5xx) never counts as new.
 * No date from the registry or a certificate is now unknown (`domain_age.known` 0), never an age of 0 years.
 * RDAP never asks about a public suffix itself (`co.uk`); the registrable domain is asked first.
+
+### Extension
+
+* The self-hosted Unfret Dev build is 0.15.0.250 (was 0.15.0.244).
 
 ## [0.17.3](https://github.com/kroshtan/unfret_backend/compare/0.17.2...0.17.3) (2026-12-22)
 

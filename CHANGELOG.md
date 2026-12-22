@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Website: the landing page is the demo
+
+* The home page is redesigned: the test shop's product page with Unfret's numbered highlighter marks, and Unfret's
+  receipt beside it (below it on a phone), its lines numbered to the marks, with where each was seen, the total (4) and
+  the 0–4 key. Then "What it won't do", the Environment, Ethics and Data add-ons with an example receipt whose switches
+  work, and paying it forward (`/donate`). The headline is "Hang on. Let's look at that first."
+* Each mark is a button: it brings its receipt line into view and lights it up for a moment, and the line's number
+  leads back to the mark (keyboard focus moves with it; no scrolling animation under `prefers-reduced-motion`).
+* The install links are "Add Unfret to your browser" (to the visitor's own store, else `/extension`) and "Get the
+  Android app" (Google Play, with the APK from `/android` for phones without it); checking a link on the web is a
+  sentence after them. The home page's paste-a-link field and the reporters' leaderboard are gone from it (`/check`
+  and the apps keep both).
+* The Play app's home page (`/?app=play`) keeps the demo, with no install links, link checker or donating.
+* `/nl` is the same page in Dutch; the receipts on it stay in English, as Unfret prints them.
+* A new look site-wide: stone grey, one highlighter yellow, red only on a receipt's total, Familjen Grotesk for the
+  pages and Space Mono for what a receipt prints, in light and dark. Both fonts are served from the site (SIL Open
+  Font License, `static/fonts/OFL-*.txt`); nothing is loaded from elsewhere. New header and footer on every page; the
+  link checker's result card keeps its layout, in the new colors. `/live` keeps Figtree for now.
+
 ### Add-ons
 
 * When several turned-on add-ons raise the overall level, the explanation (`raised_text`) now names every one of them

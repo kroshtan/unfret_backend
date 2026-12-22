@@ -1,0 +1,217 @@
+/* The landing pages (/ and /nl): the hero is the demo. The test shop's product page, with Unfret's numbered
+   highlighter marks, and beside it (below it on a phone) Unfret's receipt, its lines numbered to the marks. Page voice
+   in Familjen Grotesk; Space Mono only for what the receipt prints. One highlighter yellow for Unfret's marks; red ink
+   only on the total. Every rule is under .lp, so the rest of the site (site.css) is untouched. Tokens: site.css. */
+
+.lp {
+  --shop-cta: #c53e19;
+  --shop-cta-ink: #ffffff;
+  --shop-red: #c22d2d;
+  --shop-star: #c98a06;
+  --shopfont: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 1.075rem;
+}
+@media (prefers-color-scheme: dark) {
+  .lp { --shop-cta: #b8401b; --shop-red: #ff8a7f; --shop-star: #f0b232; }
+}
+
+.lp h1, .lp h2, .lp h3 { margin: 0; text-wrap: balance; font-weight: 600; }
+.lp p { margin: 0; }
+.lp a { color: inherit; }
+.lp mark { background: var(--mark); color: var(--mark-ink); padding: 0.05em 0.2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.lp .wrap { max-width: var(--page); margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.lp .slipbox :focus-visible { outline-color: var(--paper-ink); }
+
+/* ── Scene ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.lp .scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-areas: "left say" "left rcpt";
+  grid-template-rows: auto 1fr;
+  gap: 1.75rem 3.5rem;
+  align-items: start;
+  padding-block: 1.5rem 4rem;
+}
+.lp .say { grid-area: say; padding-top: 0.5rem; }
+.lp .say h1 { font-size: clamp(2rem, 3.5vw, 3rem); line-height: 1.08; letter-spacing: -0.012em; font-weight: 400; }
+.lp .say h1 b { font-weight: 700; display: block; }
+.lp .say p { margin-top: 0.9rem; color: var(--muted); max-width: 30rem; }
+.lp .left { grid-area: left; min-width: 0; position: sticky; top: 1rem; display: grid; gap: 1.75rem; }
+.lp .shopwrap, .lp .act { min-width: 0; }
+.lp .rcpt { grid-area: rcpt; min-width: 0; }
+
+/* ── The shop page (deliberately not Unfret's look) ───────────────────────────────────────────────────────────── */
+
+.lp .browser { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-family: var(--shopfont); color: var(--ink); }
+.lp .chrome { display: flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); }
+.lp .chrome i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--line); flex: none; }
+.lp .chrome .url { margin-left: 0.4rem; padding: 0.15rem 0.6rem; border: 1px solid var(--line); border-radius: 99px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp .chrome .ext { width: 1.5rem; height: 1.5rem; border-radius: 4px; background: var(--mark); color: var(--mark-ink); display: grid; place-items: center; font: 700 0.72rem var(--mono); flex: none; }
+.lp .shop { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 1.2rem; padding: 1.2rem 1.2rem 1.3rem 2.4rem; }
+.lp .photo { background: #10132b; border-radius: 6px; aspect-ratio: 1; max-width: 100%; }
+.lp .photo svg { width: 100%; height: 100%; display: block; }
+.lp .buybox { display: grid; gap: 0.55rem; align-content: start; font-size: 0.92rem; min-width: 0; }
+.lp .vendor { font-size: 0.72rem; letter-spacing: 0.12em; color: var(--muted); font-weight: 600; }
+.lp .pname { font-size: 1.02rem; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lp .m { position: relative; }
+.lp .tag { position: absolute; left: -2.05rem; top: 0.05rem; }
+.lp .n { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; background: var(--ink); color: var(--bg); font: 700 0.74rem/1 var(--mono); flex: none; }
+.lp .slipbox .n { background: var(--paper-ink); color: var(--paper); }
+.lp .stars { color: var(--shop-star); letter-spacing: 0.05em; }
+.lp .price { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; }
+.lp .price .now { font-size: 1.5rem; font-weight: 800; color: var(--shop-red); }
+.lp .price s { color: inherit; }
+.lp .timer { font-weight: 700; color: var(--shop-red); font-variant-numeric: tabular-nums; }
+.lp .browser mark, .lp .browser mark * { color: var(--mark-ink); }
+.lp .timer mark, .lp .timer mark * { color: #a3221b; }
+.lp .browser mark .stars { color: #6e4700; }
+.lp .extra { display: flex; gap: 0.45rem; align-items: flex-start; line-height: 1.35; }
+.lp .extra input { width: 1rem; height: 1rem; margin: 0.1rem 0 0; accent-color: var(--shop-cta); flex: none; cursor: pointer; }
+.lp .cta { position: relative; background: var(--shop-cta); color: var(--shop-cta-ink); font-weight: 800; text-align: center; padding: 0.75rem; border-radius: 4px; margin-top: 0.2rem; letter-spacing: 0.02em; }
+.lp .cursor { position: absolute; right: 18%; bottom: -14px; width: 22px; height: 28px; }
+.lp .src { border-top: 1px dashed var(--line); padding: 0.8rem 1.2rem 1rem 2.4rem; font: 400 0.74rem/1.5 var(--mono); color: var(--muted); position: relative; overflow-wrap: anywhere; }
+.lp .src .lbl { display: block; font-family: var(--shopfont); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; margin-bottom: 0.3rem; }
+.lp .src .tag { left: 0.55rem; top: 0.8rem; }
+
+/* A mark and a receipt line's number are buttons: each brings the other into view and lights it up for a moment. */
+.lp .hl {
+  all: unset;
+  display: inline;
+  cursor: pointer;
+  border-radius: 0;
+}
+.lp .hl:hover mark { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.lp .hl:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.lp .hl .tag { cursor: pointer; }
+.lp button.n { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; background: var(--paper-ink); color: var(--paper); font: 700 0.74rem/1 var(--mono); cursor: pointer; }
+.lp button.n:hover { background: var(--mark); color: var(--mark-ink); }
+.lp button.n:focus-visible { outline: 3px solid var(--paper-ink); outline-offset: 2px; }
+.lp .is-lit { outline: 3px solid var(--mark); outline-offset: 4px; background-color: color-mix(in srgb, var(--mark) 45%, transparent); }
+.lp .ln.is-lit { outline-color: var(--paper-ink); background-color: color-mix(in srgb, var(--mark) 55%, var(--paper)); }
+@media (prefers-reduced-motion: no-preference) {
+  .lp .ln, .lp .hl mark { transition: background-color 0.6s ease-out, outline-color 0.6s ease-out; }
+}
+
+/* ── Install actions ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+.lp .act h2 { font-size: 1.05rem; font-weight: 500; color: var(--muted); }
+.lp .get { list-style: none; margin: 0.5rem 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.lp .get li { border-bottom: 1px solid var(--line); }
+.lp .get a { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem 1.5rem; flex-wrap: wrap; padding: 0.85rem 0; text-decoration: none; }
+.lp .get a b { font-size: clamp(1.25rem, 2vw, 1.5rem); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.lp .get a b::after { content: " \2192"; }
+.lp .get a span { color: var(--muted); font-size: 0.95rem; }
+.lp .get a:hover b { text-decoration-color: var(--mark); text-decoration-thickness: 5px; }
+.lp .web, .lp .apk { margin-top: 0.9rem; color: var(--muted); font-size: 0.95rem; }
+.lp .apk { margin-top: 0.5rem; }
+
+/* ── Receipt ───────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.lp .slot { height: 12px; background: var(--slot); border-radius: 6px; margin: 0 -10px; }
+.lp .slipbox { background: var(--paper); color: var(--paper-ink); font: 400 0.88rem/1.5 var(--mono); padding: 1.4rem 1.35rem 1.6rem; position: relative; margin-bottom: 12px; }
+.lp .slipbox::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background:
+    linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 14px 10px repeat-x,
+    linear-gradient(-135deg, var(--paper) 50%, transparent 50%) 0 0 / 14px 10px repeat-x;
+}
+.lp .slipbox a { color: var(--paper-ink); }
+.lp .r-head { text-align: center; display: grid; gap: 0.35rem; justify-items: center; }
+.lp .r-head .wm { font: 700 1.5rem/1 var(--font); letter-spacing: -0.01em; }
+.lp .r-head .what { font-size: 0.8rem; line-height: 1.4; }
+.lp .r-meta { font-size: 0.76rem; color: var(--paper-soft); text-align: center; overflow-wrap: anywhere; }
+.lp .cut { border: 0; border-top: 1.5px dashed var(--paper-line); margin: 0.9rem 0; }
+.lp .lines { list-style: none; margin: 0; padding: 0; }
+.lp .ln { display: grid; grid-template-columns: 1.35rem minmax(0, 1fr); gap: 0.6rem; margin-top: 0.6rem; padding: 0.25rem 0.3rem; margin-inline: -0.3rem; }
+.lp .ln:first-child { margin-top: 0; }
+.lp .row { display: flex; align-items: baseline; gap: 0.45rem; }
+.lp .row .t { font-weight: 700; text-transform: uppercase; font-size: 0.84rem; letter-spacing: 0.01em; min-width: 0; }
+.lp .dots { flex: 1; min-width: 0.8rem; border-bottom: 2px dotted var(--paper-line); transform: translateY(-0.28em); }
+.lp .row .v { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lp .ln .d { font-family: var(--font); font-size: 0.92rem; line-height: 1.4; margin-top: 0.15rem; color: var(--paper-ink); }
+.lp .ln .s { font-size: 0.74rem; color: var(--paper-soft); margin-top: 0.2rem; }
+.lp .r-also { font-size: 0.78rem; color: var(--paper-soft); margin-top: 0.9rem; line-height: 1.45; }
+.lp .total .row { font-size: 1.05rem; color: var(--red); }
+.lp .total .row .t { font-size: 1.05rem; }
+.lp .total .row .v { font-size: 2.2rem; line-height: 1; }
+.lp .total .dots { border-color: var(--red); }
+.lp .total p { color: var(--red); font: 600 1.05rem/1.3 var(--font); margin-top: 0.25rem; }
+.lp .key { list-style: none; margin: 0.7rem 0 0; padding: 0; font-size: 0.78rem; display: grid; gap: 0.1rem; }
+.lp .key li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.4rem; padding: 0.12rem 0.35rem; }
+.lp .key li.here { background: var(--paper-ink); color: var(--paper); font-weight: 700; }
+.lp .key .here-tag { font-weight: 400; }
+.lp .paid .row .t { text-transform: none; font-weight: 400; }
+.lp .paid p { font-size: 0.78rem; color: var(--paper-soft); margin-top: 0.2rem; }
+.lp .paid a { font-weight: 700; }
+
+/* ── Sections ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.lp .sec { border-top: 2px solid var(--ink); padding-block: 2.5rem 3.5rem; }
+.lp .sec .wrap { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 1.5rem 3.5rem; align-items: start; }
+.lp .sec h2 { font-size: clamp(1.6rem, 2.8vw, 2.25rem); line-height: 1.1; letter-spacing: -0.01em; }
+.lp .sec .intro { color: var(--muted); margin-top: 0.8rem; max-width: 26rem; }
+.lp .wont { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.1rem; max-width: 38rem; }
+.lp .wont li { padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+.lp .wont li:last-child { border-bottom: 0; padding-bottom: 0; }
+.lp .wont b { font-weight: 600; }
+.lp .wont span { color: var(--muted); }
+
+.lp .addons .slipbox { max-width: 30rem; width: 100%; }
+.lp .toggle {
+  all: unset;
+  box-sizing: border-box;
+  font: 700 0.78rem var(--mono);
+  color: var(--paper-ink);
+  border: 1.5px solid var(--paper-ink);
+  padding: 0.05rem 0.3rem;
+  cursor: pointer;
+  min-width: 3.2rem;
+  text-align: center;
+}
+.lp .toggle[aria-pressed="true"] { background: var(--paper-ink); color: var(--paper); }
+.lp .toggle:focus-visible { outline: 3px solid var(--paper-ink); outline-offset: 2px; }
+.lp .aln { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0.7rem; align-items: baseline; padding-block: 0.55rem; border-bottom: 1px dashed var(--paper-line); }
+.lp .aln.first { padding-top: 0; }
+.lp .aln .what { font-family: var(--font); font-size: 0.88rem; color: var(--paper-soft); line-height: 1.4; }
+.lp .aln .found { font-family: var(--font); font-size: 0.9rem; margin-top: 0.2rem; line-height: 1.4; }
+.lp .aln.off .row .t, .lp .aln.off .row .v { color: var(--paper-soft); }
+.lp .lede { margin-top: 0.9rem; font-size: 1.25rem; line-height: 1.4; font-weight: 500; max-width: 26rem; }
+.lp .lede + .intro { margin-top: 0.7rem; }
+.lp .example { margin-top: 1.1rem; color: var(--muted); max-width: 27rem; font-size: 0.98rem; }
+.lp .example code { font: 700 0.88em var(--mono); }
+
+.lp .pay h2 { max-width: 22ch; }
+.lp .pay .body { display: grid; gap: 1rem; max-width: 36rem; }
+.lp .pay .body p { color: var(--muted); }
+.lp .pay .go { font-size: 1.35rem; font-weight: 600; text-decoration-thickness: 2px; text-underline-offset: 6px; justify-self: start; }
+.lp .pay .go:hover { text-decoration-color: var(--mark); text-decoration-thickness: 5px; }
+
+/* The landing's footer sits right under the last section's rule. */
+.landing .site-footer { border-top-width: 2px; }
+
+@media (max-width: 1100px) {
+  .lp .shop { grid-template-columns: 1fr; padding-left: 2.4rem; }
+  .lp .photo { aspect-ratio: 16 / 9; }
+}
+@media (max-width: 860px) {
+  .landing .site-nav { display: none; }
+  .lp .left { display: contents; }
+  .lp .shopwrap { grid-area: shop; }
+  .lp .act { grid-area: act; }
+  .lp .scene { grid-template-columns: minmax(0, 1fr); grid-template-areas: "say" "act" "shop" "rcpt"; gap: 1.75rem; padding-block: 0.5rem 3rem; }
+  .lp .sec .wrap { grid-template-columns: minmax(0, 1fr); }
+  .lp .slipbox { padding: 1.2rem 1rem 1.4rem; }
+  .lp .slot { margin: 0 -6px; }
+}
+@media (max-width: 420px) {
+  .lp .shop { padding: 1rem 1rem 1.1rem 2.2rem; gap: 0.9rem; }
+  .lp .tag { left: -1.85rem; }
+  .lp .src { padding-left: 2.2rem; }
+}
+.lp .hl-text { cursor: pointer; }

@@ -37,12 +37,23 @@ logger = structlog.get_logger("unfret")
 
 # v5: v4 (strong and weak findings) with the owner's level rules of 2026-12-19, as the teacher's (evals.teacher,
 # teacher-v1): payment never lowers a level, no payment you can dispute raises it by one, installments that cost more
-# than the cash price are overpaying. v5-no-strength: the same rules without strengths (v3 before). Which one runs
-# follows settings.finding_strength (:func:`prompt_version`); both stay runnable.
-PROMPT_VERSION = "level-judge-v5"
-PROMPT_VERSION_NO_STRENGTH = "level-judge-v5-no-strength"
+# than the cash price are overpaying. v5-no-strength: the same rules without strengths (v3 before). v6 (both): a
+# domain's registration facts are weak evidence (:data:`REGISTRATION`; a code forge got level 4 on a one-year term
+# alone). Which one runs follows settings.finding_strength (:func:`prompt_version`); both stay runnable.
+PROMPT_VERSION = "level-judge-v6"
+PROMPT_VERSION_NO_STRENGTH = "level-judge-v6-no-strength"
 PAGE_CHARS = 6_000
 MAX_EXAMPLES = 8
+
+# What a domain's registration says, in both prompts: honest domains are registered a year at a time and renewed, so
+# the term adds almost nothing to the age, and the age alone doesn't show that a shop isn't real.
+REGISTRATION = """\
+- Registration facts are weak evidence. Most domains, honest ones included, are registered one year at a time and \
+renewed, so a one-year term (short_registration) adds almost nothing to the domain's age: alone it never sets a \
+level, also when the classifier's risk is high (the classifier also scores sites that aren't shops, and new honest \
+shops, as risky). A young domain (months old) is common among honest new shops and sites too: it raises the level \
+only next to evidence about the shop itself (claims that can't be true, a price far below the usual, copied \
+photos, no way to tell who sells), never on its own or with only other registration findings."""
 
 SYSTEM = f"""\
 You set the overall risk level of an online offer for an ordinary shopper. Checks have already run; their findings \
@@ -86,6 +97,7 @@ classifier's risk is at least 0.5 with confidence at least {settings.level_judge
 that, leave weak findings out of "used" and take the level of the strong ones, 0 when none remain: a brand-new shop \
 with only weak signals is not level 4. Several smaller problems combine to level 4 only with a strong finding among \
 them.
+{REGISTRATION}
 - List in "used" every reason the level rests on; "used" is empty only at level 0.
 - Use only the reason types listed; never invent one.
 
@@ -126,6 +138,7 @@ answer a lower level for a reason you keep: level 3 means the product may not wo
 level-3 reason, never "a level-4 reason I only half believe".
 - Positives say what the page shows, not who runs the shop: known_brand is the product's maker, not the seller, \
 and shop details (trust_info_present) can be copied; neither shows by itself that a brand-new shop is real.
+{REGISTRATION}
 - List in "used" every reason the level rests on; "used" is empty only at level 0.
 - Use only the reason types listed; never invent one.
 

@@ -1089,7 +1089,7 @@ def _shop(e: _Evidence, fired: dict[str, dict[str, str]]) -> None:
     # by year is normal and never says this.
     term = e.f("domain_age.term_years")
     if e.f("domain_age.known") >= 1 and 0 < term <= 1.1 and e.f("domain_age.age_years") < ESTABLISHED_DOMAIN_YEARS:
-        fired["short_registration"] = {}
+        fired["short_registration"] = {"age": e.age(max(round(e.f("domain_age.age_years") * 365), 1))}
     _policies(e, fired)
 
 

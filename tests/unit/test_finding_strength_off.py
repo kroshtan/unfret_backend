@@ -84,7 +84,7 @@ def test_the_card_marks_a_weak_findings_area_as_before() -> None:
 
 
 def test_the_judge_gets_the_prompt_from_before_strengths() -> None:
-    assert level_judge.prompt_version() == "level-judge-v5-no-strength"
+    assert level_judge.prompt_version() == "level-judge-v6-no-strength"
     system = level_judge.PROMPTS[level_judge.prompt_version()]
     assert system == level_judge.SYSTEM_NO_STRENGTH and "strength" not in system.lower()
     assert "kind of problem, not a degree of worry" in system
@@ -99,7 +99,7 @@ def test_the_judge_gets_the_prompt_from_before_strengths() -> None:
 def test_the_prompt_version_follows_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     assert level_judge.prompt_version() == level_judge.PROMPT_VERSION_NO_STRENGTH
     monkeypatch.setattr(settings, "finding_strength", True)
-    assert level_judge.prompt_version() == level_judge.PROMPT_VERSION == "level-judge-v5"
+    assert level_judge.prompt_version() == level_judge.PROMPT_VERSION == "level-judge-v6"
     assert level_judge.PROMPTS[level_judge.prompt_version()] == level_judge.SYSTEM
 
 

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### A one-year registration alone sets no level
+
+* A deep check of a code forge (not a shop) got level 4 when its only finding was "New, short registration": the
+  domain was 8 months old and registered for a year, and the level judge raised it from 0 to 4 on that alone, the
+  scorer being sure the page was bad (which lets weak findings count). Most domains, honest ones included, are
+  registered a year at a time and renewed.
+* The finding says its facts: "Young address, one-year term", registered so long ago (in months), for one year so
+  far, which says little on its own (was "registered less than a year ago, and only for one year: short-lived shops
+  are often set up this way"). The raw finding gives the registration and expiry dates.
+* The level judge's prompts (`level-judge-v6`, `level-judge-v6-no-strength`) say a domain's registration facts are
+  weak evidence: a one-year term alone never sets a level, also when the classifier's risk is high, and a young
+  domain counts only next to evidence about the shop itself. No band rule: the judge decides.
+* `evals.levels judge-gold` runs the level judge on the gold calibration pages (`gold-cal`, never the lockbox) and
+  gives the gold gate's numbers. Exact on the 80 pages (GLM-5.3, no classifier hint, network lookups off in the gold
+  rows, so no registration finding fires there): strength on 40 and 40 → 40; strength off (production) 39 and 40 →
+  41 (level-4 recall 9 → 10 of 19). The forge's case (only this finding, scorer sure): level 4 in 14 of 14 before,
+  0 in 16 of 16 after.
+
 ## [0.18.0](https://github.com/kroshtan/unfret_backend/compare/0.17.3...0.18.0) (2026-12-22)
 
 ### The receipt mark on stone

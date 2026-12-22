@@ -34,7 +34,11 @@ translation (:func:`unfret.levels.from_band`) with the labels: exact agreement, 
 the scorer's band translation to the front of the label queue (Floris's plan: judge–classifier disagreements first).
 The judge's calls are paid: the run stops before ``--budget-eur``.
 
-Usage: ``uv run python -m evals.levels train --dry-run``, ``... compare --budget-eur 5``.
+**The judge on the gold set.** ``judge-gold`` runs the level judge on the calibration pages (``gold-cal``, never the
+lockbox) from their recorded gold rows and gives the gold gate's numbers against the gold reference (paid calls,
+``--budget-eur``).
+
+Usage: ``uv run python -m evals.levels train --dry-run``, ``... compare --budget-eur 5``, ``... judge-gold``.
 """
 
 import argparse
@@ -52,6 +56,7 @@ import numpy as np
 
 from evals import candidates as cand
 from evals.corpus import (
+    GOLD_CAL,
     GOLD_LOCK,
     Corpus,
     LabelRecord,
@@ -368,6 +373,8 @@ def page_inputs(corpus: Corpus, record: LabelRecord, row: dict[str, Any]) -> tup
         "market": shop_market(facts, record.origin_url, text),
     }
     fired = shopper.fired_reasons(**page)
+    # The details the card shows (as the engine gives the judge): the reasons' copy with their facts filled in.
+    details = {k: shopper._reason(k, params).detail for k, params in shopper._fired(shopper._evidence(**page)).items()}
     band = str(row.get("band") or "reliable")
     band_risk = levels.from_band(
         band,
@@ -381,7 +388,13 @@ def page_inputs(corpus: Corpus, record: LabelRecord, row: dict[str, Any]) -> tup
     inputs = {
         "page_text": text,
         "reasons": [
-            {"type": b.type, "title": b.title, "level": b.level, "strength": levels.strength_of(b.type), "detail": ""}
+            {
+                "type": b.type,
+                "title": b.title,
+                "level": b.level,
+                "strength": levels.strength_of(b.type),
+                "detail": details.get(b.type, ""),
+            }
             for b in because
         ],
         "positives": [],
@@ -525,6 +538,65 @@ async def compare(corpus: Corpus, *, budget: Decimal, pin_disagreements: int) ->
     return report
 
 
+async def judge_gold(corpus: Corpus, *, budget: Decimal, concurrency: int = 4) -> dict[str, Any]:
+    """
+    The level judge against the gold reference on the calibration pages (``gold-cal``; never the lockbox).
+
+    Each page's inputs come from its recorded gold row (:func:`page_inputs`: the findings and features of the
+    replay, no scorer risk, so the prompt has no classifier hint), without examples, as on dev and production. Where
+    the judge gives no usable answer the band's translation stands, as in the service. The prompt follows
+    ``UNFRET_FINDING_STRENGTH`` (:func:`unfret.level_judge.prompt_version`); the model is the claim audit's.
+
+    :param corpus: The corpus.
+    :param budget: Stop the judge's calls before this many euros.
+    :param concurrency: Calls at once.
+    :return: The report (:func:`evals.teacher.g1`) with each page's answer.
+    """
+    from evals import teacher  # noqa: PLC0415 - it builds the teacher's prompts at import
+
+    rows = cand.gold_rows(corpus)
+    pages = [r for r in teacher.gold_pages(corpus, GOLD_CAL) if r.id in rows]
+    ref = {p: lv for p, lv in teacher.reference(corpus).items() if p in {r.id for r in pages}}
+    spent = Decimal(0)
+    answers: dict[str, dict[str, Any]] = {}
+    gate = asyncio.Semaphore(concurrency)
+
+    async def one(record: LabelRecord) -> None:
+        nonlocal spent
+        band_risk, inputs = page_inputs(corpus, record, rows[record.id])
+        async with gate:
+            if spent >= budget:
+                return
+            try:
+                risk, answer, tokens = await level_judge.judge(**inputs, examples=())
+            except ValueError as exc:  # no usable answer: the band's level stands, as in the service
+                answers[record.id] = {"level": band_risk.level, "band": band_risk.level, "error": str(exc)[:200]}
+                return
+            spent += _cost(tokens)
+        answers[record.id] = {
+            "level": risk.level,
+            "band": band_risk.level,
+            "reasons": [r["type"] for r in inputs["reasons"]],
+            "answer": answer.model_dump(),
+        }
+
+    await asyncio.gather(*(one(r) for r in pages if r.id in ref))
+    predicted: dict[str, int | None] = {p: answers[p]["level"] if p in answers else None for p in ref}
+    report = {
+        "prompt": level_judge.prompt_version(),
+        "model": settings.claim_audit_model,
+        "split": GOLD_CAL,
+        "exact_pages": sum(predicted[p] == ref[p] for p in ref),
+        "spent_eur": str(round(spent, 4)),
+        **teacher.g1(predicted, ref, teacher.languages(corpus)),
+    }
+    out = corpus.root / "reports" / "levels"
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    dump_json(out / f"judge-{GOLD_CAL}-{report['prompt']}-{stamp}.json", report | {"answers": answers})
+    return report
+
+
 def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
@@ -546,6 +618,11 @@ def main() -> None:
     cmp = sub.add_parser("compare", help="the level judge and the band's level against the level labels")
     cmp.add_argument("--budget-eur", type=Decimal, default=Decimal(5))
     cmp.add_argument("--pin-disagreements", type=int, default=0)
+    jg = sub.add_parser(
+        "judge-gold", help="the level judge against the gold reference on gold-cal (never the lockbox)"
+    )
+    jg.add_argument("--budget-eur", type=Decimal, default=Decimal(2))
+    jg.add_argument("--concurrency", type=int, default=4)
     args = parser.parse_args()
     corpus = Corpus()
     if args.command == "train":
@@ -568,6 +645,8 @@ def main() -> None:
             split=args.split,
             open_lockbox=args.open_lockbox,
         )
+    elif args.command == "judge-gold":
+        report = asyncio.run(judge_gold(corpus, budget=args.budget_eur, concurrency=args.concurrency))
     else:
         report = asyncio.run(compare(corpus, budget=args.budget_eur, pin_disagreements=args.pin_disagreements))
     print(json.dumps(report, indent=1))  # noqa: T201 - command-line report

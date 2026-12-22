@@ -218,8 +218,8 @@
       "detail": "This web address is {age} old, but as recently as {month} it showed {what}. So its age says little about the shop on it now."
     },
     "short_registration": {
-      "title": "New, short registration",
-      "detail": "The shop's web address was registered less than a year ago, and only for one year: short-lived shops are often set up this way."
+      "title": "Young address, one-year term",
+      "detail": "The shop's web address was registered {age} ago, for one year so far. Most addresses, honest shops' included, are registered a year at a time and renewed, so this says little on its own."
     },
     "hidden_ai_text": {
       "title": "Hidden text to fool checks",

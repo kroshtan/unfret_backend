@@ -211,7 +211,12 @@ def test_an_unknown_term_or_an_old_domain_is_never_a_short_registration() -> Non
     assert "short_registration" not in types(build(old | {"domain_age.term_years": 1.0}))
     young = {"domain_age.known": 1.0, "domain_age.age_years": 0.8, "domain_age.term_years": 1.0}
     reason = next(r for r in build(young).reasons if r.type == "short_registration")
-    assert "less than a year ago" in reason.detail
+    # The facts, not more: how old the address is, and that a one-year term is the usual one.
+    assert "registered 10 months ago, for one year so far" in reason.detail
+    assert "says little on its own" in reason.detail
+    eight_months = young | {"domain_age.age_years": 246 / 365}  # the code forge that got level 4 on this alone
+    reason = next(r for r in build(eight_months).reasons if r.type == "short_registration")
+    assert "registered 8 months ago" in reason.detail
 
 
 # ── Shop information ──────────────────────────────────────────────────────────

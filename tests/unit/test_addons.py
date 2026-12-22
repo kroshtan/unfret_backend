@@ -86,8 +86,7 @@ def test_an_add_on_level_above_the_protection_level_sets_the_overall_level() -> 
     assert env["level"] == 2 and env["label"] == "Serious environmental concerns"
     assert env["because"] == ["energy_label_bottom"]
     assert shown["raised_text"] == (
-        "Raised to 2 because Environment is on: The EU energy label for this model (Lumo Widgets LW-100) is G on a "
-        "scale of A–G."
+        "Raised to 2 by Environment. The EU energy label for this model (Lumo Widgets LW-100) is G on a scale of A–G."
     )
     assert out["risk"]["explanation"] == "Level 1 because: Fake countdown. " + shown["raised_text"]
     # Its own label, never the level's usual name ("May cost more than it's worth"), and the add-ons behind it.
@@ -657,8 +656,19 @@ def test_a_raised_level_names_every_add_on_at_the_overall_level() -> None:
     )
     assert both["risk"]["label"] == "Level 2 · Raised for Environment and Data"
     assert both["risk"]["raised_by"] == ["environment", "data"]
+    text = both["addons"]["raised_text"]
+    assert text.startswith("Raised to 2 by Environment and Data. Environment: ")
+    assert "Data: " in text and both["risk"]["explanation"] == text
+    reordered = apply(
+        _verdict(0, _finding(), _finding("data", type="policy_shares_data", area="privacy_policy")),
+        ["data", "environment"],
+    )
+    assert reordered["addons"]["raised_text"] == text and reordered["risk"]["raised_by"] == ["environment", "data"]
+    assert without_addons(both)["risk"] == _risk(0)
     worst = apply(_verdict(1, _finding(), _uflpa()), ["environment", "ethics"])
     assert worst["risk"]["label"] == "Level 4 · Raised for Ethics"  # only the add-on that set the overall level
+    assert worst["addons"]["raised_text"].startswith("Raised to 4 by Ethics. ")
+    assert "Environment" not in worst["addons"]["raised_text"]
     assert [r["level"] for r in worst["addons"]["results"]] == [2, 4]
 
 

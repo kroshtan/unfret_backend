@@ -2177,7 +2177,8 @@ makes a developer pass (its challenge: `GET /v1/keys/challenge?developer=true`).
   and `raised_text`. Absent when no add-on is turned on.
 - `risk.level` is the worst of `protection.level` and every result's `level`. When an add-on set it, `risk.key`
   follows the level, `risk.label` is "Level 4 · Raised for Ethics" ("… for Environment and Data"), never the level's
-  usual name, `risk.raised_by` lists the add-ons (`["ethics"]`) and `risk.explanation` ends with `raised_text`.
+  usual name, `risk.raised_by` lists the add-ons (`["ethics"]`) and `risk.explanation` ends with `raised_text`,
+  which names every add-on in `raised_by` ("Raised to 2 by Environment and Ethics. Environment: …. Ethics: …").
   `risk.because` stays the consumer protection findings. A shared result keeps all of it.
 - `POST /v1/check` (B2B): the same; `risk_score` and `action` don't change.
 - `PageFacts` (`/v1/check`, `/v1/analyze` `page_facts`; `GET /v1/schema/page-facts`) has two optional fields:

@@ -182,7 +182,7 @@
      },
      "raised_text": {
       "default": "",
-      "description": "\"Raised to 4 because Ethics is on: \u2026\"; empty when not raised.",
+      "description": "Names every add-on in raised_by: \"Raised to 2 by Environment and Ethics. Environment: \u2026. Ethics: \u2026\"; empty when not raised.",
       "title": "Raised Text",
       "type": "string"
      },

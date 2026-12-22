@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The receipt mark on stone
+
+* The full-square icon (`static/icons/icon-maskable.svg` and its 512 px PNG) and `/live`'s stream tile put the
+  receipt on stone (`#d9d7d0`, a little darker than the site's), with its ink outline, instead of on ink: yellow stays
+  the one highlighted line. The social videos' warning captions and the end card's address are underlined in yellow
+  instead of set on a yellow field.
+
 ### Social videos: the new look
 
 * The social-video pipeline (`scripts/social-videos`) renders in the website's look: Familjen Grotesk and Space Mono,

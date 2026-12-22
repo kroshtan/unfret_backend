@@ -1193,7 +1193,8 @@
         "data": "Unfret didn't see the page's code (its scripts, forms and cookie banner)."
       },
       "raised_for": "Level {level} · Raised for {addons}",
-      "raised_text": "Raised to {level} because {addon} is on: {fact}",
+      "raised_text": "Raised to {level} by {addons}. {facts}",
+      "raised_fact": "{addon}: {fact}",
       "and": " and "
     }
   }

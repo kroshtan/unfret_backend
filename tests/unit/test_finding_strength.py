@@ -152,7 +152,16 @@ def test_the_judge_is_told_each_findings_strength() -> None:
     assert "- new_domain | 4 | weak | Brand-new web shop" in message
     assert "- invalid_vat | 4 | strong | Invalid VAT number" in message
     assert "weak findings alone never establish a level" in level_judge.SYSTEM
-    assert level_judge.PROMPT_VERSION == "level-judge-v5"
+    assert level_judge.PROMPT_VERSION == "level-judge-v6"
+
+
+@pytest.mark.parametrize("system", list(level_judge.PROMPTS.values()))
+def test_the_judge_is_told_a_one_year_registration_alone_sets_no_level(system: str) -> None:
+    # A code forge on an 8-month-old domain registered for a year got level 4 on that alone (the scorer was sure):
+    # most domains, honest ones included, are registered a year at a time. Both prompts say so, strength on or off.
+    assert level_judge.REGISTRATION in system
+    assert "short_registration" in level_judge.REGISTRATION
+    assert "also when the classifier's risk is high" in level_judge.REGISTRATION
 
 
 def test_a_level_only_weak_findings_back_is_no_answer_not_no_concern() -> None:

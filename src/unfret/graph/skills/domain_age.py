@@ -329,7 +329,14 @@ class DomainAgeSkill(Skill):
         if rdap and rdap.get("redacted"):
             observations.append(Observation(type="registrant", evidence="Registrant details are redacted."))
         if term is not None and term <= 1.1:
-            observations.append(Observation(type="term", evidence="Registered for one year only."))
+            # The facts only: most domains, honest ones included, are registered a year at a time and renewed.
+            observations.append(
+                Observation(
+                    type="term",
+                    evidence=f"{domain} registered {registered} until {expires}: a one-year term so far "
+                    "(the usual term: most domains are registered a year at a time and renewed).",
+                )
+            )
 
         # New only by the registration date when the registry gives one (an old registration with a recent first
         # certificate is an old domain that got HTTPS late), else by the first certificate when the registry

@@ -245,7 +245,9 @@ async def classify_node(state: AnalysisState) -> dict:
     Determines whether the page is a marketplace listing, a storefront, an article about a product, or unrelated
     to products entirely; with ``settings.expansion_classes`` on, also a peer-to-peer ad, a service provider's
     platform profile or a service company's own site. Rules decide first (:func:`_settled_by_rules`: known
-    marketplaces and platforms, product facts); the LLM only classifies the pages they leave open.
+    marketplaces and platforms, product facts); the LLM only classifies the pages they leave open. A storefront the
+    LLM named is asked once more whether the site offers anything to buy (:func:`_sells_check`): a code forge, docs,
+    a wiki or a blog is not analysed as a shop.
 
     With the expansion classes on, a page the rules leave open still gets the product classification first,
     exactly as without them (:func:`_classify_with_llm`), so no product page changes class; only a page that step
@@ -267,6 +269,8 @@ async def classify_node(state: AnalysisState) -> dict:
     if expansion and platforms.is_known_platform(facts):
         return await _classify_with_llm(state, facts, expansion=True)
     product = await _classify_with_llm(state, facts)
+    if product["page_type"] == "storefront":
+        product = await _sells_check(state, facts, product)
     if not expansion:
         return product
     text = state["cleaned_content"]
@@ -324,6 +328,65 @@ async def _classify_with_llm(state: AnalysisState, facts: PageFacts | None, *, e
         # The page talks to an AI and the AI says there's nothing to check: don't take its word for it.
         page_type = "storefront"
     return _classified(page_type, label, output.reasoning, facts)
+
+
+class _SellsOutput(BaseModel):
+    """The check on a "shop" the rules didn't settle: does the site offer anything to buy at all."""
+
+    sells: Literal["sells", "nothing_to_buy"] = Field(
+        description=(
+            "sells: the site offers products, subscriptions, services or tickets to buy or order (a shop's home "
+            "or category page, a pricing page, a booking or order form, a basket), also without a price on this "
+            "page; nothing_to_buy: the site offers nothing to buy (a code repository or forge, documentation, a "
+            "wiki, a blog, a forum, an open-source project or a free app's page, a personal or company info page)."
+        )
+    )
+    reasoning: str = Field(description="One sentence explaining the answer.")
+
+
+_SELLS_SYSTEM = """\
+You are a web-page classifier. The page was taken for a shop, but it shows no product with a price. Decide whether \
+the site offers anything to buy at all:
+   - sells: products, subscriptions, services or tickets the visitor can buy, order or book here: a shop's home, \
+category or brand page, a pricing page, an order or booking form, a basket or checkout, also when this page shows \
+no price
+   - nothing_to_buy: the site offers nothing to buy: a code repository or code forge, documentation, a wiki, a blog, \
+a forum, an open-source project or a free app's page, a personal or company information page
+
+Answer sells when unsure.
+
+{UNTRUSTED_NOTICE}\
+"""
+
+
+async def _sells_check(state: AnalysisState, facts: PageFacts | None, product: dict) -> dict:
+    """
+    Ask whether a "shop" without a product and price (one the rules left to the LLM) offers anything to buy.
+
+    The product step calls any website about a product a brand's own site (a code forge's page of a browser
+    extension got the shop findings, a domain's registration among them). A page that offers nothing to buy is not
+    a shop: it is not analysed as one. The page stays a shop when the answer is "sells" or unsure, when the call
+    fails (a recorded replay without this answer, a provider error), or when the page talks to an AI (its "nothing
+    to buy here" is not taken at its word).
+
+    :param state: Current graph state.
+    :param facts: The page facts.
+    :param product: The product step's storefront classification.
+    :return: The classification: ``product`` unchanged, or ``non_product``.
+    """
+    text = state["cleaned_content"]
+    try:
+        output = await get_structured_llm(_SellsOutput).ainvoke(
+            [
+                SystemMessage(content=_SELLS_SYSTEM.format(UNTRUSTED_NOTICE=UNTRUSTED_NOTICE)),
+                HumanMessage(content=untrusted(text[:8_000])),
+            ]
+        )
+    except Exception:  # noqa: BLE001  (no answer: the page stays a shop and is analysed)
+        return product
+    if not isinstance(output, _SellsOutput) or output.sells != "nothing_to_buy" or _addresses_an_ai(facts, text):
+        return product
+    return _classified("non_product", "non_product (nothing to buy)", output.reasoning, facts)
 
 
 class _NewClassOutput(BaseModel):

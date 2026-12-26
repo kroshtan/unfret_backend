@@ -3,7 +3,7 @@ Data add-on: whose code a page loads, and whether that company is a registered d
 
 Two sources, both usable commercially:
 
-- **Unfret's own list of well-known tracking hosts** (:data:`HOSTS`, below; MIT with the rest of the code): which
+- **Unfret's own list of well-known tracking hosts** (:data:`HOSTS`, below; AGPL-3.0 with the rest of the code): which
   company serves a script or pixel host and what for (advertising, analytics, session recording, social media). Each
   entry is a plain fact from the company's own documentation (the host its tag loads from), written here by hand. No
   third-party block list is copied: EasyPrivacy is GPL / CC BY-SA, DuckDuckGo Tracker Radar, Disconnect's list and

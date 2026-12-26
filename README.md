@@ -1,7 +1,7 @@
 # Unfret
 
 [![CI](https://github.com/kroshtan/unfret_backend/actions/workflows/ci.yaml/badge.svg)](https://github.com/kroshtan/unfret_backend/actions/workflows/ci.yaml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 ![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)
 
 ![Unfret checking a test shop, with a fake countdown, a pre-ticked extra and an unbelievable discount](docs/demo.gif)
@@ -882,9 +882,16 @@ Nothing announced: what Unfret offers is what the pages describe.
 
 ## License
 
-The code is [MIT](LICENSE): this backend (including the trained scorers in `src/unfret/scoring/`), the MCP server in
-[`mcp/`](mcp/), the [browser extension](https://git.kroshtan.com/kroshtan/unfret_extension) and the
-[Android app](https://git.kroshtan.com/kroshtan/unfret_android). Not published: the labelled training corpus (scraped
+The code is open source under two licenses:
+
+- [AGPL-3.0](LICENSE): this backend (including the trained scorers in `src/unfret/scoring/`), the
+  [browser extension](https://git.kroshtan.com/kroshtan/unfret_extension) and the
+  [Android app](https://git.kroshtan.com/kroshtan/unfret_android). Anyone who runs a changed version as an online
+  service must publish their changes.
+- MIT: the MCP server in [`mcp/`](mcp/), the clients in [`clients/`](clients/) and the examples in
+  [`examples/`](examples/), so other software can build them in without taking on the AGPL.
+
+Releases made before the switch to AGPL stay under MIT. Not published: the labelled training corpus (scraped
 pages and third-party review data that can't be redistributed), the image index seed and the retrained scorers (see
 [The model](#the-model)), and the developer service (passes, top-ups, x402, the remote MCP server), which runs at the
 same URLs.

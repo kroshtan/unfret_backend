@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### The code is AGPL-3.0, the clients stay MIT
+
+* The backend (service, website, scorers) is under the AGPL-3.0 instead of MIT: anyone who runs a changed version as
+  an online service must publish their changes. The MCP server, the clients and the examples stay MIT, so other
+  software can build them in. Releases before this change stay under MIT.
+* The site says so on the about, Android, press and home pages and in the footers; the terms (updated December 26,
+  2026) name both licenses.
+
 ### Sites with nothing to buy aren't analysed as shops
 
 * A code forge's page of a browser extension was classified as a storefront ("a brand's own website"), so the shop

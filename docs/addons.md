@@ -125,7 +125,7 @@ only seen in a page the extension read after it ran.
 | UFLPA Entity List, `dhs.gov/uflpa-entity-list` | Ethics | Local copy (`entities_index.json.gz`), with effective dates | US government work, public domain (17 U.S.C. 105) |
 | OFAC SDN list, `treasury.gov/ofac/downloads/sdn.csv` + `alt.csv` | Ethics | Same copy; entities only, with aliases | US government work, public domain |
 | California Data Broker Registry, `cppa.ca.gov/data_broker_registry/` | Data | Local copy (`brokers_index.json.gz`): each broker's name and website domain | Public domain under the State of California's conditions of use (`ca.gov/legal/conditions-of-use`) |
-| Unfret's list of tracking hosts (`addons/trackers.py`) | Data | Which company serves a script or pixel host and what for | Written by hand from each company's tag documentation; MIT with the code |
+| Unfret's list of tracking hosts (`addons/trackers.py`) | Data | Which company serves a script or pixel host and what for | Written by hand from each company's tag documentation; AGPL-3.0 with the code |
 | The shop's privacy policy | Data | Read on request (Data on), see below | The shop's own page, read like the claim audit reads shop pages |
 
 Not used, because their licenses don't allow commercial use or require share-alike: EasyPrivacy (GPL / CC BY-SA),

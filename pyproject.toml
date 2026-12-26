@@ -10,7 +10,7 @@ authors = [
     { name = "Floris van Beers", email = "hello@unfret.net" },
 ]
 readme = "README.md"
-license = "MIT"
+license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 classifiers = [

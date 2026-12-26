@@ -52,9 +52,9 @@ env:
     # Leave the text a page hides from people out of the AI reads and the text signals (unfret.hidden_html); the
     # injection check still reads it. Production keeps it off until a scorer trained on such reads ships.
     UNFRET_STRIP_HIDDEN_TEXT: "true"
-    # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
-    # to /donate).
-    UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18
+    # Where /donate sends "Support Unfret": Toolshed's donate page, which says where the money goes and links to the
+    # payment page (Unfret is one of its tools). Clients only ever link to /donate.
+    UNFRET_DONATE_URL: https://toolshed.kroshtan.com/donate/
     # /android also offers Unfret Dev (the app's test build of main, net.unfret.android.dev, talking to dev only):
     # dev only, never production (unfret.android_dev).
     UNFRET_ANDROID_DEV_BUILDS: "true"

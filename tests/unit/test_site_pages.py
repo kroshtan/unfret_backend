@@ -140,8 +140,8 @@ async def test_the_terms_cover_what_was_asked(client: httpx.AsyncClient) -> None
         "not a statement of fact",
         "use the Unfret service, its API or its results to build, train or fill a competing service or dataset",
         "These rules are about the service at unfret.net and its results.",
-        "Unfret's source code is open source under the MIT license",
-        "you may use it under that license, including to run a service of your own.",
+        "Unfret's source code is open source under the AGPL-3.0 license",
+        "you may use it under those licenses, including to run a service of your own.",
         "If you break these rules, we may block your pass",
         "free checks you aren't meant to have",
         "Dutch law applies",
@@ -184,7 +184,12 @@ async def test_money_is_paid_checks_and_nothing_else(client: httpx.AsyncClient) 
 async def test_about_says_who_and_where_without_made_up_numbers(client: httpx.AsyncClient) -> None:
     text = " ".join((await client.get("/about")).text.split())
     assert "Floris van Beers" in text and "one-person company in the Netherlands" in text
-    assert "GreenPT" in text and "Inference Cooperative" in text and "MIT license" in text and 'href="/money"' in text
+    assert (
+        "GreenPT" in text
+        and "Inference Cooperative" in text
+        and "AGPL-3.0 license" in text
+        and 'href="/money"' in text
+    )
     assert not re.search(r"\b\d[\d,.]*\s*(?:users|shoppers|checks a|installs|customers)\b", text)
 
 

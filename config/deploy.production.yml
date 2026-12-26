@@ -58,9 +58,9 @@ env:
     UNFRET_STRIP_HIDDEN_TEXT: "false"
     # The content read's prompt as this scorer was trained on (unfret.graph.skills.content.PROMPTS). Dev: content-v2.
     UNFRET_CONTENT_PROMPT: content-v1
-    # Where /donate sends "Support Unfret" (a payment link: replace it here when it runs out; clients only ever link
-    # to /donate). The same as dev's.
-    UNFRET_DONATE_URL: https://checkout.revolut.com/pay/88e458d0-d084-4bea-b654-c44e568fdb18
+    # Where /donate sends "Support Unfret": Toolshed's donate page, which says where the money goes and links to the
+    # payment page (Unfret is one of its tools). Clients only ever link to /donate. The same as dev's.
+    UNFRET_DONATE_URL: https://toolshed.kroshtan.com/donate/
     # Payments, passes, x402 and OAuth are the developer service's (its own deploy); the engine holds none of their
     # settings or secrets.
   secret:

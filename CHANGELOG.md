@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Donations go through Toolshed
+
+* `/donate` now leads to Toolshed's donate page (toolshed.kroshtan.com/donate/) instead of straight to the payment
+  page. Unfret is one of Toolshed's tools; that page says what donations pay for (Unfret's checks among the tools'
+  running costs) and links to the same payment page. Clients keep linking to `/donate`, so no client changes.
+
 ### The code is AGPL-3.0, the clients stay MIT
 
 * The backend (service, website, scorers) is under the AGPL-3.0 instead of MIT: anyone who runs a changed version as

@@ -163,7 +163,7 @@ async def test_pricing_describes_free_checks_and_the_donate_link(api: httpx.Asyn
     assert free["proof_of_work"]["challenge_url"] == "/v1/analyze/challenge"
     assert free["checks_per_pass"] == 0
     assert donate.status_code == 302
-    assert donate.headers["location"].startswith("https://checkout.revolut.com/"), donate.headers["location"]
+    assert donate.headers["location"].startswith("https://toolshed.kroshtan.com/donate"), donate.headers["location"]
 
 
 @pytest.mark.parametrize(

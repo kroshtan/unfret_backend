@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-### Donations go through Toolshed
+### Donations go through Mutual Made
 
-* `/donate` now leads to Toolshed's donate page (toolshed.kroshtan.com/donate/) instead of straight to the payment
-  page. Unfret is one of Toolshed's tools; that page says what donations pay for (Unfret's checks among the tools'
-  running costs) and links to the same payment page. Clients keep linking to `/donate`, so no client changes.
+* `/donate` now leads to Mutual Made's donate page (mutualmade.org/donate/) instead of straight to the payment
+  page. Unfret is one of Mutual Made's tools (Mutual Made was called Toolshed); that page says what donations pay
+  for and links to the payment page. Clients keep linking to `/donate`, so no client changes.
 
 ### The code is AGPL-3.0, the clients stay MIT
 

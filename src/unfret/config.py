@@ -292,7 +292,7 @@ class Settings(BaseSettings):
     free_pool_limit_divisor: int = Field(default=10, ge=1)
     llm_prices_eur_per_mtok: str = "mistral-small-3.2-24b-instruct-2506=0.15/0.35,glm-5.3=1.80/5.50"
     llm_price_unlisted_eur_per_mtok: str = "2.00/6.00"
-    # Where "Support Unfret" goes: /donate redirects here (Toolshed's donate page in production; it may change, so
+    # Where "Support Unfret" goes: /donate redirects here (Mutual Made's donate page in production; it may change, so
     # clients only ever link to /donate). Empty: /donate says donations aren't open. Donations buy nothing: no
     # checks, no perks.
     donate_url: str = ""

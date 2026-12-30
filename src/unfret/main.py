@@ -175,7 +175,7 @@ class RevalidatedStaticFiles(StaticFiles):
     """
     The pages' scripts, styles and images, which caches must check with us before reusing (``no-cache``).
 
-    Without it Cloudflare keeps a file for hours after a deploy: a new page then gets an old stylesheet, or a mix of
+    Without it a cache can keep a file for hours after a deploy: a new page then gets an old stylesheet, or a mix of
     old and new scripts. The ETag still lets a cache reuse an unchanged file after a quick check (304).
     """
 

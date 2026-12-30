@@ -50,7 +50,7 @@ PAGE_HEADERS = {
 }
 
 # Every page names its scripts, styles and images under a folder for the running build (/static/v-<commit>/…), which
-# the static server ignores when it finds the file. A deploy changes every address, so no cache (Cloudflare's included)
+# the static server ignores when it finds the file. A deploy changes every address, so no cache
 # can hand a new page an old stylesheet, and the scripts' relative imports stay within the same build.
 _ASSET_TAG_RE = re.compile(r"[^0-9A-Za-z.]")
 
@@ -152,7 +152,7 @@ def home(app: str | None = None) -> HTMLResponse:
     """
     The home page: Unfret for shoppers (also the homepage of the store listing).
 
-    The hero is the demo: the test shop with Unfret's marks, and its receipt beside it; then what Unfret won't do, the
+    The hero is the demo: the test shop with Unfret's marks, and its receipt beside it; then its promises, the
     add-ons and paying it forward. Its menu leads within the page (``header-landing.html``). The risk levels are named
     in the result card's words (the copy catalogue), and the page names ``/nl`` as its Dutch counterpart. The Play app
     links to ``/?app=play``: no menu, no install links, no link checker and no mention of donating (Google Play's
@@ -389,7 +389,7 @@ DONATE_CLICKS = "donate_clicks"
 
 
 # What a small donation keeps free, in the visitor's currency: dollars for the US (Cloudflare's country, only behind
-# Cloudflare), else euros.
+# Cloudflare), else euros. unfret.net is DNS only now, so it shows euros to everyone.
 DONATION_EXAMPLE = {"usd": ("$5", "dollar"), "eur": ("€5", "euro")}
 
 
@@ -398,7 +398,7 @@ def support(request: Request) -> HTMLResponse:
     """
     Support Unfret: what a donation pays for (the free deep checks), and that it buys nothing.
 
-    :param request: The incoming request (Cloudflare's country hint picks dollars or euros).
+    :param request: The incoming request (Cloudflare's country hint, if any, picks dollars or euros).
     :return: The page.
     """
     if settings.donate_url:

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### The home page's "What it won't do" is "Promises"
+
+* The section and its menu link are called "Promises" ("Beloftes" on /nl), without the subline; the five lines are
+  unchanged.
+
 ### No Cloudflare in front of unfret.net
 
 * unfret.net now connects visitors straight to the server, with no Cloudflare proxy, so no third party sees who

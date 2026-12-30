@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### No Cloudflare in front of unfret.net
+
+* unfret.net now connects visitors straight to the server, with no Cloudflare proxy, so no third party sees who
+  checks what. The edge rate limits Cloudflare applied are covered by the server's own per-network limits, plus a new
+  one on challenges for free deep checks: `UNFRET_CHALLENGES_PER_IP_PER_10_MINUTES` (60), 429 `TOO_MANY_REQUESTS`
+  past it. Without Cloudflare's country hint, the checkout asks for the country instead of suggesting one, and the
+  donation example is in euros for everyone. The privacy and why pages no longer mention Cloudflare.
+
 ### Donations go through Mutual Made
 
 * `/donate` now leads to Mutual Made's donate page (mutualmade.org/donate/) instead of straight to the payment

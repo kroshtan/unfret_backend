@@ -320,11 +320,11 @@ async def test_why_says_what_is_kept_as_the_privacy_statement_does(client: httpx
     assert "a free check keeps nothing: no account and no pass" in why
     assert "its public ID, how many checks it has left and the day it was made" in why
     assert "the pass's public ID, its balance, its free checks left, the day it was made" in privacy
-    # No IP addresses: no request log at Caddy or the proxy, limits as salted hashes in memory; Cloudflare's own logs.
+    # No IP addresses: no request log at Caddy or the proxy, limits as salted hashes in memory; no CDN in front.
     assert "No account, no IP addresses and no history of what you check" in why
-    assert "Our server keeps no request log" in why and "Cloudflare, in front of the site, keeps its own logs" in why
+    assert "Our server keeps no request log" in why and "Cloudflare" not in why
     assert "Our server keeps <strong>no request log</strong>" in privacy
-    assert "as a salted one-way hash, in memory only" in privacy and "Cloudflare keeps its own logs" in privacy
+    assert "as a salted one-way hash, in memory only" in privacy and "Cloudflare" not in privacy
 
 
 async def test_the_press_page_offers_the_logo_and_test_shop_screenshots(client: httpx.AsyncClient) -> None:

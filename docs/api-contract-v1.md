@@ -686,7 +686,8 @@ valid 7 days. Nothing is stored when a check runs.
 - `vat.country_hint` is the **suggested** country only: show it, let the visitor change it, and let the chosen country
   decide the card currency and the local method. `card_currency` and `local_payment_method` stay, unchanged, as the
   values **for the suggested country**, for clients that don't offer a choice. The hint comes from Cloudflare's
-  country header (never the IP) and is neither stored nor logged.
+  country header (never the IP) and is neither stored nor logged. unfret.net no longer runs behind Cloudflare, so it
+  is `null` there: clients must handle `null` (as `/checkout` does).
 - `POST /v1/credits/fiat-checkout` is unchanged; clients that let the visitor choose send the explicit `currency` (and
   `payment_method` for a local method), as `/checkout` does.
 

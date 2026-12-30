@@ -248,7 +248,7 @@ async def test_support_points_to_who_pays_next_to_the_donate_button(client: http
     link = '<a href="/about#who-pays">Who pays for Unfret?</a>'
     assert link in page
     main = page.split("<main", 1)[1]
-    assert main.index("Donat") < main.index(link) < main.index("Donations go to Kroshtan")
+    assert main.index("Donat") < main.index(link) < main.index("run by Kroshtan")
 
 
 # Comparative claims must be objective and verifiable: kinds of tools, never a named one (Fakespot, closed, aside).

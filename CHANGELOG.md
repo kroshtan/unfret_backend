@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Support says where donations go: Mutual Made
+
+* The Support page says Unfret is one of the Mutual Made tools: donations go to Mutual Made, which pays what its
+  tools cost to run, and Unfret's share pays for the free checks. It no longer says donations go to Kroshtan.
+
 ### No Cloudflare in front of unfret.net
 
 * unfret.net now connects visitors straight to the server, with no Cloudflare proxy, so no third party sees who

@@ -409,8 +409,9 @@ deep, with **no pass and nothing that names them or their device** (the client A
 - **Proof of work** (`src/unfret/deep_pow.py`): a deep check sent without `Authorization` needs a solved challenge
   from `GET /v1/analyze/challenge` as `proof_of_work`: stateless, HMAC-signed, `UNFRET_DEEP_POW_BITS` (20) leading
   zero bits of SHA-256, valid for `UNFRET_DEEP_POW_TTL_S`, used once. Without one: `428 PROOF_OF_WORK_REQUIRED`.
-- **A per-network limit** in memory (`UNFRET_FREE_DEEP_CHECKS_PER_IP_PER_HOUR`, salted hashes, never stored), behind
-  Cloudflare's edge rate limits, which come first (configured in Cloudflare, not here).
+- **Per-network limits** in memory (`UNFRET_FREE_DEEP_CHECKS_PER_IP_PER_HOUR`, `UNFRET_QUICK_CHECKS_PER_MINUTE`,
+  `UNFRET_CHALLENGES_PER_IP_PER_10_MINUTES`; salted hashes, never stored). Nothing in front of the server limits
+  anything: unfret.net is DNS only, with no Cloudflare proxy.
 - **The free pool** (`src/unfret/spend.py`): every chat model call is priced from the provider's token counts
   (`UNFRET_LLM_PRICES_EUR_PER_MTOK`, euros per million input/output tokens; a model not listed costs
   `UNFRET_LLM_PRICE_UNLISTED_EUR_PER_MTOK`) and added up a UTC day in `llm_spend_days`: free spend, and apart from it

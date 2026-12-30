@@ -388,7 +388,8 @@ def money() -> HTMLResponse:
 DONATE_CLICKS = "donate_clicks"
 
 
-# What a small donation keeps free, in the visitor's currency: dollars for the US (Cloudflare's country), else euros.
+# What a small donation keeps free, in the visitor's currency: dollars for the US (Cloudflare's country, only behind
+# Cloudflare), else euros.
 DONATION_EXAMPLE = {"usd": ("$5", "dollar"), "eur": ("€5", "euro")}
 
 

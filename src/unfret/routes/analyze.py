@@ -45,8 +45,10 @@ _PRIVATE = "private"
 _fetch_rate = RateLimit(settings.analyze_fetch_per_minute)
 # Quick checks (free for everyone), per account or, without one, per visitor network.
 _quick_rate = RateLimit(settings.quick_checks_per_minute)
-# Free deep checks per visitor network an hour (behind Cloudflare's own edge limits; in memory, salted hashes).
+# Free deep checks per visitor network an hour (in memory, salted hashes).
 _free_deep_rate = RateLimit(settings.free_deep_checks_per_ip_per_hour, window_s=3600)
+# Challenges for free deep checks per visitor network in ten minutes: each costs a signature and a spend lookup.
+_challenge_rate = RateLimit(settings.challenges_per_ip_per_10_minutes, window_s=600)
 # Free deep checks per pass an hour from older store clients, which send a pass instead of a proof of work.
 _legacy_pass_rate = RateLimit(settings.legacy_pass_free_deep_per_hour, window_s=3600)
 
@@ -610,7 +612,12 @@ async def challenge(request: Request) -> ChallengeResponse:
     :param request: The incoming request.
     :return: The challenge, its difficulty and expiry, and whether free deep checks are paused.
     :raises ServiceUnavailableError: While free deep checks can't be offered.
+    :raises TooManyRequestsError: Past ``challenges_per_ip_per_10_minutes`` from this network.
     """
+    if (wait := _challenge_rate.retry_after(_ip(request))) is not None:
+        raise TooManyRequestsError(
+            "Too many challenges asked for; wait a moment.", metadata={"retry_after_s": max(1, int(wait) + 1)}
+        )
     if not settings.session_secret.get_secret_value() or request.app.db_pool is None:
         raise ServiceUnavailableError("Free deep checks are not available right now. Quick checks still work.")
     text, bits, expires = _deep_challenges(request).issue()

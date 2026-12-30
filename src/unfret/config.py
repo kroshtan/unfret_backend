@@ -267,13 +267,15 @@ class Settings(BaseSettings):
     # LLM) and deep checks are free for everyone, with no pass and nothing that names the caller. A free deep check
     # costs the client a proof of work: deep_pow_bits leading zero bits of SHA-256 (each bit doubles the work), a
     # challenge valid for deep_pow_ttl_s and used once. At most free_deep_checks_per_ip_per_hour per visitor network
-    # (in memory, salted hashes; Cloudflare's edge rules come first) and quick_checks_per_minute quick checks.
+    # and quick_checks_per_minute quick checks, and challenges_per_ip_per_10_minutes challenges (all in memory, salted
+    # hashes; no edge in front of the server limits anything).
     # The free pool (unfret.spend) pays for all free LLM work. The spend is metered from the provider's token counts
     # at llm_prices_eur_per_mtok ("model=input/output" in euros per million tokens, comma-separated); a model not
     # listed costs llm_price_unlisted_eur_per_mtok.
     deep_pow_bits: int = Field(default=20, ge=1, le=32)
     deep_pow_ttl_s: int = Field(default=300, ge=30)
     free_deep_checks_per_ip_per_hour: int = Field(default=30, ge=1)
+    challenges_per_ip_per_10_minutes: int = Field(default=60, ge=1)
     # Older store clients (the extension and the Android app before the free-check versions) send a pass with every
     # check and solve no challenge. Their deep check runs as a free one all the same (the pass pays nothing and is not
     # tied to the check), at most legacy_pass_free_deep_per_hour per pass (in memory, hashed) and within the network's

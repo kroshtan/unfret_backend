@@ -120,6 +120,9 @@ def fresh_free_check_limits(monkeypatch: pytest.MonkeyPatch) -> None:
         analyze, "_legacy_pass_rate", RateLimit(analyze.settings.legacy_pass_free_deep_per_hour, window_s=3600)
     )
     monkeypatch.setattr(analyze, "_quick_rate", RateLimit(analyze.settings.quick_checks_per_minute))
+    monkeypatch.setattr(
+        analyze, "_challenge_rate", RateLimit(analyze.settings.challenges_per_ip_per_10_minutes, window_s=600)
+    )
     monkeypatch.setattr(analyze, "_fetch_rate", RateLimit(analyze.settings.analyze_fetch_per_minute))
     from unfret.routes import labels  # noqa: PLC0415 - as above
 

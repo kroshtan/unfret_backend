@@ -300,7 +300,8 @@ async def test_privacy_statement_covers_storage_logs_bases_and_rights(client: ht
     assert "salted one-way hash, in memory only" in text
     assert "Why we may use it (legal basis)" in text and "Because the law requires it" in text
     assert "Autoriteit Persoonsgegevens" in text and "mailto:hello@unfret.net" in text
-    assert "Polar Software Inc., United States" in text and "Cloudflare, Inc. is based in the United States" in text
+    assert "Polar Software Inc., United States" in text
+    assert "no CDN or proxy in front" in text and "Cloudflare" not in text  # unfret.net is DNS only
     main = text.split("<main>", 1)[1].split("</main>", 1)[0]
     assert "kroshtan.com" not in main  # one contact address: hello@unfret.net (the footer links the maker)
 

@@ -12,7 +12,7 @@
   {{header}}
   <main>
     <h1>Privacy</h1>
-    <p><em>Last updated: December 20, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
+    <p><em>Last updated: December 30, 2026.</em> Unfret is made by Kroshtan (Floris van Beers, Kopenhagenstraat 2a,
       9723 BB Groningen, the Netherlands), who is responsible for the personal data described here (the controller, in
       the words of the GDPR). Questions and requests: <a href="mailto:hello@unfret.net">hello@unfret.net</a>.</p>
 
@@ -209,7 +209,7 @@
       IP addresses and the addresses of the pages you check, and mask any that turn up in a message.</p>
     <p>To stop abuse, the service counts requests per visitor network (your IP address, or for IPv6 its /64), as a
       salted one-way hash, in memory only: never written down, and the salt changes at every restart, so counts can't
-      be linked from one day to the next. Cloudflare keeps its own logs, as it does for every site it serves.</p>
+      be linked from one day to the next.</p>
 
     <h2>Who else sees what</h2>
     <ul>
@@ -242,12 +242,8 @@
         shop sees our server, not you) and a language model hosted in the EU reads its visible text, at most once a
         week per policy. What is kept, for a week and about the shop only: whether the policy says your data goes to
         others for marketing (with the sentence that says so) and the company it names, never who asked.</li>
-      <li>Your country: Cloudflare, which runs in front of this site, sees your IP address like it does for any site it
-        serves. Cloudflare, Inc. is based in the United States and stores data mainly in the United States and the EU
-        (EU-US Data Privacy Framework, with standard contractual clauses as a fallback); see its privacy policy. Our
-        server gets only the country code it works out, uses it only to pick the currency prices are shown in (and, on
-        the developer pages, to suggest a country for prices, payment options and VAT, which you can change at
-        checkout), and never stores it.</li>
+      <li>Nobody in between: unfret.net connects you straight to our server in Germany, with no CDN or proxy in front
+        of it, and nothing works out your country from your connection.</li>
     </ul>
     <p>Nothing is sold. No affiliate links to shops (Unfret never earns from the shops it checks), no trackers, no ads.
       This website loads nothing from anyone else: its scripts, styles and typefaces (Familjen Grotesk and Space Mono)
@@ -282,8 +278,7 @@
         payment, and that browser can collect your checks once, within a day, as a new pass (the one made where you
         started then stops working); we note only that it happened, and when.</li>
       <li><strong>Crypto payments</strong> (SOL or USDC on Solana, and checks paid one at a time over x402): you choose
-        your country, for VAT. It may be prefilled from the country Cloudflare sees your connection coming from; your IP
-        address is never stored. For our tax records we keep the day, the country, the amount, the VAT and the
+        your country, for VAT; your IP address is never stored. For our tax records we keep the day, the country, the amount, the VAT and the
         transaction signature of each purchase for ten years, as the law requires. The transactions themselves are
         public on the blockchain, like any other.</li>
       <li><strong>Paid checks and the pages they check</strong>: as for shoppers, page addresses and contents aren't

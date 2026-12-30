@@ -534,3 +534,14 @@ async def test_quick_checks_count_per_network_whatever_the_account(
         body = {**PAGE, "url": f"https://shop.test/{n}", "tier": "quick"}
         codes.append((await client.post("/v1/analyze", json=body, headers=headers)).status_code)
     assert codes == [200, 200, 429]
+
+
+async def test_challenges_are_limited_per_network(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(analyze, "_challenge_rate", analyze.RateLimit(2, window_s=600))
+
+    assert (await client.get("/v1/analyze/challenge")).status_code == 200
+    assert (await client.get("/v1/analyze/challenge")).status_code == 200
+    refused = await client.get("/v1/analyze/challenge")
+
+    assert refused.status_code == 429, refused.text
+    assert refused.json()["metadata"]["retry_after_s"] > 0
